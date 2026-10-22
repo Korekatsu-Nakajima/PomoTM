@@ -8,7 +8,7 @@
 
 - 本番配備はNext.js static exportで生成した `out` をCloudflare Assetsから配信する。正規設定はD1 bindingを持たない `wrangler.production.json`、Worker名は `pomo-tm` である。Test専用の `wrangler.test.json` は別Worker名、workers.dev、test D1 bindingを使用し、Production Custom Domainを持たない。
 - `src/app` に独自 `/api/*` Route HandlerやServer Actionsを追加せず、static exportを維持する。Stripe処理と認証済みgame-data処理を別Worker `pomo-tm-stripe-api`へ分離する。
-- クライアント実行コードはD1 binding、`getCloudflareContext()`、D1クエリを使用しない。Account BのAPI WorkerだけがProduction D1 binding `DB`を使用する。frontend Testの `pomo_db_test` bindingは `wrangler.test.json` にだけ定義し、Production deploy／dry-runは必ず `wrangler.production.json` を明示する。config指定を省略したfrontend deployを実行してはならない。
+- クライアント実行コードはD1 binding、`getCloudflareContext()`、D1クエリを使用しない。Account BのAPI WorkerだけがProduction D1 binding `DB`を使用する。API Wrangler設定はProductionをAccount B、`env.test`をAccount Aへ明示的に固定する。frontend Testの `pomo_db_test` bindingは `wrangler.test.json` にだけ定義し、Production deploy／dry-runは必ず `wrangler.production.json` を明示する。config指定を省略したfrontend deployを実行してはならない。
 - 認証通信はFirebase Web SDKによるFirebase Authenticationへの直接通信である。Google popup、メール／パスワードログイン、登録、確認メール送信、ユーザー再読込を利用する。
 - Premium購入・状態確認・期末解約予約時だけ、静的クライアントは公開設定 `NEXT_PUBLIC_PREMIUM_API_BASE_URL` の `/checkout` / `/premium` / `/premium/cancel` を `fetch` する。Firebase ID tokenとApp Check tokenはAuthorization用に送るが、localStorageへ独自保存しない。
 - 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesはリポジトリ実装であり、Production Version 5へは未配備である。
@@ -176,6 +176,7 @@ Firebase Authentication、App Check、reCAPTCHA Enterprise、Cloudflareの最新
 - Authorized domains、email enumeration protection、Identity Toolkit quota、billing budget alertをConsoleで確認している。
 - 静的配備前に `wrangler.production.json` のWorker、Account、assets、Custom Domain、bindingsをdry-runでレビューし、D1／KV／R2／Queue／Service／Durable Object bindingおよび不要なvars／secretsがないことを確認する。`wrangler.test.json` をProduction deployへ使用しない。
 - Account B API WorkerだけがProduction D1 bindingとStripe secretを持ち、frontendへsecretを設定していない。
+- API Production操作ではAccount B専用の認証profileを使用し、Account A用の `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を同じprocessへ残さない。Repositoryの `account_id` 固定は誤Account deployをfail-closedにする境界であり、認証情報の権限や正当性を証明しない。Test操作は `--env test` とAccount A用認証を明示する。
 - Production D1 schemaをread-onlyで取得し、migrationとの差分をレビューする。migrationが未適用ならその状態を明記し、適用済みと推測しない。明示許可を得て適用した場合だけ、再度read-only検証して正本をCURRENT VERIFIEDへ更新する。
 - Stripe test modeでCheckout、cancel、署名検証、event再送、active、past_due、canceled、期限切れを確認している。
 - `/checkout`、`/premium`、`/premium/cancel` へCloudflare Rate Limiting、WAF、監視、request/error alertを設定している。

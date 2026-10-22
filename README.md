@@ -52,9 +52,10 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run deploy:production:dry-run
     npm run deploy:test:dry-run
     npm run stripe-worker:dry-run
+    npm run stripe-worker:dry-run:test
     git diff --check
 
-2026-10-06時点の package.json に自動テストscriptはありません。「tests」を実行したと報告する場合は、追加された実在のtest commandを明示してください。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは `npm run deploy:test` として別Worker／configへ分離されています。どちらも対象deployへの明示的なユーザー許可なしに実行してはいけません。
+2026-10-22時点の package.json に自動テストscriptはありません。「tests」を実行したと報告する場合は、追加された実在のtest commandを明示してください。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは `npm run deploy:test` として別Worker／configへ分離されています。API WorkerはProductionをAccount B、`env.test`をAccount Aへ設定上固定し、`stripe-worker:dry-run` は `--env=""` でtop-level Production、`stripe-worker:dry-run:test` は `--env test` でTestを明示します。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 

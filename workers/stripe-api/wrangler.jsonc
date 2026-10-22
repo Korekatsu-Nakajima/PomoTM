@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "pomo-tm-stripe-api",
+  "account_id": "45aacf5c7f08196a208da898f8bdb97b",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-21",
   "d1_databases": [
@@ -21,6 +22,7 @@
   "env": {
     "test": {
       "name": "pomo-tm-stripe-api-test",
+      "account_id": "fd3330ae75a239cf46dd8f3fd36a5e4c",
       "workers_dev": true,
       "d1_databases": [
         {

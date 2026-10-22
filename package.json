@@ -14,7 +14,9 @@
     "deploy:production:dry-run": "npm run build && wrangler deploy --dry-run --config wrangler.production.json",
     "deploy:test": "npm run build && wrangler deploy --config wrangler.test.json",
     "deploy:test:dry-run": "npm run build && wrangler deploy --dry-run --config wrangler.test.json",
-    "stripe-worker:dry-run": "wrangler deploy --dry-run --config workers/stripe-api/wrangler.jsonc",
+    "stripe-worker:dry-run": "npm run stripe-worker:dry-run:production",
+    "stripe-worker:dry-run:production": "wrangler deploy --dry-run --env=\"\" --config workers/stripe-api/wrangler.jsonc",
+    "stripe-worker:dry-run:test": "wrangler deploy --dry-run --env test --config workers/stripe-api/wrangler.jsonc",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {

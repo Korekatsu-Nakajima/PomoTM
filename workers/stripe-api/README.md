@@ -10,7 +10,7 @@ Do not infer the live Production schema from `schema.sql` or migration files, an
 
 ## Required bindings and variables
 
-Configure a D1 binding named `DB` in the Cloudflare Dashboard after selecting the reviewed production database. The repository does not guess or embed a database ID.
+The repository configuration pins Production to Account B and `DB` to the reviewed Production `pomo-db` Database ID. The `env.test` override pins Test to Account A and `DB` to `pomo-db-test`. These IDs are deploy inputs, not evidence of current live state; do not replace either binding from similarly named resources in the other Account.
 
 Set these secrets with `wrangler secret put --config workers/stripe-api/wrangler.jsonc <NAME>`:
 
@@ -62,9 +62,12 @@ Copy `.dev.vars.example` to `.dev.vars` only for local testing and never commit 
 
 ```bash
 npm run stripe-worker:dry-run
+npm run stripe-worker:dry-run:test
 ```
 
-The dry run validates bundling. End-to-end Checkout and webhook tests require real Stripe test-mode values, a configured D1 binding, and Firebase/App Check tokens.
+The first command validates the Account B Production input without deploying. The second explicitly selects `env.test` and validates the Account A Test input. End-to-end Checkout and webhook tests require real Stripe test-mode values, a configured D1 binding, and Firebase/App Check tokens.
+
+For an authorized Production deployment, use an Account B-only Wrangler profile in a clean process. Do not leave Account A's `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` in that process because environment credentials take precedence over a selected profile. For example, after creating and independently verifying a local profile named `account-b`, PowerShell operators should remove those process variables and then run `npx wrangler deploy --env="" --config workers/stripe-api/wrangler.jsonc --profile account-b`. The empty `--env` explicitly selects the top-level Production environment; Test must use `--env test`. Never put the token value in the command line, this file, or another tracked file. The pinned Account B `account_id` makes a wrong credential fail against the intended Account instead of selecting Account A; it does not establish write permission. Production deployment still requires separate explicit authorization.
 
 Implementation references:
 
