@@ -1,8 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import type { User } from "firebase/auth";
 import { CONFIG, type TomatoCounts } from "@/lib/config";
+import {
+  claimGuestGameData,
+  fetchAccountGameData,
+  GameDataApiError,
+  gameDataSnapshotsEqual,
+  isGameDataSnapshot,
+  saveAccountGameData,
+  type AccountGameData,
+  type GameDataSnapshot,
+} from "@/lib/gameData";
 import type { ActiveBuffs, BuffRemaining, ItemCounts, SavedCameraState, UnlockedItems } from "@/types/game";
 import {
   BUFF_DURATION_SECONDS,
@@ -19,7 +30,37 @@ import {
   UNLOCKED_ITEMS_STORAGE_KEY,
 } from "@/constants/assets";
 
+const ACCOUNT_OWNER_STORAGE_KEY = "pomotm:game-data-owner:v1";
+const ACCOUNT_CACHE_STORAGE_PREFIX = "pomotm:game-data-cache:v1:";
+const ACCOUNT_SAVE_INTERVAL_MS = 30_000;
+const GAME_STORAGE_KEYS = [
+  CONFIG.storageKey,
+  PROGRESS_STORAGE_KEY,
+  UNLOCKED_ITEMS_STORAGE_KEY,
+  MAX_ALTITUDE_STORAGE_KEY,
+  TOTAL_GOLD_TOMATOES_STORAGE_KEY,
+  UNLOCKED_EVENTS_STORAGE_KEY,
+] as const;
+
+type AccountCache = {
+  version: 1;
+  revision: number;
+  dirty: boolean;
+  data: GameDataSnapshot;
+};
+
+type StoredProgress = {
+  goldenTomatoes?: unknown;
+  activeBuffs?: Partial<Record<keyof ActiveBuffs, unknown>>;
+  buffRemaining?: Partial<Record<keyof BuffRemaining, unknown>>;
+  itemCounts?: Partial<Record<keyof ItemCounts, unknown>>;
+  unlockedItems?: Partial<Record<keyof UnlockedItems, unknown>>;
+};
+
 type UseGameStorageOptions = {
+  authUser: User | null;
+  authResolved: boolean;
+  counts: TomatoCounts;
   setCounts: Dispatch<SetStateAction<TomatoCounts>>;
   goldenTomatoes: number;
   setGoldenTomatoes: Dispatch<SetStateAction<number>>;
@@ -37,6 +78,33 @@ type UseGameStorageOptions = {
   setMaxAltitude: Dispatch<SetStateAction<number>>;
   totalGoldTomatoes: number;
   setTotalGoldTomatoes: Dispatch<SetStateAction<number>>;
+  onOwnerSessionChange: () => void;
+};
+
+export type GameDataSyncState = {
+  sessionGeneration: number;
+  readyForGameMutations: boolean;
+  conflict: boolean;
+  conflictOpen: boolean;
+  resolvingConflict: boolean;
+  syncError: boolean;
+  closeConflict: () => void;
+  reopenConflict: () => void;
+  retrySync: () => void;
+  useAccountData: () => Promise<void>;
+  useDeviceData: () => Promise<void>;
+};
+
+const EMPTY_GAME_DATA: GameDataSnapshot = {
+  version: 1,
+  counts: { normal: 0, gold: 0 },
+  goldenTomatoes: 0,
+  activeBuffs: INITIAL_BUFFS,
+  buffRemaining: INITIAL_BUFF_REMAINING,
+  itemCounts: { doubleDrop: 0, balloonBoost: 0, goldBoost: 0 },
+  unlockedItems: INITIAL_UNLOCKED_ITEMS,
+  maxAltitude: 0,
+  totalGoldTomatoes: 0,
 };
 
 export const saveLocalStorage = (key: string, value: unknown) => {
@@ -63,12 +131,221 @@ const readStoredCounts = (): TomatoCounts => {
       && gold >= 0
       && normal + gold <= MAX_SAFE_SAVED_TOMATOES;
     if (valid) return { normal, gold };
-    localStorage.removeItem(CONFIG.storageKey);
   } catch {
-    try { localStorage.removeItem(CONFIG.storageKey); } catch { return { normal: 0, gold: 0 }; }
+    return { normal: 0, gold: 0 };
   }
   return { normal: 0, gold: 0 };
 };
+
+function readLocalGameData(): GameDataSnapshot {
+  const counts = readStoredCounts();
+  let progress: StoredProgress | null = null;
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "null");
+    if (parsed && typeof parsed === "object") progress = parsed as StoredProgress;
+  } catch {
+    progress = null;
+  }
+
+  const storedGoldenTomatoes = Number(progress?.goldenTomatoes);
+  const goldenTomatoes = Number.isSafeInteger(storedGoldenTomatoes)
+    && storedGoldenTomatoes >= 0
+    && storedGoldenTomatoes <= MAX_SAFE_SAVED_TOMATOES
+    ? storedGoldenTomatoes
+    : 0;
+  const doubleDropActive = Boolean(progress?.activeBuffs?.doubleDrop);
+  const balloonBoostActive = Boolean(progress?.activeBuffs?.balloonBoost);
+  const goldBoostActive = Boolean(progress?.activeBuffs?.goldBoost);
+  const readRemaining = (active: boolean, value: unknown) => {
+    if (!active) return 0;
+    const remaining = Number(value);
+    return Number.isSafeInteger(remaining) && remaining >= 0 && remaining <= BUFF_DURATION_SECONDS
+      ? remaining
+      : BUFF_DURATION_SECONDS;
+  };
+  const buffRemaining: BuffRemaining = {
+    doubleDrop: readRemaining(doubleDropActive, progress?.buffRemaining?.doubleDrop),
+    balloonBoost: readRemaining(balloonBoostActive, progress?.buffRemaining?.balloonBoost),
+    goldBoost: readRemaining(goldBoostActive, progress?.buffRemaining?.goldBoost),
+  };
+  const activeBuffs: ActiveBuffs = {
+    doubleDrop: doubleDropActive && buffRemaining.doubleDrop > 0,
+    balloonBoost: balloonBoostActive && buffRemaining.balloonBoost > 0,
+    goldBoost: goldBoostActive && buffRemaining.goldBoost > 0,
+  };
+  const itemCounts: ItemCounts = {
+    doubleDrop: readStoredItemCount(progress?.itemCounts?.doubleDrop),
+    balloonBoost: readStoredItemCount(progress?.itemCounts?.balloonBoost),
+    goldBoost: readStoredItemCount(progress?.itemCounts?.goldBoost),
+  };
+  const unlockedItems: UnlockedItems = {
+    ufo: progress?.unlockedItems?.ufo === true,
+    bird: progress?.unlockedItems?.bird === true,
+    balloon: progress?.unlockedItems?.balloon === true,
+    octopus: progress?.unlockedItems?.octopus === true,
+  };
+  for (const key of [UNLOCKED_ITEMS_STORAGE_KEY, UNLOCKED_EVENTS_STORAGE_KEY]) {
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (!parsed || typeof parsed !== "object") continue;
+      const value = parsed as Partial<UnlockedItems>;
+      unlockedItems.ufo ||= value.ufo === true;
+      unlockedItems.bird ||= value.bird === true;
+      unlockedItems.balloon ||= value.balloon === true;
+      unlockedItems.octopus ||= value.octopus === true;
+    } catch {
+      continue;
+    }
+  }
+  const storedMaxAltitude = Number(localStorage.getItem(MAX_ALTITUDE_STORAGE_KEY));
+  const maxAltitude = Number.isFinite(storedMaxAltitude) && storedMaxAltitude >= 0 ? storedMaxAltitude : 0;
+  const storedTotalGoldTomatoes = Number(localStorage.getItem(TOTAL_GOLD_TOMATOES_STORAGE_KEY));
+  const totalGoldTomatoes = Number.isSafeInteger(storedTotalGoldTomatoes) && storedTotalGoldTomatoes >= 0
+    ? storedTotalGoldTomatoes
+    : 0;
+
+  return {
+    version: 1,
+    counts,
+    goldenTomatoes,
+    activeBuffs,
+    buffRemaining,
+    itemCounts,
+    unlockedItems,
+    maxAltitude,
+    totalGoldTomatoes,
+  };
+}
+
+function hasMeaningfulGameData(data: GameDataSnapshot): boolean {
+  return !gameDataSnapshotsEqual(data, EMPTY_GAME_DATA);
+}
+
+function writeLocalGameData(data: GameDataSnapshot) {
+  saveLocalStorage(CONFIG.storageKey, data.counts);
+  saveLocalStorage(PROGRESS_STORAGE_KEY, {
+    goldenTomatoes: data.goldenTomatoes,
+    activeBuffs: data.activeBuffs,
+    buffRemaining: data.buffRemaining,
+    itemCounts: data.itemCounts,
+    unlockedItems: data.unlockedItems,
+  });
+  saveLocalStorage(UNLOCKED_ITEMS_STORAGE_KEY, {
+    ufo: data.unlockedItems.ufo,
+    octopus: data.unlockedItems.octopus,
+  });
+  saveLocalStorage(MAX_ALTITUDE_STORAGE_KEY, data.maxAltitude);
+  saveLocalStorage(TOTAL_GOLD_TOMATOES_STORAGE_KEY, data.totalGoldTomatoes);
+  saveLocalStorage(UNLOCKED_EVENTS_STORAGE_KEY, data.unlockedItems);
+}
+
+function clearActiveGameData() {
+  for (const key of GAME_STORAGE_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      return;
+    }
+  }
+  try {
+    localStorage.removeItem(ACCOUNT_OWNER_STORAGE_KEY);
+  } catch {
+    return;
+  }
+}
+
+function readOwnerHash(): string | null {
+  try {
+    const value = localStorage.getItem(ACCOUNT_OWNER_STORAGE_KEY);
+    return value && /^[a-f0-9]{64}$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOwnerHash(ownerHash: string) {
+  try {
+    localStorage.setItem(ACCOUNT_OWNER_STORAGE_KEY, ownerHash);
+  } catch {
+    return;
+  }
+}
+
+function cacheKey(ownerHash: string) {
+  return `${ACCOUNT_CACHE_STORAGE_PREFIX}${ownerHash}`;
+}
+
+function readAccountCache(ownerHash: string): AccountCache | null {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(cacheKey(ownerHash)) ?? "null");
+    if (!parsed || typeof parsed !== "object") return null;
+    const value = parsed as Partial<AccountCache>;
+    if (value.version !== 1
+      || !Number.isSafeInteger(value.revision)
+      || Number(value.revision) < 1
+      || typeof value.dirty !== "boolean"
+      || !isGameDataSnapshot(value.data)) return null;
+    return { version: 1, revision: Number(value.revision), dirty: value.dirty, data: value.data };
+  } catch {
+    return null;
+  }
+}
+
+function writeAccountCache(ownerHash: string, data: GameDataSnapshot, revision: number, dirty: boolean) {
+  saveLocalStorage(cacheKey(ownerHash), { version: 1, revision, dirty, data } satisfies AccountCache);
+}
+
+async function hashUserId(uid: string): Promise<string> {
+  const bytes = new TextEncoder().encode(uid);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function normalizeSnapshot(
+  counts: TomatoCounts,
+  goldenTomatoes: number,
+  activeBuffs: ActiveBuffs,
+  buffRemaining: BuffRemaining,
+  itemCounts: ItemCounts,
+  unlockedItems: UnlockedItems,
+  maxAltitude: number,
+  totalGoldTomatoes: number,
+): GameDataSnapshot {
+  const normalizedRemaining: BuffRemaining = {
+    doubleDrop: activeBuffs.doubleDrop ? buffRemaining.doubleDrop : 0,
+    balloonBoost: activeBuffs.balloonBoost ? buffRemaining.balloonBoost : 0,
+    goldBoost: activeBuffs.goldBoost ? buffRemaining.goldBoost : 0,
+  };
+  return {
+    version: 1,
+    counts,
+    goldenTomatoes,
+    activeBuffs: {
+      doubleDrop: normalizedRemaining.doubleDrop > 0,
+      balloonBoost: normalizedRemaining.balloonBoost > 0,
+      goldBoost: normalizedRemaining.goldBoost > 0,
+    },
+    buffRemaining: normalizedRemaining,
+    itemCounts,
+    unlockedItems,
+    maxAltitude,
+    totalGoldTomatoes,
+  };
+}
+
+function cloneSnapshot(data: GameDataSnapshot): GameDataSnapshot {
+  return {
+    version: data.version,
+    counts: { ...data.counts },
+    goldenTomatoes: data.goldenTomatoes,
+    activeBuffs: { ...data.activeBuffs },
+    buffRemaining: { ...data.buffRemaining },
+    itemCounts: { ...data.itemCounts },
+    unlockedItems: { ...data.unlockedItems },
+    maxAltitude: data.maxAltitude,
+    totalGoldTomatoes: data.totalGoldTomatoes,
+  };
+}
 
 export const saveSavedCameraState = (savedCamera: SavedCameraState) => {
   try {
@@ -94,6 +371,9 @@ export const loadSavedCameraState = (): SavedCameraState | null => {
 };
 
 export function useGameStorage({
+  authUser,
+  authResolved,
+  counts,
   setCounts,
   goldenTomatoes,
   setGoldenTomatoes,
@@ -111,122 +391,360 @@ export function useGameStorage({
   setMaxAltitude,
   totalGoldTomatoes,
   setTotalGoldTomatoes,
-}: UseGameStorageOptions) {
+  onOwnerSessionChange,
+}: UseGameStorageOptions): GameDataSyncState {
+  const sessionIdentity = authUser?.uid ?? "guest";
+  const [sessionGeneration, setSessionGeneration] = useState(0);
+  const [conflict, setConflict] = useState<AccountGameData | null>(null);
+  const [conflictOpen, setConflictOpen] = useState(false);
+  const [resolvingConflict, setResolvingConflict] = useState(false);
+  const [syncError, setSyncError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const generationRef = useRef(0);
+  const authUidRef = useRef<string | null>(authUser?.uid ?? null);
+  const sessionIdentityRef = useRef<string | undefined>(undefined);
+  const currentSnapshotRef = useRef<GameDataSnapshot>(EMPTY_GAME_DATA);
+  const accountOwnedRef = useRef(false);
+  const ownerHashRef = useRef<string | null>(null);
+  const revisionRef = useRef<number | null>(null);
+  const lastSyncedRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingOwnerRef = useRef<string | null>(null);
+  const flushRef = useRef<() => Promise<void>>(async () => undefined);
+  authUidRef.current = authUser?.uid ?? null;
+
+  const isOperationCurrent = useCallback((uid: string, generation: number) => (
+    authUidRef.current === uid && generationRef.current === generation
+  ), []);
+
+  const applySnapshot = useCallback((data: GameDataSnapshot) => {
+    currentSnapshotRef.current = data;
+    setCounts(data.counts);
+    setGoldenTomatoes(data.goldenTomatoes);
+    setActiveBuffs(data.activeBuffs);
+    setBuffRemaining(data.buffRemaining);
+    setItemCounts(data.itemCounts);
+    setUnlockedItems(data.unlockedItems);
+    setMaxAltitude(data.maxAltitude);
+    setTotalGoldTomatoes(data.totalGoldTomatoes);
+    writeLocalGameData(data);
+  }, [setActiveBuffs, setBuffRemaining, setCounts, setGoldenTomatoes, setItemCounts, setMaxAltitude, setTotalGoldTomatoes, setUnlockedItems]);
+
+  const establishOwnership = useCallback((ownerHash: string, accountData: AccountGameData) => {
+    ownerHashRef.current = ownerHash;
+    revisionRef.current = accountData.revision;
+    accountOwnedRef.current = true;
+    lastSyncedRef.current = JSON.stringify(accountData.data);
+    writeOwnerHash(ownerHash);
+    writeAccountCache(ownerHash, accountData.data, accountData.revision, false);
+    applySnapshot(accountData.data);
+    setConflict(null);
+    setConflictOpen(false);
+    setSyncError(false);
+  }, [applySnapshot]);
+
   useEffect(() => {
-    setCounts(readStoredCounts());
-    try {
-      const progress = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "null");
-      const storedGoldenTomatoes = Number(progress?.goldenTomatoes);
-      setGoldenTomatoes(Number.isSafeInteger(storedGoldenTomatoes)
-        && storedGoldenTomatoes >= 0
-        && storedGoldenTomatoes <= MAX_SAFE_SAVED_TOMATOES
-        ? storedGoldenTomatoes
-        : 0);
-      const storedDoubleDropActive = Boolean(progress?.activeBuffs?.doubleDrop);
-      const storedBalloonBoostActive = Boolean(progress?.activeBuffs?.balloonBoost);
-      const storedGoldBoostActive = Boolean(progress?.activeBuffs?.goldBoost);
-      const storedDoubleDropRemaining = Number(progress?.buffRemaining?.doubleDrop);
-      const storedBalloonBoostRemaining = Number(progress?.buffRemaining?.balloonBoost);
-      const storedGoldBoostRemaining = Number(progress?.buffRemaining?.goldBoost);
-      const doubleDropRemaining = storedDoubleDropActive
-        ? Number.isSafeInteger(storedDoubleDropRemaining) && storedDoubleDropRemaining >= 0 && storedDoubleDropRemaining <= BUFF_DURATION_SECONDS
-          ? storedDoubleDropRemaining
-          : BUFF_DURATION_SECONDS
-        : 0;
-      const balloonBoostRemaining = storedBalloonBoostActive
-        ? Number.isSafeInteger(storedBalloonBoostRemaining) && storedBalloonBoostRemaining >= 0 && storedBalloonBoostRemaining <= BUFF_DURATION_SECONDS
-          ? storedBalloonBoostRemaining
-          : BUFF_DURATION_SECONDS
-        : 0;
-      const goldBoostRemaining = storedGoldBoostActive
-        ? Number.isSafeInteger(storedGoldBoostRemaining) && storedGoldBoostRemaining >= 0 && storedGoldBoostRemaining <= BUFF_DURATION_SECONDS
-          ? storedGoldBoostRemaining
-          : BUFF_DURATION_SECONDS
-        : 0;
-      setActiveBuffs({
-        doubleDrop: storedDoubleDropActive && doubleDropRemaining > 0,
-        balloonBoost: storedBalloonBoostActive && balloonBoostRemaining > 0,
-        goldBoost: storedGoldBoostActive && goldBoostRemaining > 0,
-      });
-      setBuffRemaining({
-        doubleDrop: doubleDropRemaining,
-        balloonBoost: balloonBoostRemaining,
-        goldBoost: goldBoostRemaining,
-      });
-      setItemCounts({
-        doubleDrop: readStoredItemCount(progress?.itemCounts?.doubleDrop),
-        balloonBoost: readStoredItemCount(progress?.itemCounts?.balloonBoost),
-        goldBoost: readStoredItemCount(progress?.itemCounts?.goldBoost),
-      });
-      setUnlockedItems({
-        ufo: progress?.unlockedItems?.ufo === true,
-        bird: progress?.unlockedItems?.bird === true,
-        balloon: progress?.unlockedItems?.balloon === true,
-        octopus: progress?.unlockedItems?.octopus === true,
-      });
-      try {
-        const storedUnlockedItems = JSON.parse(localStorage.getItem(UNLOCKED_ITEMS_STORAGE_KEY) ?? "null");
-        if (storedUnlockedItems && typeof storedUnlockedItems === "object") {
-          setUnlockedItems((current) => ({
-            ...current,
-            ufo: storedUnlockedItems.ufo === true || current.ufo,
-            octopus: storedUnlockedItems.octopus === true || current.octopus,
-          }));
-        }
-      } catch {
-        localStorage.removeItem(UNLOCKED_ITEMS_STORAGE_KEY);
-      }
-      const storedMaxAltitude = Number(localStorage.getItem(MAX_ALTITUDE_STORAGE_KEY));
-      setMaxAltitude(Number.isFinite(storedMaxAltitude) && storedMaxAltitude >= 0 ? storedMaxAltitude : 0);
-      const storedTotalGoldTomatoes = Number(localStorage.getItem(TOTAL_GOLD_TOMATOES_STORAGE_KEY));
-      setTotalGoldTomatoes(Number.isSafeInteger(storedTotalGoldTomatoes) && storedTotalGoldTomatoes >= 0
-        ? storedTotalGoldTomatoes
-        : 0);
-      try {
-        const storedUnlockedEvents = JSON.parse(localStorage.getItem(UNLOCKED_EVENTS_STORAGE_KEY) ?? "null");
-        if (storedUnlockedEvents && typeof storedUnlockedEvents === "object") {
-          setUnlockedItems((current) => ({
-            ...current,
-            ufo: storedUnlockedEvents.ufo === true || current.ufo,
-            bird: storedUnlockedEvents.bird === true || current.bird,
-            balloon: storedUnlockedEvents.balloon === true || current.balloon,
-            octopus: storedUnlockedEvents.octopus === true || current.octopus,
-          }));
-        }
-      } catch {
-        localStorage.removeItem(UNLOCKED_EVENTS_STORAGE_KEY);
-      }
-    } catch {
-      setGoldenTomatoes(0);
-      setActiveBuffs(INITIAL_BUFFS);
-      setBuffRemaining(INITIAL_BUFF_REMAINING);
-      setItemCounts({ doubleDrop: 0, balloonBoost: 0, goldBoost: 0 });
-      setUnlockedItems(INITIAL_UNLOCKED_ITEMS);
-      try { localStorage.removeItem(PROGRESS_STORAGE_KEY); } catch { /* Storage is unavailable. */ }
+    if (!authResolved) return;
+    if (sessionIdentityRef.current !== sessionIdentity) {
+      sessionIdentityRef.current = sessionIdentity;
+      setSessionGeneration((current) => current + 1);
+      setResolvingConflict(false);
+      onOwnerSessionChange();
     }
-    setHydrated(true);
-  }, []);
+    const generation = ++generationRef.current;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setHydrated(false);
+    setConflict(null);
+    setConflictOpen(false);
+    setSyncError(false);
+    accountOwnedRef.current = false;
+    ownerHashRef.current = null;
+    revisionRef.current = null;
+    lastSyncedRef.current = null;
+
+    const initialize = async () => {
+      const storedOwnerHash = readOwnerHash();
+      let localData = readLocalGameData();
+      let localDataExists = hasMeaningfulGameData(localData);
+
+      if (!authUser) {
+        if (storedOwnerHash) {
+          clearActiveGameData();
+          localData = EMPTY_GAME_DATA;
+        }
+        if (generation !== generationRef.current) return;
+        applySnapshot(localData);
+        setHydrated(true);
+        return;
+      }
+
+      const ownerHash = await hashUserId(authUser.uid);
+      if (generation !== generationRef.current) return;
+      const targetCache = readAccountCache(ownerHash);
+      const activeBelongsToTarget = storedOwnerHash === ownerHash;
+      const activeBelongsToAnotherAccount = Boolean(storedOwnerHash && storedOwnerHash !== ownerHash);
+      if (activeBelongsToAnotherAccount) {
+        clearActiveGameData();
+        localData = EMPTY_GAME_DATA;
+        localDataExists = false;
+      }
+
+      try {
+        const serverData = await fetchAccountGameData(authUser);
+        if (generation !== generationRef.current) return;
+
+        if (!storedOwnerHash && localDataExists && serverData) {
+          applySnapshot(localData);
+          ownerHashRef.current = ownerHash;
+          setConflict(serverData);
+          setConflictOpen(true);
+          setHydrated(true);
+          return;
+        }
+
+        if (activeBelongsToTarget || (!localDataExists && targetCache)) {
+          const cached = targetCache ?? {
+            version: 1 as const,
+            revision: serverData?.revision ?? 1,
+            dirty: false,
+            data: localData,
+          };
+          if (!serverData) {
+            const claimed = await claimGuestGameData(authUser, cached.data);
+            if (generation !== generationRef.current) return;
+            establishOwnership(ownerHash, claimed);
+          } else if (cached.dirty && cached.revision !== serverData.revision) {
+            ownerHashRef.current = ownerHash;
+            revisionRef.current = cached.revision;
+            applySnapshot(cached.data);
+            setConflict(serverData);
+            setConflictOpen(true);
+          } else if (cached.dirty && !gameDataSnapshotsEqual(cached.data, serverData.data)) {
+            const saved = await saveAccountGameData(authUser, cached.data, serverData.revision, "sync");
+            if (generation !== generationRef.current) return;
+            establishOwnership(ownerHash, saved);
+          } else {
+            establishOwnership(ownerHash, serverData);
+          }
+          setHydrated(true);
+          return;
+        }
+
+        if (serverData) {
+          establishOwnership(ownerHash, serverData);
+          setHydrated(true);
+          return;
+        }
+        const claimed = await claimGuestGameData(authUser, localData);
+        if (generation !== generationRef.current) return;
+        establishOwnership(ownerHash, claimed);
+        setHydrated(true);
+      } catch (error) {
+        if (generation !== generationRef.current) return;
+        const fallbackIsGuest = localDataExists && !storedOwnerHash;
+        const fallbackCache = fallbackIsGuest ? null : targetCache;
+        const fallback = fallbackCache?.data ?? localData;
+        if (fallbackCache) {
+          ownerHashRef.current = ownerHash;
+          revisionRef.current = fallbackCache.revision;
+          writeOwnerHash(ownerHash);
+        }
+        if (error instanceof GameDataApiError && error.code === "game_data_conflict") {
+          try {
+            const latest = await fetchAccountGameData(authUser);
+            if (generation !== generationRef.current) return;
+            if (latest) {
+              ownerHashRef.current = ownerHash;
+              revisionRef.current = targetCache?.revision ?? null;
+              applySnapshot(fallback);
+              setConflict(latest);
+              setConflictOpen(true);
+              setHydrated(true);
+              return;
+            }
+          } catch {
+            if (generation !== generationRef.current) return;
+          }
+        }
+        if (activeBelongsToTarget && fallbackCache) {
+          accountOwnedRef.current = true;
+        }
+        applySnapshot(fallback);
+        setSyncError(true);
+        setHydrated(true);
+      }
+    };
+
+    void initialize();
+    return () => {
+      generationRef.current += 1;
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [applySnapshot, authResolved, authUser, establishOwnership, onOwnerSessionChange, retryNonce, sessionIdentity, setHydrated]);
+
+  const flushAccountData = useCallback(async () => {
+    const ownerHash = ownerHashRef.current;
+    const revision = revisionRef.current;
+    if (!authUser || !accountOwnedRef.current || !ownerHash || !revision || conflict) return;
+    if (savingOwnerRef.current) {
+      if (!saveTimerRef.current) {
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null;
+          void flushRef.current();
+        }, 1_000);
+      }
+      return;
+    }
+    const snapshot = currentSnapshotRef.current;
+    if (JSON.stringify(snapshot) === lastSyncedRef.current) return;
+    savingOwnerRef.current = ownerHash;
+    let shouldRetry = false;
+    try {
+      const saved = await saveAccountGameData(authUser, snapshot, revision, "sync");
+      if (ownerHashRef.current !== ownerHash || !accountOwnedRef.current) return;
+      revisionRef.current = saved.revision;
+      lastSyncedRef.current = JSON.stringify(saved.data);
+      const latestSnapshot = currentSnapshotRef.current;
+      if (gameDataSnapshotsEqual(latestSnapshot, snapshot)) {
+        writeAccountCache(ownerHash, saved.data, saved.revision, false);
+      } else {
+        writeAccountCache(ownerHash, latestSnapshot, saved.revision, true);
+        shouldRetry = true;
+      }
+      setSyncError(false);
+    } catch (error) {
+      if (ownerHashRef.current !== ownerHash || !accountOwnedRef.current) return;
+      writeAccountCache(ownerHash, currentSnapshotRef.current, revision, true);
+      setSyncError(true);
+      if (error instanceof GameDataApiError && error.code === "game_data_conflict") {
+        try {
+          const latest = await fetchAccountGameData(authUser);
+          if (latest && ownerHashRef.current === ownerHash && accountOwnedRef.current) {
+            setConflict(latest);
+            setConflictOpen(true);
+          }
+        } catch {
+          return;
+        }
+      } else {
+        shouldRetry = true;
+      }
+    } finally {
+      if (savingOwnerRef.current === ownerHash) savingOwnerRef.current = null;
+      if (shouldRetry && !saveTimerRef.current && ownerHashRef.current === ownerHash) {
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null;
+          void flushRef.current();
+        }, ACCOUNT_SAVE_INTERVAL_MS);
+      }
+    }
+  }, [authUser, conflict]);
+
+  useEffect(() => {
+    flushRef.current = flushAccountData;
+  }, [flushAccountData]);
+
   useEffect(() => {
     if (!hydrated) return;
-    saveLocalStorage(PROGRESS_STORAGE_KEY, { goldenTomatoes, activeBuffs, buffRemaining, itemCounts, unlockedItems });
-  }, [activeBuffs, buffRemaining, goldenTomatoes, hydrated, itemCounts, unlockedItems]);
-  useEffect(() => {
-    if (!hydrated) return;
-    saveLocalStorage(UNLOCKED_ITEMS_STORAGE_KEY, {
-      ufo: unlockedItems.ufo,
-      octopus: unlockedItems.octopus,
-    });
-  }, [hydrated, unlockedItems.octopus, unlockedItems.ufo]);
-  useEffect(() => {
-    if (!hydrated) return;
-    saveLocalStorage(MAX_ALTITUDE_STORAGE_KEY, maxAltitude);
-  }, [hydrated, maxAltitude]);
-  useEffect(() => {
-    if (!hydrated) return;
-    saveLocalStorage(TOTAL_GOLD_TOMATOES_STORAGE_KEY, totalGoldTomatoes);
-  }, [hydrated, totalGoldTomatoes]);
-  useEffect(() => {
-    if (!hydrated) return;
-    saveLocalStorage(UNLOCKED_EVENTS_STORAGE_KEY, unlockedItems);
-  }, [hydrated, unlockedItems]);
+    const snapshot = normalizeSnapshot(
+      counts,
+      goldenTomatoes,
+      activeBuffs,
+      buffRemaining,
+      itemCounts,
+      unlockedItems,
+      maxAltitude,
+      totalGoldTomatoes,
+    );
+    currentSnapshotRef.current = snapshot;
+    writeLocalGameData(snapshot);
+    const ownerHash = ownerHashRef.current;
+    const revision = revisionRef.current;
+    if (!authUser || !ownerHash || !revision || conflict) return;
+    if (JSON.stringify(snapshot) === lastSyncedRef.current) return;
+    writeAccountCache(ownerHash, snapshot, revision, true);
+    if (!accountOwnedRef.current) return;
+    if (saveTimerRef.current) return;
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      void flushRef.current();
+    }, ACCOUNT_SAVE_INTERVAL_MS);
+  }, [activeBuffs, authUser, buffRemaining, conflict, counts, goldenTomatoes, hydrated, itemCounts, maxAltitude, totalGoldTomatoes, unlockedItems]);
+
+  const useAccountData = useCallback(async () => {
+    if (!authUser || !conflict || resolvingConflict) return;
+    const operationUser = authUser;
+    const operationUid = operationUser.uid;
+    const generation = generationRef.current;
+    setResolvingConflict(true);
+    setSyncError(false);
+    try {
+      const ownerHash = await hashUserId(operationUid);
+      if (!isOperationCurrent(operationUid, generation)) return;
+      const latest = await fetchAccountGameData(operationUser);
+      if (!isOperationCurrent(operationUid, generation)) return;
+      if (!latest) throw new GameDataApiError("game_data_missing", "Account game data no longer exists.");
+      establishOwnership(ownerHash, latest);
+    } catch {
+      if (isOperationCurrent(operationUid, generation)) setSyncError(true);
+    } finally {
+      if (isOperationCurrent(operationUid, generation)) setResolvingConflict(false);
+    }
+  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict]);
+
+  const useDeviceData = useCallback(async () => {
+    if (!authUser || !conflict || resolvingConflict) return;
+    const operationUser = authUser;
+    const operationUid = operationUser.uid;
+    const generation = generationRef.current;
+    const operationSnapshot = cloneSnapshot(currentSnapshotRef.current);
+    setResolvingConflict(true);
+    setSyncError(false);
+    try {
+      const ownerHash = await hashUserId(operationUid);
+      if (!isOperationCurrent(operationUid, generation)) return;
+      const latest = await fetchAccountGameData(operationUser);
+      if (!isOperationCurrent(operationUid, generation)) return;
+      const saved = latest
+        ? await saveAccountGameData(operationUser, operationSnapshot, latest.revision, "user_confirmed_replace")
+        : await claimGuestGameData(operationUser, operationSnapshot);
+      if (!isOperationCurrent(operationUid, generation)) return;
+      establishOwnership(ownerHash, saved);
+    } catch (error) {
+      if (!isOperationCurrent(operationUid, generation)) return;
+      setSyncError(true);
+      if (error instanceof GameDataApiError && error.code === "game_data_conflict") {
+        try {
+          const latest = await fetchAccountGameData(operationUser);
+          if (isOperationCurrent(operationUid, generation) && latest) setConflict(latest);
+        } catch {
+          return;
+        }
+      }
+    } finally {
+      if (isOperationCurrent(operationUid, generation)) setResolvingConflict(false);
+    }
+  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict]);
+
+  return {
+    sessionGeneration,
+    readyForGameMutations: authResolved
+      && hydrated
+      && sessionIdentityRef.current === sessionIdentity,
+    conflict: conflict !== null,
+    conflictOpen,
+    resolvingConflict,
+    syncError,
+    closeConflict: () => setConflictOpen(false),
+    reopenConflict: () => setConflictOpen(true),
+    retrySync: () => setRetryNonce((current) => current + 1),
+    useAccountData,
+    useDeviceData,
+  };
 }

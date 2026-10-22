@@ -1,6 +1,12 @@
 # PomoTM Stripe API Worker
 
-This Worker is deliberately separate from the `pomo-tm` static Assets Worker. It owns Stripe secret access, Firebase Authentication and App Check verification, D1 subscription state, and Stripe webhook verification.
+This Worker is deliberately separate from the `pomo-tm` static Assets Worker. It owns Stripe secret access, Firebase Authentication and App Check verification, D1 subscription state, authenticated game-data ownership, and Stripe webhook verification.
+
+## Canonical production infrastructure record
+
+Before changing this Worker, its Production deployment, D1 schema, migration, `DB` binding, variables, secrets, API hostname, or Stripe Webhook endpoint, read [`../../docs/PRODUCTION_INFRASTRUCTURE.md`](../../docs/PRODUCTION_INFRASTRUCTURE.md). Any such change must update that document in the same change set. Applying a Production DB migration without the matching canonical-document update is prohibited.
+
+Do not infer the live Production schema from `schema.sql` or migration files, and never copy secret values into repository documentation.
 
 ## Required bindings and variables
 
@@ -24,7 +30,18 @@ Set the static app build variable `NEXT_PUBLIC_PREMIUM_API_BASE_URL` to the depl
 
 ## Required migration review
 
-`migrations/0001_stripe_webhook_events.sql` adds the Stripe event ordering column and the webhook idempotency table expected by this Worker. Before applying it, inspect the real production D1 schema and compare it with `schema.sql`. Do not apply the repository schema blindly.
+`migrations/0001_stripe_webhook_events.sql` defines the Stripe event ordering column and webhook idempotency table expected by this Worker. The equivalent Production schema is CURRENT VERIFIED as of 2026-10-04, but the migration application history is NOT VERIFIED because Production has no `d1_migrations` record. Do not run this migration blindly against the existing database.
+
+`migrations/0002_game_progress.sql` adds the UID-owned, revision-protected `game_progress` table required by the repository `/game-data` and `/game-data/claim` implementation. It is CURRENT VERIFIED absent from Production and unapplied as of 2026-10-04. Do not deploy the game-data Worker or frontend paths until the live schema has been rechecked, this migration has explicit write authorization and has been applied, and the resulting table has been reverified with read-only SQL. Deploy and verify the backend before exposing the frontend synchronization flow.
+
+## Authenticated game-data API
+
+- `GET /game-data` returns only the authenticated Firebase user's snapshot or an empty result.
+- `POST /game-data/claim` inserts Guest data only when the authenticated user has no existing row; it never overwrites an existing row.
+- `PUT /game-data` requires the current revision, rejects concurrent changes with HTTP 409, and atomically returns the snapshot and revision produced by that update via `UPDATE ... RETURNING`.
+- The client never supplies a UID. The Worker derives ownership from the verified Firebase ID token and also requires a valid App Check token and allowed Origin.
+- Payloads are limited to 8 KiB and validated server-side. Counts and item quantities must be non-negative safe integers up to `Number.MAX_SAFE_INTEGER`; 50,000 is not a gameplay cap. Camera, language, sound, tokens, PII, and secrets are not part of the game snapshot.
+- If Guest and account data both exist, the frontend performs no write until the user explicitly selects which copy to use.
 
 ## Stripe Dashboard
 

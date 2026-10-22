@@ -10,6 +10,7 @@ export function useTimer(
   onSessionComplete?: SessionCompleteHandler,
   isDebugMode = false,
   canUseAutoSwitch = true,
+  suspended = false,
 ) {
   const [mode, setMode] = useState<TimerMode>("focus");
   const [remaining, setRemaining] = useState(CONFIG.durations.focus);
@@ -21,6 +22,8 @@ export function useTimer(
   const modeRef = useRef<TimerMode>(mode), runningRef = useRef(false), debugRef = useRef(false);
   const autoLoopRef = useRef(false), canUseAutoSwitchRef = useRef(canUseAutoSwitch), tomatoRef = useRef(onTomato);
   const sessionCompleteRef = useRef(onSessionComplete);
+  const suspendedRef = useRef(suspended), resumeAfterSuspensionRef = useRef(false);
+  suspendedRef.current = suspended;
   useEffect(() => { tomatoRef.current = onTomato; }, [onTomato]);
   useEffect(() => { sessionCompleteRef.current = onSessionComplete; }, [onSessionComplete]);
   useEffect(() => {
@@ -36,11 +39,11 @@ export function useTimer(
     focusDrop.current = null; debugDrop.current = null;
   }, []);
   const scheduleFocus = useCallback(function schedule() {
-    if (!runningRef.current || modeRef.current !== "focus") return;
+    if (suspendedRef.current || !runningRef.current || modeRef.current !== "focus") return;
     const { min, max } = CONFIG.focusDropDelay;
     focusDrop.current = setTimeout(() => {
       focusDrop.current = null;
-      if (!runningRef.current || modeRef.current !== "focus") return;
+      if (suspendedRef.current || !runningRef.current || modeRef.current !== "focus") return;
       tomatoRef.current(); schedule();
     }, min + Math.random() * (max - min));
   }, []);
@@ -50,10 +53,11 @@ export function useTimer(
     if (timer.current) clearInterval(timer.current); timer.current = null; stopDrops();
   }, [stopDrops]);
   const start = useCallback(() => {
-    if (runningRef.current) return;
+    if (suspendedRef.current || runningRef.current) return;
     runningRef.current = true; setRunning(true);
     setRemaining((value) => { deadline.current = Date.now() + value * 1000; return value; });
     timer.current = setInterval(() => {
+      if (suspendedRef.current) return;
       const next = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
       setRemaining(next);
       if (!next) {
@@ -73,7 +77,9 @@ export function useTimer(
             runningRef.current = true; setRunning(true);
             scheduleFocus();
             if (isDebugMode && debugRef.current) {
-              debugDrop.current = setInterval(() => tomatoRef.current(), CONFIG.debugDropInterval);
+              debugDrop.current = setInterval(() => {
+                if (!suspendedRef.current) tomatoRef.current();
+              }, CONFIG.debugDropInterval);
             }
           } else {
             runningRef.current = false; setRunning(false);
@@ -83,7 +89,11 @@ export function useTimer(
       }
     }, 250);
     scheduleFocus();
-    if (isDebugMode && debugRef.current && modeRef.current === "focus") debugDrop.current = setInterval(() => tomatoRef.current(), CONFIG.debugDropInterval);
+    if (isDebugMode && debugRef.current && modeRef.current === "focus") {
+      debugDrop.current = setInterval(() => {
+        if (!suspendedRef.current) tomatoRef.current();
+      }, CONFIG.debugDropInterval);
+    }
   }, [isDebugMode, scheduleFocus, stopDrops]);
   const selectMode = useCallback((next: TimerMode) => { pause(); modeRef.current = next; setMode(next); setRemaining(CONFIG.durations[next]); }, [pause]);
   const reset = useCallback(() => { pause(); setRemaining(CONFIG.durations[modeRef.current]); }, [pause]);
@@ -102,7 +112,11 @@ export function useTimer(
     }
     const enabled = !debugRef.current; debugRef.current = enabled; setDebugEnabled(enabled);
     if (debugDrop.current) clearInterval(debugDrop.current); debugDrop.current = null;
-    if (enabled && runningRef.current && modeRef.current === "focus") debugDrop.current = setInterval(() => tomatoRef.current(), CONFIG.debugDropInterval);
+    if (enabled && runningRef.current && modeRef.current === "focus") {
+      debugDrop.current = setInterval(() => {
+        if (!suspendedRef.current) tomatoRef.current();
+      }, CONFIG.debugDropInterval);
+    }
   }, [isDebugMode]);
   const toggleAutoLoop = useCallback(() => {
     if (!canUseAutoSwitchRef.current) return;
@@ -116,6 +130,16 @@ export function useTimer(
     if (debugDrop.current) clearInterval(debugDrop.current);
     debugDrop.current = null;
   }, [isDebugMode]);
+  useEffect(() => {
+    if (suspended) {
+      resumeAfterSuspensionRef.current = runningRef.current;
+      pause();
+      return;
+    }
+    if (!resumeAfterSuspensionRef.current) return;
+    resumeAfterSuspensionRef.current = false;
+    start();
+  }, [pause, start, suspended]);
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); stopDrops(); }, [stopDrops]);
   return {
     mode, remaining, running, debugEnabled, autoLoopEnabled,

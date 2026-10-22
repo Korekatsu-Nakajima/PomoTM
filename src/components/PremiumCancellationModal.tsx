@@ -31,6 +31,7 @@ function formatPremiumDate(value: string | null, language: Language): string | n
     dateStyle: "long",
   }).format(date);
 }
+
 export function PremiumCancellationModal({
   isOpen,
   onClose,

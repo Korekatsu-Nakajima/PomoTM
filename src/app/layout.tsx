@@ -8,9 +8,13 @@ const isGoogleAnalyticsConfigured =
   typeof gaMeasurementId === "string" && /^G-[A-Z0-9]+$/.test(gaMeasurementId);
 
 export const metadata: Metadata = {
-  title: "PomoTM - トマトが積み上がるポモドーロタイマー | 勉強・作業用タイマー",
+  title: "PomoTM - ポモドーロタイマー | 勉強・作業用タイマー",
   description: "集中するほどトマトが積もる！「勉強タイマー」「ポモドーロタイマー（25分/5分）」「30分タイマー」に最適なWebアプリ。可愛いトマトたち・アイテム機能で、仕事や勉強のモチベーション維持・継続を楽しくサポートします。",
   keywords: [
+    "ポモドーロタイマー　かわいい",
+    "ポモドーロタイマー　Webアプリ",
+    "ポモドーロタイマー　PC",
+    "ポモドーロタイマー　トマト",
     "ポモドーロタイマー",
     "勉強タイマー",
     "30分タイマー",
@@ -21,7 +25,7 @@ export const metadata: Metadata = {
     "Webタイマー",
   ],
   openGraph: {
-    title: "PomoTM - トマトが積み上がるポモドーロタイマー",
+    title: "PomoTM - ポモドーロタイマー",
     description: "集中するほどトマトが積もる！勉強や作業が楽しく継続できるポモドーロタイマーアプリ。",
     type: "website",
     locale: "ja_JP",
@@ -29,7 +33,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "PomoTM - トマトが積み上がるポモドーロタイマー",
+    title: "PomoTM - ポモドーロタイマー",
     description: "集中するほどトマトが積もる！勉強や作業が楽しく継続できるポモドーロタイマーアプリ。",
   },
   manifest: "/manifest.webmanifest",
@@ -71,13 +75,6 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ja">
-      <head>
-        <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4715060765412439"
-          crossOrigin="anonymous"
-        />
-      </head>
       <body>
         {children}
         <PWAInstallPrompt />

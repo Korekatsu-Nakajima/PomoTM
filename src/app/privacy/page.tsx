@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { translations } from "@/utils/translations";
 
 export const metadata: Metadata = {
-  title: "プライバシーポリシー | Tomato Focus",
-  description: "Tomato Focusのプライバシーポリシーです。",
+  title: "プライバシーポリシー | PomoTM",
+  description: "PomoTMのプライバシーポリシーです。",
 };
 
 export default function PrivacyPolicyPage() {
+  const policy = translations.ja.legal.privacy;
+
   return (
     <main className="h-[100dvh] overflow-y-auto bg-zinc-950 px-4 py-10 text-zinc-100 sm:px-6 sm:py-14 lg:px-8">
       <article className="mx-auto mb-12 w-full max-w-3xl rounded-3xl border border-zinc-800 bg-zinc-900/80 p-6 shadow-2xl shadow-black/30 sm:p-10">
@@ -15,76 +18,76 @@ export default function PrivacyPolicyPage() {
             TOMATO FOCUS
           </p>
           <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
-            プライバシーポリシー
+            {policy.title}
           </h1>
           <p className="mt-4 text-sm leading-7 text-zinc-400">
-            当サイトにおける利用者情報の取り扱いについて、以下のとおり定めます。
+            {policy.introduction}
+          </p>
+          <p className="mt-2 text-xs leading-6 text-zinc-500">
+            最終更新: {policy.updatedAt}
           </p>
         </header>
 
         <div className="space-y-10 py-8 text-sm leading-8 text-zinc-300 sm:text-base">
-          <section aria-labelledby="advertising-heading">
-            <h2
-              id="advertising-heading"
-              className="text-xl font-bold text-white sm:text-2xl"
-            >
-              1. 広告の配信について
-            </h2>
-            <div className="mt-4 space-y-4">
-              <p>
-                当サイトでは、第三者配信の広告サービス「Google AdSense」を利用・掲載する予定です。
-              </p>
-              <p>
-                Googleを含む第三者配信事業者は、Cookie（クッキー）を使用し、訪問者が当サイトや他のウェブサイトへアクセスした際の閲覧情報に基づいて、適切な広告を配信することがあります。Cookieには氏名、住所、メールアドレス、電話番号など、個人を直接特定する情報は含まれません。
-              </p>
-              <p>
-                広告配信に使用されるCookieの詳細や、パーソナライズ広告を無効にする方法については、
-                <a
-                  href="https://policies.google.com/technologies/ads?hl=ja"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mx-1 font-semibold text-red-400 underline decoration-red-400/40 underline-offset-4 transition-colors hover:text-red-300"
+          {policy.sections.map((section, index) => {
+            const headingId = `privacy-section-${index + 1}`;
+            return (
+              <section key={section.title} aria-labelledby={headingId}>
+                <h2
+                  id={headingId}
+                  className="text-xl font-bold text-white sm:text-2xl"
                 >
-                  Googleのポリシーと規約
-                </a>
-                をご確認ください。
-              </p>
-            </div>
-          </section>
+                  {section.title}
+                </h2>
+                <div className="mt-4 space-y-4">
+                  {section.paragraphs.map((paragraph) => (
+                    <p key={paragraph}>{paragraph}</p>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
 
-          <section aria-labelledby="analytics-heading">
+          <section aria-labelledby="google-policy-heading">
             <h2
-              id="analytics-heading"
+              id="google-policy-heading"
               className="text-xl font-bold text-white sm:text-2xl"
             >
-              2. アクセス解析ツールについて
+              外部ポリシー
             </h2>
-            <div className="mt-4 space-y-4">
-              <p>
-                当サイトでは、利用状況の把握とサービス改善のためGoogle Analytics 4を利用します。公開環境変数に有効なMeasurement IDが設定された場合、Google tagがページビュー、セッション、流入元、端末・ブラウザ情報、IPアドレスから推定される地域等をGoogleへ送信します。Google AnalyticsはCookie等を使用することがあります。当サイト独自のカスタムイベントは実装していません。
-              </p>
-              <p>
-                Googleによる情報の利用については、
-                <a
-                  href="https://policies.google.com/technologies/partner-sites?hl=ja"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mx-1 font-semibold text-red-400 underline decoration-red-400/40 underline-offset-4 transition-colors hover:text-red-300"
-                >
-                  Googleサービスを使用するサイトやアプリから収集した情報の利用
-                </a>
-                をご確認ください。計測を制限する場合は、
-                <a
-                  href="https://tools.google.com/dlpage/gaoptout?hl=ja"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mx-1 font-semibold text-red-400 underline decoration-red-400/40 underline-offset-4 transition-colors hover:text-red-300"
-                >
-                  Google Analyticsオプトアウトアドオン
-                </a>
-                も利用できます。
-              </p>
-            </div>
+            <p className="mt-4">
+              Googleによる広告関連データとCookieの取扱い、および広告のパーソナライズ設定については、
+              <a
+                href="https://policies.google.com/technologies/ads?hl=ja"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-1 font-semibold text-red-400 underline decoration-red-400/40 underline-offset-4 transition-colors hover:text-red-300"
+              >
+                Googleの広告ポリシー
+              </a>
+              をご確認ください。
+            </p>
+            <p className="mt-4">
+              Google Analyticsを含むGoogleサービスへの情報送信とGoogleによる利用については、
+              <a
+                href="https://policies.google.com/technologies/partner-sites?hl=ja"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-1 font-semibold text-red-400 underline decoration-red-400/40 underline-offset-4 transition-colors hover:text-red-300"
+              >
+                Googleサービスを使用するサイトやアプリから収集した情報の利用
+              </a>
+              をご確認ください。Google Analyticsによる計測を制限する場合は、
+              <a
+                href="https://tools.google.com/dlpage/gaoptout?hl=ja"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-1 font-semibold text-red-400 underline decoration-red-400/40 underline-offset-4 transition-colors hover:text-red-300"
+              >
+                Google Analyticsオプトアウトアドオン
+              </a>
+              も利用できます。
+            </p>
           </section>
 
           <section aria-labelledby="disclaimer-heading">
@@ -92,7 +95,7 @@ export default function PrivacyPolicyPage() {
               id="disclaimer-heading"
               className="text-xl font-bold text-white sm:text-2xl"
             >
-              3. 免責事項
+              免責事項
             </h2>
             <div className="mt-4 space-y-4">
               <p>

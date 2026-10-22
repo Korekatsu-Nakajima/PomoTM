@@ -17,5 +17,26 @@
     "FIREBASE_WEB_API_KEY": "AIzaSyDAGrx21d8Bm3eABGIyhP-nnQcYy6zVv-I",
     "FIREBASE_PROJECT_NUMBER": "93327256530",
     "FIREBASE_APP_ID": "1:93327256530:web:5aaf0ac1b83345535e360b"
+  },
+  "env": {
+    "test": {
+      "name": "pomo-tm-stripe-api-test",
+      "workers_dev": true,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "pomo-db-test",
+          "database_id": "609f10e6-d313-427b-ab63-909072088abe"
+        }
+      ],
+      "vars": {
+        "APP_ORIGINS": "http://localhost:3000",
+        "APP_URL": "http://localhost:3000",
+        "STRIPE_PRICE_ID_PREMIUM_MONTHLY": "price_1UJUSiReeXHjmkuQ8FetF0dS",
+        "FIREBASE_WEB_API_KEY": "AIzaSyDAGrx21d8Bm3eABGIyhP-nnQcYy6zVv-I",
+        "FIREBASE_PROJECT_NUMBER": "93327256530",
+        "FIREBASE_APP_ID": "1:93327256530:web:5aaf0ac1b83345535e360b"
+      }
+    }
   }
 }

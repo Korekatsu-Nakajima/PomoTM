@@ -92,6 +92,15 @@ export interface StripeWebhookEvent {
   processed_at: DatabaseDateTime;
 }
 
+export interface GameProgress {
+  user_id: string;
+  schema_version: 1;
+  data_json: string;
+  revision: number;
+  created_at: DatabaseDateTime;
+  updated_at: DatabaseDateTime;
+}
+
 export type UserInsert = Pick<User, "id"> & Partial<Omit<User, "id">>;
 export type UserUpdate = Partial<Omit<User, "id" | "created_at">>;
 

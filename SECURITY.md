@@ -1,17 +1,20 @@
 # PomoTM セキュリティ運用方針
 
-最終コード・設定確認日: 2026-10-06
+最終コード・設定確認日: 2026-10-14
+
+本書は5つの正本ドキュメント群のうちセキュリティ境界を担当する。アプリケーション挙動は `SPECIFICATION.md`、Production実態は `docs/PRODUCTION_INFRASTRUCTURE.md`、導入は `README.md`、変更手順は `AGENTS.md` を正とする。
 
 ## 1. 現在の構成と通信境界
 
 - 本番配備はNext.js static exportで生成した `out` をCloudflare Assetsから配信する。正規設定はD1 bindingを持たない `wrangler.production.json`、Worker名は `pomo-tm` である。Test専用の `wrangler.test.json` は別Worker名、workers.dev、test D1 bindingを使用し、Production Custom Domainを持たない。
-- `src/app` に独自 `/api/*` Route HandlerやServer Actionsを追加せず、static exportを維持する。Stripe処理だけを別Worker `pomo-tm-stripe-api`へ分離する。
-- クライアント実行コードはD1 binding、`getCloudflareContext()`、D1クエリを使用しない。Stripe専用WorkerだけがCloudflare Dashboardで設定されたD1 binding `DB`へ接続する。frontend Testの `pomo_db_test` bindingは `wrangler.test.json` にだけ定義し、Production deploy／dry-runは必ず `wrangler.production.json` を明示する。config指定を省略したfrontend deployを実行してはならない。
+- `src/app` に独自 `/api/*` Route HandlerやServer Actionsを追加せず、static exportを維持する。Stripe処理と認証済みgame-data処理を別Worker `pomo-tm-stripe-api`へ分離する。
+- クライアント実行コードはD1 binding、`getCloudflareContext()`、D1クエリを使用しない。Account BのAPI WorkerだけがProduction D1 binding `DB`を使用する。frontend Testの `pomo_db_test` bindingは `wrangler.test.json` にだけ定義し、Production deploy／dry-runは必ず `wrangler.production.json` を明示する。config指定を省略したfrontend deployを実行してはならない。
 - 認証通信はFirebase Web SDKによるFirebase Authenticationへの直接通信である。Google popup、メール／パスワードログイン、登録、確認メール送信、ユーザー再読込を利用する。
 - Premium購入・状態確認・期末解約予約時だけ、静的クライアントは公開設定 `NEXT_PUBLIC_PREMIUM_API_BASE_URL` の `/checkout` / `/premium` / `/premium/cancel` を `fetch` する。Firebase ID tokenとApp Check tokenはAuthorization用に送るが、localStorageへ独自保存しない。
-- `GET /premium` はHTTP methodだけを理由にREAD-ONLY監査へ使用しない。現在のWorker実装はユーザー行のupsertと、期限切れ時のPremium状態クリアを行い得る。`POST /checkout`、`POST /premium/cancel`、`POST /webhook` もD1または外部サービスを変更し得る。
+- 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesはリポジトリ実装であり、Production Version 5へは未配備である。
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID` に有効な公開Measurement IDが設定されたbuildは、Root LayoutからGoogle Analytics 4のGoogle tagを一度だけ読み込み、標準アクセス解析データをGoogleへ送信する。Measurement IDは公開識別子でありsecretではないが、PomoTM独自イベント、Firebase ID token、App Check token、Firebase UID、メールアドレス、ゲームデータをGA4へ送信しない。
 - 現在、Cloudflare DashboardのRate Limiting設定済みとは判定しない。UIのボタン無効化、確認メール再送の60秒cooldown、localStorage値はセキュリティ上のRate Limitとして扱わない。
+- `GET /premium` はHTTP methodだけを理由にREAD-ONLY監査へ使用しない。現在のWorker実装はユーザー行のupsertと、期限切れ時のPremium状態クリアを行い得る。`POST /checkout`、`POST /premium/cancel`、`POST /webhook` もD1または外部サービスを変更し得る。
 
 ## 2. Firebase App Check
 
@@ -60,7 +63,7 @@ Identity PlatformのApp Check連携は公式資料上Pre-GA条件が示される
 
 ## 3. Cloudflare側の防御
 
-静的Assets Worker `pomo-tm` は `./out` だけを配信する。Stripe専用Worker `pomo-tm-stripe-api` は `/checkout`、`/premium`、`/premium/cancel`、`/webhook`を公開し、静的配信のroute・custom domain・D1非接続状態を変更しない。実契約を使う認証済み解約E2Eは未実施である。
+静的Assets Worker `pomo-tm` は `./out` を配信する。Production Version 5のAPI Worker `pomo-tm-stripe-api` は `/checkout`、`/premium`、`/premium/cancel`、`/webhook`を公開する。2026-09-28に未認証の `/premium` と `/premium/cancel` がともに認証境界の401へ到達することを確認した。リポジトリは追加で `/game-data` と `/game-data/claim` を実装するが、migrationを含め未配備であるためProduction endpointとは扱わない。実契約を使う認証済み解約E2Eは未実施である。ProductionのVersion、endpoint、bindingは `docs/PRODUCTION_INFRASTRUCTURE.md` の状態分類に従う。
 
 - `/checkout`、`/premium`、`/premium/cancel` は完全一致CORS origin、Firebase Authentication、Firebase App Checkをすべて検証する。
 - `/checkout` はクライアントから金額・Price ID・UIDを受け取らず、Worker環境のPriceをStripe APIでJPY 240円・月額として再検証する。
@@ -90,9 +93,9 @@ isPremium
 - クライアントは確認済みFirebase UserについてだけPremium APIを呼び、Firebase ID Tokenを `Authorization: Bearer`、App Check Tokenを `X-Firebase-AppCheck` で送る。Workerは両方を検証し、片方だけでは許可しない。
 - Productionの `verifiedPremiumAccess` はPremium APIが返した `PremiumStatus.isPremium` から更新する。Checkoutのsuccess URLは再取得の合図であり、権限付与の根拠ではない。
 - URLパラメータ、localStorage、sessionStorage、任意のclient-side State、手動の `isPremium = true`、未検証のStripe Checkout結果をProduction entitlementの根拠にしてはならない。
-- `isPremium` は広告UI抑制、連続再生権限、Focus完了時のBonus Break自動取得を制御するクライアントUI権限である。サーバー側操作は毎回TokenとD1上のSubscription状態を検証する。
-- Premium APIの `isPremium`、`premiumUntil`、`cancelAtPeriodEnd` を現在状態として扱う。`cancelAtPeriodEnd = true` は期末解約予定であり、`isPremium = true` かつ有効期限内である間はPremium特典を維持する。
-- 認証済みユーザーのPremium API照会が完了するまでは広告資格を未確定として扱い、広告コンポーネントをrenderしない。照会失敗をStandard確定として広告配信へフォールバックしない。
+- `isPremium` は広告UI抑制、連続再生権限、Focus完了時のBonus Break自動取得を制御するクライアントUI権限である。クライアントState自体はStripe、D1、解約APIなどのサーバー権限を付与しない。サーバー側操作は毎回TokenとD1上のSubscription状態を検証する。
+- Premium APIの `isPremium`、`premiumUntil`、`cancelAtPeriodEnd` を現在状態として扱う。`cancelAtPeriodEnd = true` は期末解約予定であり、`isPremium = true` かつ有効期限内である間はPremium特典を維持する。期限到来後またはAPIがfalseを返した後はPremiumとして扱わない。
+- Repositoryは手動広告unitおよび空の広告placeholderをrenderしない。AdSense共通scriptはホームルートだけで `afterInteractive` loadし、Privacy、Terms、404等の別ルートではloadしない。Premium entitlementの照会・失敗を広告配信の根拠には使用しない。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsの停止を保証できないため、AdSense管理画面側の設定とProduction配信状態を別途確認する。
 
 ### 3.2 DevelopmentとBonus Breakの境界
 
@@ -103,6 +106,26 @@ isPremium
 - StandardがReward VideoからBonus Breakを取得できることは、Production Premium entitlementの偽装や漏えいではない。Premiumの差分は、動画なしの自動取得、広告UI抑制、連続再生権限である。
 
 Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジトリから設定済みとは判定しない。利用可能な機能と料金は契約planおよび最新Consoleで確認する。
+
+### 3.3 Game dataの所有権・競合境界
+
+- `/game-data`と`/game-data/claim`は完全一致Origin、Firebase ID token、App Check tokenをすべて検証し、検証済みUID自身の`game_progress`行だけを読書きする。client指定UID、email、guest IDを受け取らないため、他ユーザーのrowを指定するIDOR経路を設けない。
+- `POST /game-data/claim`は`INSERT ... ON CONFLICT DO NOTHING`で既存アカウントデータを上書きしない。既存データとGuestデータが併存する場合、Frontendは選択完了までD1 writeを行わない。
+- `PUT /game-data`は1以上の`expectedRevision`一致を必須とし、一致しなければ409で拒否する。成功応答はatomicな`UPDATE ... RETURNING`で当該更新が生成したsnapshot/revisionだけを返し、後続clientの更新を自分の保存結果として返さない。409を受けたclientは自動上書き・自動mergeせず、最新D1と端末データの明示選択へ戻る。
+- JSON bodyは8KiB以下、schema versionは1、countとitemは0〜`Number.MAX_SAFE_INTEGER`の安全な整数、buff stateと残時間は整合、unlockはboolean、標高は有限の非負数であることをWorker側で再検証する。localStorageの検証だけを信頼せず、50,000をゲーム仕様上の所持上限として導入しない。
+- 認証owner/sessionの切替またはgame hydration中はgame-data mutationを停止する。タイマーは残時間を保持して一時停止し、ownerとsession generationが一致したhydration完了後だけ再開するため、hydrate前のStateを後着snapshotで失わせず、旧ownerの進行を新ownerへ持ち越さない。
+- Firebase ID token、App Check token、生UIDは独自localStorageへ保存しない。端末cache所有者はUIDのSHA-256 hashで分離するが、hashは認証・認可の根拠ではなく、サーバー認証を代替しない。
+- ログアウト／UID切替時は前ユーザーのactive game stateをGuestや別ユーザーへ引き継がない。UID別dirty cacheは送信失敗からの回復用に保持し、D1 revision照合なしに送信しない。
+- D1読込み失敗時のUID別cache fallbackでもowner hashをactive dataとともに保持し、未確認cacheをGuest ownershipへ降格させない。D1 ownershipを再確認するまではaccount writeを有効化せず、ログアウト時にactive keysを消去する。
+- owner session変更時はCanvasをsession generationで再生成して前ユーザーのMatter.js Worldとsnapshot外runtime stateを破棄する。競合解決の非同期処理は開始時UID・auth generation・snapshotを固定し、各await後とD1 mutation直前にsession一致を検査するため、切替後のsnapshotを旧UIDへ送信しない。
+- `game_progress` migrationはProduction未適用である。明示許可、live schema review、migration適用、READ-ONLY再検証、正本更新、WorkerとFrontendの順序を含むrelease計画なしにProductionへ配備しない。
+
+### 3.4 Web application security
+
+- Reactの通常のtext renderingを使用し、現在の `src` に `dangerouslySetInnerHTML` はない。将来HTMLを挿入する場合は信頼境界とsanitizationを別途設計する。
+- アプリ独自のCookie認証やsession Cookieは使用せず、Premium APIはBearer形式のFirebase ID tokenとApp Check tokenを必須とする。このため通常のCookie自動送信型CSRFを主要な認証モデルとはしないが、完全一致Origin検証を外したり、tokenをURLへ移したりしてはならない。
+- Content Security Policy、Cloudflare WAF、Bot対策、Rate Limiting、Production security headerの実設定はリポジトリからCURRENT VERIFIEDにできず、`NOT VERIFIED` とする。
+- Stripe WebhookだけはCORS認証ではなく、生bodyと署名timestampを含むHMAC SHA-256検証を信頼境界とする。Webhook endpointへ監査目的のPOSTを送らない。
 
 Stripe APIを公開する前、および将来APIを追加する場合は次を必須とする。
 
@@ -129,21 +152,35 @@ Stripe APIを公開する前、および将来APIを追加する場合は次を�
 | reCAPTCHA Enterprise | App Check attestation | assessment増加によるquota消費・従量課金 | 不要な再初期化を避ける | Google Cloud Billing、assessment quota、budget alert、許可ドメイン |
 | Cloudflare Assets / Workers | `out` の静的配信、Stripe専用API | 静的トラフィック、API request、Stripe/Firebase外部照会 | API責務分離、認証・App Check・入力検証 | plan limits、WAF / Bot / Rate Limiting、Worker observability、通知設定 |
 | Google AdSense | 外部広告script | 広告配信側のポリシー・通信 | アプリ固有API費用の防御対象外 | AdSense Consoleとポリシー |
-| Google Analytics 4 | 公開Measurement ID設定時の標準アクセス解析 | Googleへの技術情報送信、Cookie等、外部通信 | カスタムイベントを実装せず、秘密情報・認証情報・ユーザー識別子・ゲームデータを送信しない | Analytics Console、データ保持、Googleシグナル、同意・地域別要件、計測設定 |
-| D1 | Stripe専用WorkerだけがSubscription状態を同期 | Webhook再送や状態照会によるread/write増加 | 署名検証、event ID冪等化、必要最小限のquery | 本番schema差分、read/write/storage quota、backup・budget運用 |
+| Google Analytics 4 | Google tagによる標準アクセス解析 | 外部通信、Cookie等、計測量と保持設定 | Root Layoutで一度だけ初期化し、独自イベントとPII送信を追加しない | GA4 Data Stream、Enhanced Measurement、データ保持、Realtime、Googleのポリシー |
+| D1 | Account B API WorkerがSubscriptionと認証済みgame dataを扱う | Webhook再送、状態照会、game saveによるread/write増加 | 署名検証、event ID冪等化、30秒単位game save、revision競合検出、必要最小限のquery | 本番schema差分、read/write/storage quota、backup・budget運用 |
 | Stripe | 月額Premium Checkout / Subscription | 不正Checkout、Webhook偽装、重複event、決済状態の不整合 | サーバー固定Price、署名検証、D1冪等化、正規状態の限定 | Product/Price、Webhook endpoint、test/live secret分離、税・返金・顧客対応 |
 
 Firebase Authentication、App Check、reCAPTCHA Enterprise、Cloudflareの最新料金・無料枠・quotaは「要Console確認」であり、この文書の数値を課金判断に使用しない。
 
-## 5. リリース時チェックリスト
+## 5. Secret、PII、Git管理
+
+- Stripe Secret Key、Stripe Webhook Secret、Cloudflare API token、Firebase private credential、private key、password、password hashの値、Firebase ID token、App Check token、Cookie、実ユーザーのemail／ID、Production実レコードをMarkdown、source、ログ、fixtureへ記録しない。
+- Firebase Web API key、reCAPTCHA site key、GA4 Measurement ID、Stripe Price ID、Cloudflare Account／Worker／D1 resource IDはクライアントまたは運用上の公開識別子であり、それ自体をsecretと誤認しない。ただし不要な複製を避け、秘密鍵と組み合わせない。
+- `.env*`、`.dev.vars`、秘密鍵、credential類は `.gitignore` で追跡対象外にする。`.env.example` はplaceholderとvariable名だけを保持し、実値をコピーしない。
+- Worker secretはCloudflare secret storeで管理し、文書には `secret exists=yes` のような存在確認だけを記録する。Gitへ追加する前にdiffとsecret／PII scanを行う。
+- Production変更、D1 write、migration、Worker deploy、Cloudflare／Stripe／Firebase／DNS／secret変更は、対象writeへの明示的なユーザー許可なしに実行しない。READ-ONLY監査とwriteを明確に分離する。
+
+## 6. リリース時チェックリスト
 
 - `NEXT_PUBLIC_FIREBASE_APP_CHECK_RECAPTCHA_ENTERPRISE_SITE_KEY` はFirebase Consoleへ登録した本番用公開site keyと一致している。
 - production buildでは `NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG` が未設定または `false` であり、debug tokenがbundle、環境変数、ログに存在しない。
+- GA4を有効にするproduction buildでは `NEXT_PUBLIC_GA_MEASUREMENT_ID` がGoogle Analytics Data Streamの正式な `G-` 形式の値と一致し、Enhanced Measurementのbrowser historyに基づくページ変更計測を確認する。
 - App Check metricsで正規のGoogle／メール認証リクエストがVerifiedになっている。
 - enforcement前後でGoogle login、メールlogin、登録、確認メール、60秒再送cooldown、logoutを実機確認している。
 - Authorized domains、email enumeration protection、Identity Toolkit quota、billing budget alertをConsoleで確認している。
 - 静的配備前に `wrangler.production.json` のWorker、Account、assets、Custom Domain、bindingsをdry-runでレビューし、D1／KV／R2／Queue／Service／Durable Object bindingおよび不要なvars／secretsがないことを確認する。`wrangler.test.json` をProduction deployへ使用しない。
-- 本番D1 schemaを取得し、`migrations/0001_stripe_webhook_events.sql`との差分をレビューしてから適用している。
+- Account B API WorkerだけがProduction D1 bindingとStripe secretを持ち、frontendへsecretを設定していない。
+- Production D1 schemaをread-onlyで取得し、migrationとの差分をレビューする。migrationが未適用ならその状態を明記し、適用済みと推測しない。明示許可を得て適用した場合だけ、再度read-only検証して正本をCURRENT VERIFIEDへ更新する。
 - Stripe test modeでCheckout、cancel、署名検証、event再送、active、past_due、canceled、期限切れを確認している。
-- `/checkout` と `/premium` へCloudflare Rate Limiting、WAF、監視、request/error alertを設定している。
+- `/checkout`、`/premium`、`/premium/cancel` へCloudflare Rate Limiting、WAF、監視、request/error alertを設定している。
+- `/game-data`と`/game-data/claim`についてもmethod別Rate Limiting、WAF、request/error/409監視を検討し、正常な30秒単位同期と再ログイン復旧を遮断しない閾値を実測している。
+- ProductionのPremium特典が認証済み `/premium` の `isPremium` に従い、URL・Storage・Checkout復帰だけでは有効にならないことを確認している。
+- DevelopmentのDEV Premium DebugがProduction buildのentitlement根拠にならず、`cancelAtPeriodEnd = true` でも期間内かつ `isPremium = true` の間は特典が維持されることを確認している。
 - `STRIPE_SECRET_KEY`と`STRIPE_WEBHOOK_SECRET`はStripe専用Worker secret storeだけにあり、静的build環境とclient bundleには存在しない。
+- 5つの正本ドキュメントへの影響を確認し、該当文書を同じ変更セットで更新している。

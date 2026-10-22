@@ -108,9 +108,32 @@ type PremiumStatusResponse = {
   cancelAtPeriodEnd: boolean;
 };
 
+type GameDataSnapshot = {
+  version: 1;
+  counts: { normal: number; gold: number };
+  goldenTomatoes: number;
+  activeBuffs: Record<"doubleDrop" | "balloonBoost" | "goldBoost", boolean>;
+  buffRemaining: Record<"doubleDrop" | "balloonBoost" | "goldBoost", number>;
+  itemCounts: Record<"doubleDrop" | "balloonBoost" | "goldBoost", number>;
+  unlockedItems: Record<"ufo" | "bird" | "balloon" | "octopus", boolean>;
+  maxAltitude: number;
+  totalGoldTomatoes: number;
+};
+
+type GameDataRow = {
+  data_json: string;
+  revision: number;
+};
+
 const APP_CHECK_JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const STRIPE_API_BASE_URL = "https://api.stripe.com/v1";
 const WEBHOOK_TOLERANCE_SECONDS = 300;
+const GAME_DATA_SCHEMA_VERSION = 1;
+const MAX_GAME_DATA_BODY_BYTES = 8_192;
+const MAX_GAME_DATA_COUNT = Number.MAX_SAFE_INTEGER;
+const MAX_GAME_DATA_BUFF_SECONDS = 30 * 60;
+const GAME_DATA_BUFF_KEYS = ["doubleDrop", "balloonBoost", "goldBoost"] as const;
+const GAME_DATA_UNLOCK_KEYS = ["ufo", "bird", "balloon", "octopus"] as const;
 const PREMIUM_STATUSES = new Set(["active", "trialing"]);
 const SUPPORTED_WEBHOOK_EVENTS = new Set([
   "checkout.session.completed",
@@ -135,6 +158,91 @@ class HttpError extends Error {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(value).length === keys.length && keys.every((key) => key in value);
+}
+
+function isGameDataCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= MAX_GAME_DATA_COUNT;
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
+function isGameDataSnapshot(value: unknown): value is GameDataSnapshot {
+  if (!isRecord(value)) return false;
+  const counts = value.counts;
+  const activeBuffs = value.activeBuffs;
+  const buffRemaining = value.buffRemaining;
+  const itemCounts = value.itemCounts;
+  const unlockedItems = value.unlockedItems;
+  if (!hasExactKeys(value, ["version", "counts", "goldenTomatoes", "activeBuffs", "buffRemaining", "itemCounts", "unlockedItems", "maxAltitude", "totalGoldTomatoes"])
+    || value.version !== GAME_DATA_SCHEMA_VERSION
+    || !isRecord(counts)
+    || !hasExactKeys(counts, ["normal", "gold"])
+    || !isGameDataCount(counts.normal)
+    || !isGameDataCount(counts.gold)
+    || Number(counts.normal) + Number(counts.gold) > MAX_GAME_DATA_COUNT
+    || !isGameDataCount(value.goldenTomatoes)
+    || !isRecord(activeBuffs)
+    || !hasExactKeys(activeBuffs, GAME_DATA_BUFF_KEYS)
+    || !GAME_DATA_BUFF_KEYS.every((key) => typeof activeBuffs[key] === "boolean")
+    || !isRecord(buffRemaining)
+    || !hasExactKeys(buffRemaining, GAME_DATA_BUFF_KEYS)
+    || !GAME_DATA_BUFF_KEYS.every((key) => (
+      Number.isSafeInteger(buffRemaining[key])
+      && Number(buffRemaining[key]) >= 0
+      && Number(buffRemaining[key]) <= MAX_GAME_DATA_BUFF_SECONDS
+    ))
+    || !isRecord(itemCounts)
+    || !hasExactKeys(itemCounts, GAME_DATA_BUFF_KEYS)
+    || !GAME_DATA_BUFF_KEYS.every((key) => isGameDataCount(itemCounts[key]))
+    || !isRecord(unlockedItems)
+    || !hasExactKeys(unlockedItems, GAME_DATA_UNLOCK_KEYS)
+    || !GAME_DATA_UNLOCK_KEYS.every((key) => typeof unlockedItems[key] === "boolean")
+    || typeof value.maxAltitude !== "number"
+    || !Number.isFinite(value.maxAltitude)
+    || value.maxAltitude < 0
+    || !isNonNegativeSafeInteger(value.totalGoldTomatoes)) {
+    return false;
+  }
+  return GAME_DATA_BUFF_KEYS.every(
+    (key) => activeBuffs[key] === (Number(buffRemaining[key]) > 0),
+  );
+}
+
+function serializeGameData(data: GameDataSnapshot): string {
+  return JSON.stringify({
+    version: 1,
+    counts: { normal: data.counts.normal, gold: data.counts.gold },
+    goldenTomatoes: data.goldenTomatoes,
+    activeBuffs: {
+      doubleDrop: data.activeBuffs.doubleDrop,
+      balloonBoost: data.activeBuffs.balloonBoost,
+      goldBoost: data.activeBuffs.goldBoost,
+    },
+    buffRemaining: {
+      doubleDrop: data.buffRemaining.doubleDrop,
+      balloonBoost: data.buffRemaining.balloonBoost,
+      goldBoost: data.buffRemaining.goldBoost,
+    },
+    itemCounts: {
+      doubleDrop: data.itemCounts.doubleDrop,
+      balloonBoost: data.itemCounts.balloonBoost,
+      goldBoost: data.itemCounts.goldBoost,
+    },
+    unlockedItems: {
+      ufo: data.unlockedItems.ufo,
+      bird: data.unlockedItems.bird,
+      balloon: data.unlockedItems.balloon,
+      octopus: data.unlockedItems.octopus,
+    },
+    maxAltitude: data.maxAltitude,
+    totalGoldTomatoes: data.totalGoldTomatoes,
+  });
 }
 
 function requireEnvValue(value: string | undefined, name: string): string {
@@ -162,7 +270,7 @@ function getAllowedOrigin(request: Request, env: Env): string {
 function corsHeaders(origin: string): Headers {
   return new Headers({
     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Firebase-AppCheck",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
     "Access-Control-Allow-Origin": origin,
     "Cache-Control": "no-store",
     "Content-Type": "application/json; charset=utf-8",
@@ -316,6 +424,112 @@ async function upsertUser(database: D1Database, user: VerifiedUser): Promise<voi
       email_verified = excluded.email_verified,
       updated_at = CURRENT_TIMESTAMP
   `).bind(user.uid, user.name, user.email, new Date().toISOString()).run();
+}
+
+async function readGameData(database: D1Database, userId: string): Promise<{
+  data: GameDataSnapshot;
+  revision: number;
+} | null> {
+  const row = await database.prepare(`
+    SELECT data_json, revision
+    FROM game_progress
+    WHERE user_id = ?
+    LIMIT 1
+  `).bind(userId).first<GameDataRow>();
+  if (!row) return null;
+  return parseGameDataRow(row);
+}
+
+function parseGameDataRow(row: GameDataRow): {
+  data: GameDataSnapshot;
+  revision: number;
+} {
+  let data: unknown;
+  try {
+    data = JSON.parse(row.data_json);
+  } catch {
+    throw new HttpError(500, "invalid_game_data_state", "Stored game data is invalid.");
+  }
+  if (!isGameDataSnapshot(data) || !Number.isSafeInteger(row.revision) || row.revision < 1) {
+    throw new HttpError(500, "invalid_game_data_state", "Stored game data is invalid.");
+  }
+  return { data, revision: row.revision };
+}
+
+async function readGameDataBody(request: Request): Promise<Record<string, unknown>> {
+  if (request.headers.get("Content-Type")?.split(";", 1)[0] !== "application/json") {
+    throw new HttpError(415, "unsupported_media_type", "Content-Type must be application/json.");
+  }
+  const bodyText = await request.text();
+  if (new TextEncoder().encode(bodyText).byteLength > MAX_GAME_DATA_BODY_BYTES) {
+    throw new HttpError(413, "request_too_large", "Request body is too large.");
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(bodyText);
+  } catch {
+    throw new HttpError(400, "invalid_game_data", "Game data request is invalid.");
+  }
+  if (!isRecord(body)) throw new HttpError(400, "invalid_game_data", "Game data request is invalid.");
+  return body;
+}
+
+async function handleGameDataRead(request: Request, env: Env, origin: string): Promise<Response> {
+  const user = await authenticate(request, env);
+  const database = requireDatabase(env);
+  const current = await readGameData(database, user.uid);
+  return jsonResponse(current ?? { data: null, revision: null }, 200, origin);
+}
+
+async function handleGameDataClaim(request: Request, env: Env, origin: string): Promise<Response> {
+  const user = await authenticate(request, env);
+  const body = await readGameDataBody(request);
+  if (!isGameDataSnapshot(body.data)) {
+    throw new HttpError(400, "invalid_game_data", "Game data request is invalid.");
+  }
+  const database = requireDatabase(env);
+  await upsertUser(database, user);
+  const serialized = serializeGameData(body.data);
+  const result = await database.prepare(`
+    INSERT INTO game_progress (
+      user_id, schema_version, data_json, revision, created_at, updated_at
+    ) VALUES (?, 1, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    ON CONFLICT(user_id) DO NOTHING
+  `).bind(user.uid, serialized).run();
+  const current = await readGameData(database, user.uid);
+  if (!current) throw new HttpError(500, "game_data_claim_failed", "Game data could not be claimed.");
+  if ((result.meta?.changes ?? 0) === 0 && serializeGameData(current.data) !== serialized) {
+    throw new HttpError(409, "game_data_conflict", "Account game data already exists.");
+  }
+  return jsonResponse(current, 200, origin);
+}
+
+async function handleGameDataUpdate(request: Request, env: Env, origin: string): Promise<Response> {
+  const user = await authenticate(request, env);
+  const body = await readGameDataBody(request);
+  const expectedRevision = body.expectedRevision;
+  const reason = body.reason;
+  if (!isGameDataSnapshot(body.data)
+    || !Number.isSafeInteger(expectedRevision)
+    || Number(expectedRevision) < 1
+    || (reason !== "sync" && reason !== "user_confirmed_replace")) {
+    throw new HttpError(400, "invalid_game_data", "Game data request is invalid.");
+  }
+  const database = requireDatabase(env);
+  await upsertUser(database, user);
+  const updated = await database.prepare(`
+    UPDATE game_progress
+    SET schema_version = 1,
+        data_json = ?,
+        revision = revision + 1,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE user_id = ? AND revision = ?
+    RETURNING data_json, revision
+  `).bind(serializeGameData(body.data), user.uid, Number(expectedRevision)).first<GameDataRow>();
+  if (!updated) {
+    throw new HttpError(409, "game_data_conflict", "Account game data changed before this update.");
+  }
+  return jsonResponse(parseGameDataRow(updated), 200, origin);
 }
 
 async function findStripeCustomerId(database: D1Database, env: Env, user: VerifiedUser): Promise<string> {
@@ -725,6 +939,9 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   if (url.pathname === "/checkout" && request.method === "POST") return handleCheckout(request, env, origin);
   if (url.pathname === "/premium/cancel" && request.method === "POST") return handlePremiumCancellation(request, env, origin);
   if (url.pathname === "/premium" && request.method === "GET") return handlePremiumStatus(request, env, origin);
+  if (url.pathname === "/game-data/claim" && request.method === "POST") return handleGameDataClaim(request, env, origin);
+  if (url.pathname === "/game-data" && request.method === "GET") return handleGameDataRead(request, env, origin);
+  if (url.pathname === "/game-data" && request.method === "PUT") return handleGameDataUpdate(request, env, origin);
   throw new HttpError(404, "not_found", "Not found.");
 }
 

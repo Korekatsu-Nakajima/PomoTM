@@ -16,6 +16,7 @@ type LocalizedShopItemProps = ShopItemProps & { labels: ShopItemLabels };
 export function ShopModal({
   isOpen,
   onClose,
+  gameDataReady,
   goldTomatoCount,
   isUfoUnlocked,
   isOctopusUnlocked,
@@ -50,16 +51,16 @@ export function ShopModal({
           {isUfoUnlocked ? (
             <span className={`${unlockControl} border border-emerald-400/70 bg-emerald-400/15 text-emerald-300`}><Radio className="shrink-0" size={17} />{t.shop.ufoUnlocked}</span>
           ) : (
-            <button className={`${unlockControl} bg-sky-400 text-zinc-950`} disabled={goldTomatoCount < 100} onClick={onUnlockUfo}><Radio className="shrink-0" size={17} />{t.shop.unlockUfo} <Sparkles className="shrink-0" size={15} />× 100</button>
+            <button className={`${unlockControl} bg-sky-400 text-zinc-950`} disabled={!gameDataReady || goldTomatoCount < 100} onClick={onUnlockUfo}><Radio className="shrink-0" size={17} />{t.shop.unlockUfo} <Sparkles className="shrink-0" size={15} />× 100</button>
           )}
           {isOctopusUnlocked ? (
             <span className={`${unlockControl} border border-violet-400/70 bg-violet-400/15 text-violet-300 shadow-[0_0_18px_rgba(167,139,250,0.24)]`}><Disc3 className="shrink-0" size={17} />{t.shop.octopusUnlocked}</span>
           ) : (
-            <button className={`${unlockControl} bg-violet-500 text-white`} disabled={goldTomatoCount < 1000} onClick={onUnlockOctopus}><Disc3 className="shrink-0" size={17} />{t.shop.unlockOctopus} <Sparkles className="shrink-0" size={15} />× 1000</button>
+            <button className={`${unlockControl} bg-violet-500 text-white`} disabled={!gameDataReady || goldTomatoCount < 1000} onClick={onUnlockOctopus}><Disc3 className="shrink-0" size={17} />{t.shop.unlockOctopus} <Sparkles className="shrink-0" size={15} />× 1000</button>
           )}
         </div>
         <div className="grid gap-3">
-          <ShopItem title={t.shop.doubleDrop} description={t.shop.doubleDropDescription} icon={<CopyPlus size={16} />} count={itemCounts.doubleDrop} active={activeBuffs.doubleDrop} remainingSeconds={buffRemaining.doubleDrop} onActivate={() => onUseItem("doubleDrop")} light={isBreak} labels={t.shop} />
+          <ShopItem title={t.shop.doubleDrop} description={t.shop.doubleDropDescription} icon={<CopyPlus size={16} />} count={itemCounts.doubleDrop} active={activeBuffs.doubleDrop} remainingSeconds={buffRemaining.doubleDrop} onActivate={() => onUseItem("doubleDrop")} light={isBreak} disabled={!gameDataReady} labels={t.shop} />
           <ShopItem
             title={currentAltitude >= 3_000 ? t.shop.rocketBoost : t.shop.balloonBoost}
             description={currentAltitude >= 3_000
@@ -71,9 +72,10 @@ export function ShopModal({
             remainingSeconds={buffRemaining.balloonBoost}
             onActivate={() => onUseItem("balloonBoost")}
             light={isBreak}
+            disabled={!gameDataReady}
             labels={t.shop}
           />
-          <ShopItem title={t.shop.goldBoost} description={t.shop.goldBoostDescription} icon={<Sparkles size={16} />} count={itemCounts.goldBoost} active={activeBuffs.goldBoost} remainingSeconds={buffRemaining.goldBoost} onActivate={() => onUseItem("goldBoost")} light={isBreak} labels={t.shop} />
+          <ShopItem title={t.shop.goldBoost} description={t.shop.goldBoostDescription} icon={<Sparkles size={16} />} count={itemCounts.goldBoost} active={activeBuffs.goldBoost} remainingSeconds={buffRemaining.goldBoost} onActivate={() => onUseItem("goldBoost")} light={isBreak} disabled={!gameDataReady} labels={t.shop} />
         </div>
         <p className={`mt-4 text-xs opacity-75 ${isBreak ? "text-neutral-600" : "text-neutral-400"}`}>{t.shop.breakNote}</p>
         <PremiumPlanCard
@@ -86,7 +88,7 @@ export function ShopModal({
   );
 }
 
-function ShopItem({ title, description, icon, count, active, remainingSeconds, onActivate, light, labels }: LocalizedShopItemProps) {
+function ShopItem({ title, description, icon, count, active, remainingSeconds, onActivate, light, disabled, labels }: LocalizedShopItemProps) {
   return (
     <article className={`flex items-center justify-between gap-4 rounded-2xl border p-4 ${light ? "border-neutral-300 bg-neutral-100" : "border-neutral-800 bg-neutral-950/70"}`}>
       <div>
@@ -105,7 +107,7 @@ function ShopItem({ title, description, icon, count, active, remainingSeconds, o
             <span className="tabular-nums">{formatBuffTime(remainingSeconds)}</span>
           </button>
         ) : (
-          <button className={`${button} w-full ${light ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950"}`} disabled={count < 1} onClick={onActivate}>{count < 1 ? labels.notOwned : labels.use}</button>
+          <button className={`${button} w-full ${light ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950"}`} disabled={disabled || count < 1} onClick={onActivate}>{count < 1 ? labels.notOwned : labels.use}</button>
         )}
       </div>
     </article>

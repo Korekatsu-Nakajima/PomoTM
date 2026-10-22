@@ -1,8 +1,10 @@
 # プロジェクト仕様書
 
-最終コード・設定確認日: 2026-10-06
+最終コード・設定確認日: 2026-10-14
 
 本書は、PomoTM / Tomato Focus の現在のリポジトリ実装を将来の開発者およびAIへ共有し、デグレードや過去仕様への先祖返りを防止するための基準文書である。会話履歴や過去の要件ではなく、現在のソースコードを正として記載している。
+
+本書は5つの正本ドキュメント群のうち、アプリケーション仕様を担当する。セキュリティ境界は `SECURITY.md`、Production実環境は `docs/PRODUCTION_INFRASTRUCTURE.md`、導入手順は `README.md`、変更運用は `AGENTS.md` を正とする。
 
 ## 0. 仕様保護の原則
 
@@ -11,7 +13,7 @@
 - 現在の物理デルタ上限は `16.666ms` である。過去資料にある `33.33ms` へ戻してはならない。
 - タイマー・React Stateの最新値は、長寿命なMatter.js描画クロージャへ `Ref` 経由で渡している。この同期構造を通常のクロージャ参照へ安易に置換しない。
 - 個別トマトの座標は永続化しない。保存・復元対象はカウント、所持金、アイテム所持数、バフ、アンロック、最高標高、カメラ状態である。
-- `src/app/page.tsx` のレイヤー順、広告領域、モバイル時のCanvas開始位置、共通フッターの左下配置を維持する。
+- `src/app/page.tsx` のレイヤー順、モバイル時のCanvas開始位置、共通フッターの左下配置を維持する。
 
 ## 1. アプリ概要・主要機能
 
@@ -21,14 +23,14 @@
 - Tailwind CSS 4系を `src/app/globals.css` から読み込む。
 - Matter.js 0.20系をCanvas物理演算に使用する。
 - UIアイコンは `lucide-react` を使用する。
-- 有効な `NEXT_PUBLIC_GA_MEASUREMENT_ID` が設定されたbuildでは、Google Analytics 4のGoogle tagをRoot Layoutから全ページ共通で一度だけ読み込む。PomoTM独自のカスタムイベントは実装しない。
+- Vercel AnalyticsとVercel Speed Insightsのpackageおよびcomponentは使用しない。Google Analytics 4は公開環境変数 `NEXT_PUBLIC_GA_MEASUREMENT_ID` に有効な `G-` 形式の値があるbuildで、Root LayoutからGoogle tagを全ページ共通で一度だけ `afterInteractive` loadする。標準のページビュー計測を使用し、PomoTM独自のカスタムイベントは送信しない。Firebase Analyticsは初期化しない。
 - パスエイリアスは `@/* -> ./src/*`。
 - 開発アクセス許可は `localhost:3000` と `192.168.56.1`。
 
 #### SEOメタデータ
 
 - Root LayoutのMetadataで、PomoTMを「トマトが積み上がるポモドーロタイマー」「勉強・作業用タイマー」として案内する。
-- 検索キーワードは「ポモドーロタイマー」「勉強タイマー」「30分タイマー」「作業用タイマー」「集中タイマー」「トマトタイマー」「ゲーミフィケーション」「Webタイマー」を設定する。
+- 検索キーワードは「ポモドーロタイマー　かわいい」「ポモドーロタイマー　Webアプリ」「ポモドーロタイマー　PC」「ポモドーロタイマー　トマト」に加え、「ポモドーロタイマー」「勉強タイマー」「30分タイマー」「作業用タイマー」「集中タイマー」「トマトタイマー」「ゲーミフィケーション」「Webタイマー」を設定する。
 - Open Graphは `website`、`ja_JP`、サイト名 `PomoTM`。Twitter Cardは `summary_large_image` とし、両方に日本語タイトルと説明文を設定する。
 
 ### 1.2 タイマー
@@ -45,23 +47,26 @@
 | モード切替 | Pause後、選択モードの初期時間へ戻す |
 
 - 集中完了時は、完了コールバックを呼び、トマトを1回供給し、休憩へ切り替えて内部的には再生状態を維持する。
-- 自動切替が無効な場合は `page.tsx` 側が集中完了を検知してリワードモーダルを開き、直後に休憩タイマーを一時停止する。休憩完了時は集中モードへ戻し、25分に設定して停止する。
-- 自動切替が有効かつ権限フラグ `canUseAutoSwitch` が有効な場合は、動画選択を挟まずFocusからBreakへ、BreakからFocusへ再生状態のまま連続遷移する。Focusへ戻る際は通常供給とデバッグ供給のスケジュールも再開する。
-- `canUseAutoSwitch` が無効になった場合は自動切替StateとRefを即座にOFFへ戻し、UI操作を無効化する。現在の既定権限は `true`。
+- Standardでは `page.tsx` 側が集中完了を検知してリワードモーダルを開き、直後に休憩タイマーを一時停止する。Premiumではリワードモーダルを表示せず、Bonus Breakを自動取得して休憩の再生状態を維持する。
+- 連続再生はBonus Breakとは別機能である。Premiumかつ連続再生を有効にした場合だけ、Break完了後も停止せずFocusへ戻り、通常供給とデバッグ供給のスケジュールを再開する。
+- `canUseAutoSwitch = isPremium` とし、Standardではfalse、Premiumではtrueである。`canUseAutoSwitch` がfalseになった場合は自動切替StateとRefを即座にOFFへ戻し、UI操作を無効化する。
 - Spaceキーは再生／一時停止を切り替える。キーリピート中、リワードモーダル表示中、動画再生中、入力要素・選択要素・ボタン・contenteditableにフォーカス中は無効。アイテムトーストは操作を遮らない。
 - ブラウザタイトルは `MM:SS · 集中` または `MM:SS · 休憩` に更新する。
+- 初期状態はPauseであり、ユーザーの再生操作で開始する。セッションはFocus／Breakを遷移するタイマーであり、現在の実装にゲームオーバー、総合score、high score、実績（achievement）システムはない。進行指標はトマト数、Gold、最高標高、アイテム、バフ、永久解放である。
 
-### 1.3 リワード動画とボーナス休憩
+### 1.3 リワード動画、Bonus Break、Premium Mode
 
-- 集中完了後にリワードモーダルを表示する。
-- 集中完了時にDouble Drop 40%、Balloon / Rocket Boost 40%、Gold Boost 20%の1回抽選を行い、その結果を保留中の報酬として固定する。
-- 「動画を見てボーナス獲得」は5秒の疑似動画カウントダウンを開始する。
-- 動画完了後は `isBonusBreakMode = true`、スキップ時は `false` とし、どちらも広告選択モーダルを閉じて休憩タイマーを再開し、アイテム獲得トーストを表示する。
+- ゲーム内部で実際に使用する休憩中のゲームモードStateは `isBonusBreakMode` である。独立した `isPremiumMode` / `isPremiumBreakMode` は持たず、`PhysicsCanvas`もPremium entitlementそのものではなく `isBonusBreakMode` とBreak状態だけを参照する。
+- StandardではFocus完了時にリワードモーダルを表示し、休憩タイマーを一時停止する。「動画を見てボーナス獲得」は5秒の疑似Reward Videoを開始する。完了時は `openPendingItemReward(true)` により `isBonusBreakMode = true` としてBonus Breakを開始し、スキップ時は `openPendingItemReward(false)` により通常Breakを開始する。どちらもリワードモーダルを閉じ、アイテム獲得トーストを表示し、休憩タイマーを再開する。
+- PremiumではFocus完了時にReward Videoを表示せず、`openPendingItemReward(true, false)` によりBonus Breakを自動取得する。第2引数の `resumeTimer = false` は、Reward Video用の再開処理を重複実行しないための指定であり、`useTimer` がFocusからBreakへ移行した際の再生状態を維持する。
+- 商品・UI上の「Premium Mode」は独立したゲーム内Mode Stateではなく、「StandardがReward Video視聴で取得できるBonus Breakを、Premiumでは動画なしでFocus完了時に自動取得できる」特典の名称である。Bonus Breakは実際のゲームモード、Premium Modeはその自動取得特典を示す商品表現として区別する。
+- Focus完了時にDouble Drop 40%、Balloon / Rocket Boost 40%、Gold Boost 20%の1回抽選を行い、その結果を保留中の報酬として固定する。動画完了・スキップ・Premium自動取得のいずれでも同じ保留アイテムを付与する。
 - トースト表示時に保留中のアイテムをインベントリへ1回だけ加算する。`pendingItemRewardRef` と `itemRewardGrantedRef` で抽選結果を固定し、二重付与を防ぐ。
 - アイテムトーストはアイテム名・Lucideピクトグラム・効果説明を即時表示し、1.5秒後にフェードを開始して2秒後に自動で閉じる。手動の開封・受取操作は持たない。
-- ボーナス休憩中かつ休憩タイマー再生中は、1.5秒間隔でトマトを供給する。
-- ボーナス状態は、休憩完了、残り0、モード切替、リセット、集中モードへの遷移時に消去する。
-- リワード動画・アイテムトースト表示中もMatter.jsの `Engine.update` は停止しない。
+- Bonus Break中かつ休憩タイマー再生中は、1.5秒間隔でトマトを供給する。Gold基本確率は通常1%に対して10%、Giant確率は通常2%に対して30%となる。Gold Boost有効時は各モードのGold確率を2倍にする。
+- Bonus Break中はアイテム有効時間の減算を継続する。通常Breakでは減算を停止する。
+- Bonus Break状態は、休憩完了、残り0、モード切替、リセット、Focusへの遷移時に消去する。
+- Reward Video・アイテムトースト表示中もMatter.jsの `Engine.update` は停止しない。
 
 ### 1.4 トマト抽選仕様
 
@@ -163,7 +168,8 @@
 - Cloud Floorの表面は左右500px相当まで円群を延長し、描画しない下部支持Bodyを300px相当確保する。表示する雲グラフィックは従来どおり表面の円群のみとする。
 - ResizeObserverによるサイズ変更時は、変更前後の通常床またはCloud Floor上面のY差分を算出し、World内の全トマトBodyを `Body.setPosition(body, nextPosition)` で同じ差分だけ移動する。速度・Force・Sleep状態は変更せず、Sleeping描画キャッシュと積載上端だけを更新する。
 - カメラ状態は10秒ごと、一時停止時、beforeunload、アンマウント時に保存する。
-- 背景は標高に応じてダーク／休憩ライト配色を補間する。
+- CanvasはResizeObserverでCSS表示寸法を追従し、backing storeを `devicePixelRatio` 倍に設定してcontext transformを適用する。Sleeping描画Canvasも同じ倍率で同期する。
+- 背景は標高0、1,000、2,000、2,500、3,000mのFocus／Break別カラーパレット間を補間し、top、0.54、bottomの3 stopからなる縦グラデーションで描く。
 - 高度演出:
   - 850〜2,150m付近: 流れる雲。
   - 1,900〜2,570m付近: 雨。
@@ -207,6 +213,7 @@
 - Space Alien: 10,000m以上、30秒ごとに5%、同時1体、10〜16秒横断。タイマー再生状態は条件に含まれない。
 - UFO: アンロック済みかつFocus再生中。10,000m未満は45秒ごと、10,000m以上は15秒ごとに10%抽選。通常時は同時1機。2.2秒進入、20〜60秒滞在、3秒退出。上空20〜30%で複合サイン波とランダム目標YへのLERPを合成し、1.4秒ごとに必ずGiantを投下する。
 - Space Octopus: 1,000 Goldで永久アンロック。Focus再生中かつUFOデバッグOFFで60秒ごとに15%抽選、同時1体。15秒滞在し、1.5〜2.0秒ごとにGoldを確定投下する。出現時は未完了キャリアを退避キューへ戻す。
+- `isOctopusUnlocked` は `unlockedItems.octopus` から `PhysicsCanvas` へ渡される永久解放フラグであり、Space Octopusの通常抽選をgateする。localStorageの複数unlock記録はORマージされ、一度解放したtrueを古いfalseで戻さない。
 - UFOまたはOctopusが通常供給と競合した場合、供給要求は `deferredDeliveries` に保持し、特殊イベント終了後に再開する。
 - Double Drop有効時はCarrier、Balloon、Rocket、UFOの1回の物理生成数を2個へ増やす。Octopusは常に1個ずつ。
 
@@ -230,7 +237,7 @@
 - 通貨は所持Goldトマト。金トマトが物理Worldへ生成された時に加算する。
 - 3種の消費型バフはGold交換ではなく、集中完了報酬で獲得した所持アイテムを1個消費して有効化する。
 - UFOおよびSpace Octopusの永久解放では従来どおりGoldを消費する。消費時は通貨と論理カウントを減らし、物理World上のGold Bodyを山の上側（`bounds.min.y` が小さい順）から消費数まで削除する。World上のGoldが不足してもエラーにしない。
-- バフ時間は各30分。Focusではタイマーの再生／一時停止やページ表示状態にかかわらず実時間で減算する。通常Breakでは減算を停止し、広告視聴によるBonus Break中はタイマーの再生／一時停止やページ表示状態にかかわらず減算を継続する。バックグラウンドでintervalが抑制された時間は次回tick時に経過秒を反映する。
+- バフ時間は各30分。Focusではタイマーの再生／一時停止やページ表示状態にかかわらず実時間で減算する。通常Breakでは減算を停止し、StandardのReward Video完了またはPremiumの自動取得によるBonus Break中は、タイマーの再生／一時停止やページ表示状態にかかわらず減算を継続する。バックグラウンドでintervalが抑制された時間は次回tick時に経過秒を反映する。
 
 | アイテム | 集中完了時の獲得率 | 使用条件・効果 |
 | --- | ---: | --- |
@@ -248,30 +255,45 @@
 - Shop上部では所持Gold数を表示せず、UFO永久解放とSpace Octopus永久解放だけを同じ高さ・同じ幅のコンパクトボタンとして折り返さず横一列に表示する。Space Octopusは未解放時に1,000 Goldで解除でき、解放後は「宇宙タコ解除済み」と表示する。解除可否の内部判定には既存の所持Gold Stateを引き続き使用する。
 - Space Octopusの説明付き大型カードは表示せず、永久解放操作を上部ステータス列へ集約する。
 - ショップ末尾には、一時停止・バックグラウンド中も減算すること、通常Breakのみ停止すること、Bonus Break中は休憩中も減算することを示す注意書きを1回だけ表示する。
-- 既存アイテムと注意書きの後ろに、全ユーザーへ常時表示するプレミアム案内カードを配置する。価格表示は月額240円で、特典は「連続再生（プレミアム限定表示）」「広告非表示」「休憩中もプレミアムモード」の3項目とする。
+- 既存アイテムと注意書きの後ろに、全ユーザーへ常時表示するプレミアム案内カードを配置する。価格表示は月額240円で、特典は「連続再生（プレミアム限定表示）」「広告非表示」「休憩中もプレミアムモード」の3項目とする。「休憩中もプレミアムモード」は、StandardがReward Videoで取得できるBonus BreakをPremiumでは動画なしで自動取得する特典を指し、独立したゲーム内Mode Stateを意味しない。
 - プレミアム案内は白とごく淡いemeraldを基調に、Focusでは輪郭を明瞭に、Breakではより柔らかい背景と影を使う。金色、王冠、ネオン、点滅・移動アニメーションは使用しない。
 - 「プレミアムにアップグレード」は `PremiumPlanCard` からStripe専用Cloudflare Workerの `/checkout` を呼び、Stripe-hosted Checkoutへ遷移する。Stripe API処理はShopやゲーム本体へ直接記述しない。
 - ゲストまたは未確認メールユーザーがCTAを押した場合は既存 `AuthModal` を開き、Checkoutを開始しない。ゲストとしてのタイマー・ゲーム利用は制限しない。
-- Checkout復帰の `checkout=success` は権限付与に使用せず、専用Workerの `/premium` を最大5回再取得する合図だけに使う。`checkout=cancel` はキャンセル表示だけを行う。処理済みqueryだけを除去する。
-- ProductionのPremium状態は、確認済みFirebase UserについてFirebase ID tokenとApp Check tokenを付けて取得した `/premium` 応答だけを根拠にする。URL、localStorage、任意のclient Stateを権限根拠にしない。認証済みユーザーの照会が未完了または失敗している間は広告資格を未確定として扱い、広告コンポーネントを生成しない。
-- `isPremium` は広告UI抑制、連続再生権限、Focus完了時のReward VideoなしBonus Break自動取得を制御する。`cancelAtPeriodEnd = true` でも `isPremium = true` かつ有効期限内は特典を維持する。
-- SettingsのPremiumユーザー導線から `/premium/cancel` を呼び、即時解約ではなくStripe Subscriptionの `cancel_at_period_end=true` を設定する。確認画面、送信中、成功、失敗を表示し、二重送信を防止する。契約期間終了まではPremiumを維持する。
+- Checkout復帰の `checkout=success` は権限付与に使用せず、専用Workerの `/premium` を最大5回再取得する合図だけに使う。`checkout=cancel` はキャンセル表示だけを行う。いずれも処理後にqueryを除去する。
+- Premium状態はlocalStorageへ保存しない。ProductionではFirebase AuthenticationのUserを起点にFirebase ID TokenとFirebase App Check Tokenを付けて `/premium` を取得し、返却された `PremiumStatus.isPremium` を `verifiedPremiumAccess` へ反映して `isPremium` を決定する。Developmentでは `IS_DEVELOPMENT` 配下の `devPremiumState === "premium"` が実効UI状態を決め、Production entitlementとは区別する。
+- 現在の `isPremium` は、`canUseAutoSwitch` による連続再生権限とFocus完了時のBonus Break自動取得へ接続する。Repositoryに手動広告unitまたは広告placeholderはなく、Auto AdsのPremium除外はAdSense管理画面を含めて別途確認が必要である。`PhysicsCanvas`には `isPremium` を渡さず、PremiumまたはReward Videoから設定された `isBonusBreakMode` だけを渡す。
+- Premium APIの `cancelAtPeriodEnd = true` は期末解約予定を示す。`isPremium = true` かつ有効期限内である間はPremium特典を利用でき、期限到来後にAPIが `isPremium = false` を返した時点でStandardへ戻す。
+- SettingsのPremiumユーザー向け「プレミアム解約」は確認Modalを経由し、二重送信防止中に `POST /premium/cancel` を1回だけ呼ぶ。clientはuser ID、Stripe Customer ID、Subscription IDを送らない。成功レスポンスが `isPremium = true`、`cancelAtPeriodEnd = true` であることを検証して表示を同期し、失敗時はPremium状態を勝手に解除しない。
+- WorkerはFirebase ID tokenとApp Check tokenから本人を確定し、D1上の本人のSubscription、Stripe Customer、Subscription metadataのFirebase UID、設定済みPriceを照合する。Stripeへ `cancel_at_period_end=true` を設定する期末解約であり、即時キャンセルではない。2026-09-28にProduction Version 5へ配備され、未認証の `POST /premium/cancel` が `401` へ到達することを確認した。実契約の解約E2Eは実施しておらず、実デプロイ状態と検証範囲は `docs/PRODUCTION_INFRASTRUCTURE.md` に従う。
 
 ### 1.13 永続化
 
-| キー | 内容 |
-| --- | --- |
-| `tomato-focus:v1` | 論理獲得数 `{ normal, gold }` |
-| `tomato-focus:progress:v1` | 所持Gold、3種のアイテム所持数、バフ状態・残時間、アンロック状態 |
-| `pomo_unlocked_items` | UFO / Octopus永久解放 |
-| `pomo_max_altitude` | 最高標高 |
-| `pomo_total_gold_tomatoes` | 累計Gold獲得数 |
-| `pomo_unlocked_events` | アンロックイベント一式 |
-| `pomo_saved_camera` | `{ scale, offsetY }` |
+| キー | 保存形式・型 | 初期値・読込検証 | 保存・削除・State同期 |
+| --- | --- | --- | --- |
+| `tomato-focus:v1` | JSON `{ normal: number, gold: number }` | 各値と合計は0〜`Number.MAX_SAFE_INTEGER`（9,007,199,254,740,991）の安全な整数。欠損・破損時は両方0 | Game State変更時に保存。不正値はキーを削除し、Stateも初期値へ戻す |
+| `tomato-focus:progress:v1` | JSON。所持Gold、3種のitem count、active buff、残時間、unlock | countは0〜`Number.MAX_SAFE_INTEGER`の安全な整数。active buffの残時間が不正なら1,800秒、inactiveなら0。欠落・不正fieldは個別に初期化 | hydration後のState変更時に正規化済み値を保存。JSON parse／Storage例外時は削除を試みてprogress全体を初期化 |
+| `pomo_unlocked_items` | JSON `{ ufo: boolean, octopus: boolean }` | 既定false。progress側のunlockとORマージ | unlock変更時に保存。不正JSONは削除 |
+| `pomo_max_altitude` | JSON数値 | 有限かつ0以上、その他は0 | 最高標高State変更時に保存 |
+| `pomo_total_gold_tomatoes` | JSON数値 | 非負の安全な整数、その他は0 | 累計Gold State変更時に保存 |
+| `pomo_unlocked_events` | JSONの `UnlockedItems` | 各booleanをprogress側とORマージ | unlock変更時に保存。不正JSONは削除 |
+| `pomotm:game-data-owner:v1` | SHA-256で不可逆化したFirebase UIDのhex文字列 | 認証済みアカウントの端末キャッシュかを識別する。生のUIDは保存しない | アカウントデータ採用またはclaim成功時に保存し、ログアウト時にactive game keysとともに削除 |
+| `pomotm:game-data-cache:v1:<owner hash>` | JSON `{ version, revision, dirty, data }` | `data`はサーバーと同じversion 1 snapshotとして全fieldを検証 | 認証済み利用中の端末キャッシュ。未送信変更は`dirty=true`で保持し、別UIDのactive stateには流用しない |
+| `pomo_saved_camera` | JSON `{ scale, offsetY }` | 有限数。scaleは0.2〜1、offsetYは0以上へclamp。無効値は復元しない | 10秒ごと、Pause、`beforeunload`、unmountで保存。無効値を自動削除はしない |
+| `pomotm_lang` | plain text `ja` または `en` | 有効値を優先。欠損・不正時はbrowser language、未知言語は英語、言語取得不能時は日本語 | 言語変更時に保存。不正値を自動削除はしない |
+| `pomotm_sound_enabled` | plain text `true` または `false` | 既定true | 変更時に保存。不正な非null値は削除してtrueへ戻す |
+| `pomotm:pwa-install-dismissed-until` | plain textのepoch milliseconds | 将来日時ならPromptを抑制。欠損・不正・期限切れなら表示可能 | 「後で」または閉じる時に現在時刻+7日を保存 |
 
-- 保存値は有限数・非負整数・上限50,000などを検証し、不正な値は破棄または0へ戻す。
-- `counts` は親Stateと保存には使用され、`PhysicsCanvas` にPropsとして渡されるが、現在はBody復元には使用されていない。
-- `CONFIG.maxRestoredBodies = 80` は現在参照されていない。
+- localStorage利用不能時は例外をUIやゲームループへ伝播させず、安全な初期値で継続する。Premium entitlement、Firebase ID token、App Check token、パスワードはアプリ独自のlocalStorageへ保存しない。
+- `counts` は親Stateと保存には使用され、`PhysicsCanvas` にPropsとして渡されるが、現在はBody復元には使用されていない。`CONFIG.maxRestoredBodies = 80` も現在参照されていない。
+- Guestは従来どおり上表のgame keysをlocalStorageへ保存する。認証済みユーザーはD1の`game_progress`を正本とし、同じkeysを画面State復元用の端末キャッシュとして使う。カメラ、言語、音、PWA promptは端末固有でありD1 snapshotへ含めない。StandardとPremiumで保存基盤を分けない。
+- 認証状態が確定するまでgame hydrationを開始しない。全fieldが初期値のsnapshotは、旧実装が空のkeysを自動保存していた場合もGuest進行ありとはみなさない。ログイン時に初期値ではないGuestデータだけがあれば`POST /game-data/claim`でinsert-only claimし、D1データだけがあれば`GET /game-data`のsnapshotをloadする。双方ともなければ初期snapshotをclaimする。
+- 認証ownerとsession generationが一致してgame hydrationが完了するまで、game-dataを変更するタイマー進行、供給、Reward進行、Shop消費、unlock、buff tick、Physics World更新を開始しない。実行中に再hydrateが必要になった場合、タイマーは残時間を保持して一時停止し、同じowner/sessionのhydration完了後にのみ再開する。
+- GuestデータとD1データが双方にある場合は同期を停止し、自動merge、自動上書き、自動破棄を行わない。「アカウントのデータを使用」は最新D1 snapshotを採用し、「この端末のGuestデータを使用」は最新revisionを再取得した後、明示的な`user_confirmed_replace`としてD1を更新する。Modalを閉じても双方を保持し、再度開いて選択できる。
+- アカウント所有確定後のState変更はまずlocal cacheへ`dirty=true`で保存し、連続するbuff tick等で毎秒requestを発生させないよう30秒単位でまとめてD1へ送る。更新は`expectedRevision`を必須とし、競合時は書込みを止めて同じ選択UIへ戻す。network失敗を成功扱いせず、未送信cacheを保持して再試行可能にする。
+- ログアウトまたは別UIDへの切替時は、前アカウントのactive game keysをGuest／別ユーザーのStateとして流用しない。UID別cacheは復旧用に保持するが、生UIDをkeyへ含めない。同じUIDで再ログインした場合はD1を再取得し、未送信cacheがあればrevisionを照合する。
+- D1取得失敗時にUID別cacheを画面へ復元する場合も、active game keysへ同じowner hashを付けてアカウント所有cacheとして維持する。D1上の所有確認が完了するまでは書込み可能なaccount stateへ昇格させず、ログアウト後のGuest dataや別UIDのclaim候補として扱わない。
+- Guest／UIDのowner sessionが変わるたびにCanvasを新しいsession generationで再生成し、前sessionのMatter.js Worldとsnapshot外の現在標高を破棄する。物理パラメータやゲーム計算は変更せず、runtime stateの所有境界だけを切り替える。
+- 競合画面で端末Guestデータを選択した処理は、選択時のUID、auth generation、snapshotを固定し、D1再取得後とmutation直前に同じsessionであることを確認する。ログアウトまたはUID切替後は旧sessionの処理を中止し、切替後のStateを旧UIDへ送らない。
 
 ### 1.14 PWA・インストール誘導
 
@@ -297,17 +319,20 @@
 
 ### 1.16 Cloudflare D1データモデル
 
-- サーバー永続化の正規スキーマはルートの `schema.sql`。Cloudflare D1 / SQLiteを対象とし、外部キーを有効化する。
+- リポジトリで新規DBに意図するスキーマ定義はルートの `schema.sql` である。Cloudflare D1 / SQLiteを対象とし、外部キーを有効化する。このファイルをProduction実態の証拠とは扱わない。
 - 日時はUTCのISO-8601文字列、真偽値はSQLite整数 `0 | 1` で保存する。`src/types/db.ts` の `DatabaseDateTime` / `DatabaseBoolean` と一致させる。
-- `users` はメール認証用 `password_hash`、課金状態 `is_premium`、期限 `premium_until`、ゲストデータ移行用 `guest_id` を保持する。メールまたはguest IDのどちらかを必須とし、guest IDとメールは重複させない。
+- `users` はメール認証用 `password_hash`、課金状態 `is_premium`、期限 `premium_until`、既存schemaの `guest_id` を保持する。メールまたはguest IDのどちらかを必須とし、guest IDとメールは重複させない。今回のgame-data claimはclient指定guest IDやUIDを使わず、認証済みFirebase UIDへ直接所有権を確定する。
 - `accounts` はOAuth等の外部アカウントを管理し、providerとprovider側IDの組を一意にする。`sessions` はCookie用tokenと期限を管理する。
 - `rankings` は非負scoreを保持し、ユーザー削除時も表示名とscoreを残してuser参照だけをNULLにする。
 - `user_items` はユーザー・itemごとに一意で、消費型の `quantity`、バフ期限 `active_until`、永久解放用 `is_unlocked` / `unlocked_at` を同時に管理する。quantityを負数にしない。
 - `subscriptions` はStripe provider、決済status、customer／price ID、期間、期末解約、キャンセル日時、最後に反映したStripe event時刻を保持する。古いWebhookが遅れて到着した場合は新しい状態を上書きしない。ユーザー削除時は関連行も削除する。
 - `stripe_webhook_events` は処理済みStripe event IDを保持し、Webhook再送を冪等に処理する。処理失敗時はevent IDを削除し、Stripeの再送で再実行できるようにする。
+- `game_progress` はFirebase UIDをprimary key兼`users.id`への外部キーとし、version 1の検証済みgame snapshot JSON、1以上のrevision、作成・更新日時を1ユーザー1行で保持するrepository上の意図である。revisionは楽観的排他制御に使用する。2026-10-04 JSTのread-only auditでProductionに存在しないことを確認済みであり、`migrations/0002_game_progress.sql`を適用するまで利用可能とみなさない。
 - `src/types/db.ts` は各テーブルの行型、Insert/Update型、Subscription status unionを提供する。`isUserPremium()` はフラグに加えて期限切れも検査し、期限NULLの有効フラグは無期限として扱う。
 - `schema.sql` は新規DB構築用の正規定義であり、既存の本番D1へ推測で適用しない。既存テーブルへ反映する場合は、本番schemaを取得して差分マイグレーションを別途作成・レビューしてから実行する。
-- `migrations/0001_stripe_webhook_events.sql` はリポジトリ上の直前schemaとの差分案であり、本番D1 schemaとの一致を確認するまで適用しない。
+- `migrations/0001_stripe_webhook_events.sql` が意図する`subscriptions.stripe_event_created`、`stripe_webhook_events`、関連indexは2026-10-04 JSTのlive schemaでCURRENT VERIFIEDである。ただしProductionに`d1_migrations`履歴がないため、その実ファイルが適用経路だったかはNOT VERIFIEDである。
+- `migrations/0002_game_progress.sql` は`game_progress`追加のリポジトリ上の差分案であり、2026-10-04 JST時点でProduction未適用である。適用前にlive schemaとの差分、既存7 table inventoryへの影響、外部キーを確認し、適用後のREAD-ONLY検証なしにCURRENT VERIFIEDへ昇格しない。
+- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events` の7 application tablesと、それらのschema・index／foreign keyが2026-10-04 JSTにCURRENT VERIFIEDである。同日のrow countは監査時点の観測値であり、永続的な仕様値ではない。`game_progress`がProductionに存在しないこともread-onlyで確認済みである。正確な列と分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
 
 ### 1.17 Cloudflare静的Assetsデプロイ
 
@@ -320,14 +345,14 @@
 - `npm run deploy` は `npm run deploy:production` へ委譲し、build後に `wrangler deploy --config wrangler.production.json` を実行する。Production frontendのdeploy／dry-runでconfig指定を省略してはならない。
 - `npm run preview` は `npm run preview:test` へ委譲し、build後に `wrangler dev --config wrangler.test.json` を実行する。Test deployは `npm run deploy:test`、各configのbuild込みdry-runは `npm run deploy:production:dry-run` と `npm run deploy:test:dry-run` を使用する。
 - 旧OpenNext経路は `output: "export"` で生成される現在の`.next`に存在しないstandalone server manifestを要求し、実行不能かつ本番deployから未参照だったため削除済みとする。`wrangler.toml`、`open-next.config.ts`、OpenNext専用npm scriptsおよび依存パッケージを戻さない。
-- 2026-10-06のrepository変更で、曖昧なdefault configを残さないためルート `wrangler.json` は廃止し、上記2configへ分離した。これはrepository deploy入力の安全化だけであり、Productionへのdeploy、binding変更、runtime確認を意味しない。
-- 静的ゲーム配信用 `pomo-tm` はD1 bindingやStripe Secretを持たない。Test D1 bindingをProduction configへ追加しない。Stripe連携は `workers/stripe-api/wrangler.jsonc` の別Worker `pomo-tm-stripe-api`へ分離し、D1 binding `DB` は実DBを確認後にCloudflare Dashboardで設定する。
+- 2026-10-06のrepository変更で、Production Worker名・Custom Domainとtest D1 bindingを同居させていたルート `wrangler.json` は廃止し、上記2configへ分離した。2026-10-08 JSTに `wrangler.production.json` を使ったfrontend deployを実施し、Version ID `8f1029bf-674d-4822-921a-3e7edf7059d2`が100% traffic、両Production Custom Domain、D1その他のbindingなしであることをread-onlyで確認した。Test config、Test D1、Stripe API Worker、Production D1は変更していない。Stripe Secretはfrontend設定へ置かない。
+- Stripe連携は `workers/stripe-api/wrangler.jsonc` の別Worker `pomo-tm-stripe-api`へ分離する。同設定にはProductionの `DB` → `pomo-db` bindingとtest environmentの `DB` → `pomo-db-test` bindingが記載されている。secret値は設定ファイルへ含めない。
 - 現在のクライアントアプリは静的export可能な構成を維持する。Server Actions、リクエスト依存の動的Route Handler、SSR必須APIを追加する場合は、静的配備との互換性を事前に再評価する。
-- Stripe Workerは `/checkout`、`/premium`、`/premium/cancel`、`/webhook` を公開する。Premiumの3 endpointは完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とし、Webhookは生bodyと `Stripe-Signature` をHMAC SHA-256で検証する。
+- リポジトリのAPI Workerは `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/webhook` を実装する。Webhook以外は完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とし、Webhookは生bodyと `Stripe-Signature` をHMAC SHA-256で検証する。game-data routesとmigrationはProduction未配備であり、Version 5のCURRENT VERIFIED routeとして扱わない。
+- `GET /game-data`は認証済みUID自身のsnapshotまたは`data=null`を返す。`POST /game-data/claim`は既存行を上書きしないinsert-only処理、`PUT /game-data`は`expectedRevision`一致時だけrevisionを増加し、同じatomicな`UPDATE ... RETURNING`が返した今回のsnapshot/revisionを応答する。いずれもclientからUIDを受け取らず、payloadは8KiB以下、version、非負の安全な整数count、buff、unlock、標高等をWorker側でも検証する。
 - `/checkout` はサーバー設定済みPriceだけを使用し、実際にactive・JPY・240円・月額であることをStripe APIで再検証する。クライアントからPrice IDや金額を受け取らない。
 - Firebase UIDはStripe CustomerおよびSubscription metadataの `firebase_uid` に保存する。D1の `users.id` と `subscriptions.user_id` も同じUIDとし、クライアント指定user IDは使用しない。
-- Premiumの正規情報源はStripe Subscriptionを署名検証済みWebhookで同期したD1である。`active` / `trialing` かつ期間内だけPremiumとし、`past_due` / `canceled` / `unpaid` / `incomplete` / 期限切れはPremiumにしない。
-- `/premium/cancel` は認証済みUIDからD1のSubscriptionを検索し、Stripe側のSubscription ID、Customer、`metadata.firebase_uid`、Priceを再照合する。clientからUID、Customer ID、Subscription IDを受け取らず、既に期末解約済みの場合も同じ状態を返す。
+- Premiumの正規情報源はStripe Subscriptionを署名検証済みWebhookで同期したD1である。`active` / `trialing` かつ期間内だけPremiumとし、`past_due` / `canceled` / `unpaid` / `incomplete` / 期限切れはPremiumにしない。`cancelAtPeriodEnd = true` でも期間内かつAPIの `isPremium = true` であればPremium特典を維持する。
 
 ## 2. UI / レイアウト仕様（崩してはいけない要素）
 
@@ -366,17 +391,12 @@
 
 ### 2.4 広告枠
 
-- 現在は実広告コードではなく、30秒ごとに `data-ad-refresh` カウンターを更新するプレースホルダーコンポーネント。
-- Desktop:
-  - `md` 以上で表示、モバイルでは非表示。
-  - 幅300px、`xl` 以上で336px。
-  - 高さは `min(600px, 100dvh - 2rem)`。
-  - ゲームカード右側、`shrink-0`。
-- Mobile:
-  - `md` 未満のみ表示。
-  - カード内 `left/right: 0.5rem`、上から4.5rem、z-20、高さ50px。
-  - Canvasの表示開始位置はモバイルで上から7.75rem。`md` 以上では上端0。
-- 広告コンテナは角丸、破線境界、半透明背景、`overflow-hidden`。
+- AdSense共通scriptはホームルートの `page.tsx` から `afterInteractive` で一度だけloadする。Root Layoutではloadしないため、`/privacy`、`/terms`、404等の別ルートはRepository上のloader対象外である。
+- 手動広告unit、`data-ad-slot`、`ins.adsbygoogle`、`adsbygoogle.push`、Desktop/Mobile広告placeholderは実装しない。旧placeholderの30秒refresh stateも使用しない。
+- Login / Signup、Settings、Shop / Premium、Premium解約、Alert / 確認、Reward、game-data競合・同期エラーはホームと同一URL上の操作状態であり、アプリ管理の広告unitやplaceholderは表示しない。
+- ホームでloaderを読み込んだ後にモーダルが開いても、React stateだけでAuto Adsを確実に停止できるとはみなさない。Auto Adsの有効状態、配置、ページ除外、Premium除外および実配信はAdSense管理画面とProductionで別途確認する。
+- Reward Videoは現在5秒のアプリ内疑似UIであり、Google AdSense広告unitではない。
+- Canvasの表示開始位置はモバイルで上から7.75rem、`md` 以上では上端0を維持する。
 
 ### 2.5 標高表示
 
@@ -394,7 +414,7 @@
 
 - `/privacy` と `/terms` はServer Componentで、独自に `h-[100dvh] overflow-y-auto` を持つ。グローバルbodyのoverflow hidden下でも縦スクロール可能で、クライアントStateや認証状態に依存せず直接アクセスできる。
 - 両ページとも最大幅3xlのレスポンシブカードとトップへ戻るリンクを持ち、Next.jsの静的export対象とする。
-- `/privacy` はGoogle AdSense / Cookie、Googleポリシー外部リンク、Google Analytics 4の標準アクセス解析とオプトアウト案内、免責事項を含む。
+- `/privacy` はSettings内のPrivacy Modalと同じ日本語のポリシー本文を参照し、Firebase Authentication、アプリ所有localStorage、Production D1のPremium関連データ、Stripe、Cloudflare、AdSense共通libraryとCookie等の条件付き取扱い、GA4によるアクセス解析、未配備game-data同期、保存・削除機能の実装範囲を区別して記載する。Google広告ポリシー、Googleサービスの情報利用、Google Analyticsオプトアウトの外部リンクと免責事項も維持する。
 - `/terms` はSettings内のTerms Modalと同じ日本語の規約データを参照し、サービス目的、アカウント管理、禁止事項、知的財産、サービス変更・停止、免責・責任制限、規約変更を含む。
 - 外部Googleリンクは別タブで開き、`noopener noreferrer` を付与する。
 
@@ -446,7 +466,7 @@
 - `TermsModal` と `PrivacyModal` はSettings Modalからだけ開き、`z-[90]` でSettingsより前面に表示する。背景クリック、右上の閉じるアイコン、下部の閉じるボタンでSettingsへ戻る。
 - モーダルカードは `max-w-2xl`、viewport内の最大高を持ち、長文部分だけを縦スクロールさせる。Focus/Breakテーマ、スマートフォン幅、日本語／英語切替を継承する。
 - 利用規約はサービス目的、アカウント管理、禁止事項、知的財産、サービス変更・停止、免責・責任制限、規約変更を含む。
-- プライバシーポリシーはFirebase/Googleプロフィール情報、メール確認状態、localStorage、将来のCloudflare D1・課金状態、技術情報、利用目的、委託先、第三者提供制限、安全管理、保存期間、削除、未成年者、変更方針を含む。
+- プライバシーポリシーはFirebase/Googleプロフィール情報、メール確認状態、アプリ所有localStorageとFirebase SDKの認証永続化の区別、Production D1のPremium関連データ、Stripe、Cloudflare、AdSense共通library、GA4の標準アクセス解析とCookie等、技術情報、利用目的、委託先、第三者提供制限、安全管理、保存期間、削除、未成年者、変更方針を含む。Production未配備のgame-data同期や未実装の問い合わせ／一括削除機能を現在利用可能とは記載しない。
 - Googleのパスワード、決済カード番号、Firebase ID tokenをアプリ独自に保存しないことを明記する。実在しない運営者名・連絡先・保証を記載しない。
 
 ## 3. 現在のデバッグ機能・制御仕様
@@ -502,7 +522,7 @@
 - 右下に現在標高を常時表示する。
 - Shopに各アイテムの所持数、各バフのボタン内残り時間、永久解放状態を表示する。所持Goldはメイン画面の上部ツールバーだけに表示する。
 - Reward疑似動画中は残り秒を大きく表示する。
-- Adプレースホルダーは `data-ad-refresh` に30秒更新カウントを持つが、画面には数値表示しない。
+- アプリ管理の広告unitまたは空の広告placeholderは画面に表示しない。
 
 ### 3.7 統合デバッグモード
 
@@ -523,17 +543,17 @@
 | ファイル | 責務 | 変更時の保護事項 |
 | --- | --- | --- |
 | `src/components/PhysicsCanvas.tsx` | Matter Engine/World所有、RAF、Body lifecycle、衝突、感染、Terrain、カメラ、全高度イベント、描画統括 | `Engine.update`の位置、Ref同期、Set間移動、イベント順、描画順を維持。最重要核心ファイル |
-| `src/app/page.tsx` | 全画面UI、React State、タイマー接続、Reward、アイテム付与・使用、永久解放購入、Gold通貨、認証モーダル開閉、Spaceキー、広告配置 | z-index、モバイルCanvas top 7.75rem、ツールバーの横スクロールとno-scrollbar、標高バッジ、モーダル制御を維持 |
+| `src/app/page.tsx` | 全画面UI、React State、タイマー接続、Reward、アイテム付与・使用、永久解放購入、Gold通貨、認証モーダル開閉、Spaceキー、ホーム限定AdSense loader | z-index、モバイルCanvas top 7.75rem、ツールバーの横スクロールとno-scrollbar、標高バッジ、モーダル制御を維持 |
 | `src/hooks/useTimer.ts` | 25/5分、deadline、通常・デバッグ供給、モード遷移 | Pauseと供給停止の連動、完了時コールバック順を維持 |
 | `src/hooks/useDebugMode.ts` | URL、公開環境変数、NODE_ENVから統合デバッグモードを判定 | 厳密な`debug === "true"`、SSR安全性、localStorage非使用を維持 |
 | `src/constants/assets.ts` | 確率、間隔、物理設定、保存キー、SVG Path、初期State | 数値変更はゲームバランスと永続化互換性へ直結 |
-| `src/types/game.ts` | Canvas Props/Handle、Body plugin、各イベント、Shop/Ad型 | Runtimeのイベントオブジェクト構造と一致させる |
+| `src/types/game.ts` | Canvas Props/Handle、Body plugin、各イベント、Shop型 | Runtimeのイベントオブジェクト構造と一致させる |
 
 ### 4.2 補助ファイル
 
 | ファイル | 責務 |
 | --- | --- |
-| `src/app/layout.tsx` | SEO Metadata、Open Graph、Twitter Card、AdSenseスクリプト、環境設定時のGA4共通script、全ページ共通HTML構造 |
+| `src/app/layout.tsx` | SEO Metadata、Open Graph、Twitter Card、環境設定時のGA4共通script、全ページ共通HTML構造 |
 | `src/app/manifest.ts` | PWA Manifest Metadata Route、standalone表示、テーマ色、アプリアイコン定義 |
 | `src/app/globals.css` | Tailwind読込、全画面overflow制御、button cursor、no-scrollbar |
 | `src/app/privacy/page.tsx` | AdSense審査向けプライバシーポリシー |
@@ -541,14 +561,14 @@
 | `src/components/ShopModal.tsx` | Shopの表示、標高3,000mによるBalloon/Rocket文言切替、消費型アイテムの所持数・使用UI、永久解放購入UI、PremiumPlanCardの配置 |
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
+| `src/components/GameDataConflictModal.tsx` | GuestとD1が併存した場合の明示的二択、閉じても再選択できる通知、同期失敗表示 |
 | `src/components/SettingsModal.tsx` | 言語、音声、Firebaseアカウント表示、ログアウト、Premium状態、解約Modal導線、Focus/Breakテーマ対応 |
 | `src/components/AuthModal.tsx` | Firebase Googleポップアップ認証、メール／パスワードのログイン・新規登録、表示名更新、認証中・エラー表示 |
 | `src/components/TermsModal.tsx` | 日英利用規約のスクロール表示、Settingsへ戻る閉じる操作、Focus/Breakテーマ対応 |
 | `src/components/PrivacyModal.tsx` | 日英プライバシーポリシーのスクロール表示、Settingsへ戻る閉じる操作、Focus/Breakテーマ対応 |
 | `src/components/RewardModal.tsx` | 疑似リワード動画UI、自動フェードする獲得アイテムトースト |
 | `src/components/PWAInstallPrompt.tsx` | beforeinstallprompt保持、スタンドアロン判定、7日間の再表示抑制、インストール誘導UI |
-| `src/components/AdContainer.tsx` | Desktop/Mobile広告プレースホルダー、30秒refresh state |
-| `src/hooks/useGameStorage.ts` | localStorageの検証付き読込・保存、カメラ状態API |
+| `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
 | `src/utils/canvasRenderer.ts` | Tomatoおよび全CarrierのCanvas描画、SVG Path2D、Satellite電波 |
 | `src/utils/physicsSafety.ts` | めり込み30%補正、有限数検査、速度30超から25へのクランプ |
 | `src/utils/terrainUtils.ts` | 中央Core範囲、可視Body抽出、Compound Terrainパーツ生成 |
@@ -556,12 +576,14 @@
 | `src/utils/translations.ts` | `ja` / `en` の対訳辞書、利用規約・プライバシーポリシー本文、言語型、`pomotm_lang` 保存キー、保存値検証 |
 | `src/lib/config.ts` | タイマー時間、供給間隔、基本World寸法などのアプリ設定 |
 | `src/lib/firebase.ts` | Firebase Web SDKの単一初期化、reCAPTCHA Enterprise App Checkのbrowser-only初期化、Firebase AuthおよびGoogleAuthProviderのexport、環境変数参照 |
-| `src/lib/premium.ts` | Firebase ID tokenとApp Check tokenを付けたPremium API client、型付き状態取得、期末解約、Stripe Checkout URL検証 |
-| `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event行型、書込型、プレミアム判定ヘルパー |
-| `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性を含む外部キー・制約・索引 |
-| `migrations/0001_stripe_webhook_events.sql` | 既存D1を確認後にレビュー・適用するStripe event時刻とWebhook冪等性テーブルの差分案 |
-| `workers/stripe-api/src/index.ts` | Stripe Checkout、Firebase/Auth App Check検証、Webhook署名検証、D1 Premium同期、状態取得・期末解約API |
-| `workers/stripe-api/wrangler.jsonc` | 静的配信と分離した `pomo-tm-stripe-api` Worker設定。実D1 ID・route・secretは含めない |
+| `src/lib/premium.ts` | Firebase ID tokenとApp Check tokenを付けたPremium API client、型付き状態取得、Stripe Checkout URL検証 |
+| `src/lib/gameData.ts` | Firebase ID tokenとApp Check tokenを付けたgame-data API client、snapshot検証、claim／revision update |
+| `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
+| `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progressを含む外部キー・制約・索引 |
+| `migrations/0001_stripe_webhook_events.sql` | Stripe event時刻とWebhook冪等性テーブルの差分案。liveに同等schemaは存在するがmigration適用履歴は未確認 |
+| `migrations/0002_game_progress.sql` | 認証済みUIDごとのgame_progressを追加する未適用の差分案 |
+| `workers/stripe-api/src/index.ts` | Stripe Checkout、Firebase/Auth App Check検証、Webhook署名検証、D1 Premium同期、game-data claim／取得／revision更新API |
+| `workers/stripe-api/wrangler.jsonc` | `pomo-tm-stripe-api` のProduction D1 binding、公開variable、test environmentを定義。secret値は含めない |
 | `.env.example` | Firebase公開設定、Premium API公開URL、Stripe Workerのsecret／variable名だけを示すプレースホルダー |
 | `SECURITY.md` | 現在の通信境界、App CheckとConsole設定、コスト・quotaリスク、将来APIの必須防御 |
 | `next.config.ts` | 開発オリジン許可、`output: "export"` による静的 `out` 生成 |
@@ -592,9 +614,8 @@ page.tsx
 │  ├─ Google ──> signInWithPopup ──> Firebase Authentication
 │  ├─ 新規登録 ──> createUserWithEmailAndPassword ──> updateProfile
 │  └─ Email login ──> signInWithEmailAndPassword ──> Firebase Authentication
-├─ RewardModal
-│  └─ 動画選択 ──> アイテム付与 ──> 自動消滅トースト／休憩タイマー再開
-└─ AdContainer (mobile / desktop)
+└─ RewardModal
+   └─ 動画選択 ──> アイテム付与 ──> 自動消滅トースト／休憩タイマー再開
 ```
 
 ### 4.4 `PhysicsCanvas` 公開APIと主要Props
@@ -612,7 +633,7 @@ page.tsx
 - `CONFIG.world.initialCameraScale`、`CONFIG.maxRestoredBodies`、`CONFIG.goldenChance` は現在の主要ロジックでは未使用。
 - `PhysicsCanvasProps.counts` は渡されるが、Body復元や描画には未使用。
 - `UnlockedItems.bird` / `balloon` は保存可能だが、現在のShopに購入UIはなく、通常キャリアの発生条件にも使われない。
-- 広告枠はプレースホルダーであり、Google AdSenseスクリプトや広告unit IDはまだ組み込まれていない。
+- 広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは組み込まれていない。公開AdSense client IDを含むGoogle scriptはホームルートだけでloadする。同じURL上の操作状態に対するAuto Ads除外とPremium除外はRepositoryだけでは保証できず、AdSense管理画面とProductionの現在状態は未確認である。
 
 ## 4.6 タイマー連続モード・休憩リセット・アイテム獲得通知
 
@@ -636,7 +657,7 @@ page.tsx
 - 認証モーダルは設定画面から明示的に開いた場合だけ表示する。未ログイン時に自動表示せず、ゲストはタイマー・物理・ゲーム機能を制限なく利用できる。
 - Firebase ConsoleではGoogleとメール／パスワードのSign-in providerを有効化し、ローカルおよび本番のホスト名をAuthorized domainsへ登録する。
 - Authentication App Checkを利用する本番projectはIdentity Platformへアップグレードし、Firebase App Checkへ本番Web AppとreCAPTCHA Enterprise score-based keyを登録する。enforcement前にmetricsで正規通信を確認し、料金・quota・提供条件をConsoleで確認する。
-- Stripe専用WorkerだけがFirebase ID tokenとApp Check tokenをサーバー検証してD1へ接続する。静的ゲームWorkerとブラウザはD1へ直接接続しない。Cloudflare Rate LimitingはDashboardで実測値に基づき `/checkout` と `/premium` へ別途設定する。詳細は `SECURITY.md` に従う。
+- Account Bの認証済みAPI WorkerだけがFirebase ID tokenとApp Check tokenをサーバー検証してD1へ接続する。静的ゲームWorkerとブラウザはD1へ直接接続しない。Cloudflare Rate LimitingはDashboardで実測値に基づきPremiumおよびgame-data endpointへ別途設定する。詳細は `SECURITY.md` に従う。
 - `schema.sql` とD1のユーザー・Subscription関連テーブルはPremium状態同期に使用するが、ブラウザ認証やパスワード検証には使用しない。Firebase Authenticationを本人確認の正規経路として維持する。
 
 ## 5. 変更時チェックリスト
@@ -647,10 +668,12 @@ page.tsx
 - `npm run deploy:production:dry-run` と `npm run deploy:test:dry-run` が各configから `./out` のassetsを読み込み、entry-pointまたはassets directory missingを報告しないこと。
 - `npm run stripe-worker:dry-run` がStripe専用Workerをsecret実値なしでbundleできること。
 - `wrangler.production.json` だけが `pomotm.com` と `www.pomotm.com` のCustom Domainを持ち、D1 bindingを持たないこと。`wrangler.test.json` はTest D1 bindingだけを持ち、Production Custom Domainを持たないこと。
-- Focus/Break/Pause/Reset/Spaceキー、Reward分岐、Bonus Break終了リセットを確認すること。
+- Focus/Break/Pause/Reset/Spaceキー、StandardのReward Video完了／スキップ分岐、Premiumの動画なしBonus Break自動取得、Bonus Break終了リセットを確認すること。
+- ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は広告非表示、連続再生権限、Bonus Break自動取得が維持されること。
 - Matter.jsがタイマー停止中とページ非表示中にも更新されること。
 - 320px程度の狭い画面でツールバーが親幅を押し広げず、横スワイプでき、スクロールバーが見えないこと。
-- Desktop広告が右側300〜336px、Mobile広告が高さ50pxで、Canvas開始位置が7.75remであること。
+- `/privacy`、`/terms`、404のstatic outputにAdSense loaderがなく、ホームだけに1件あること。手動広告unit、`data-ad-slot`、`adsbygoogle.push`、空の広告placeholderがないこと。
+- モバイルCanvas開始位置が7.75remのまま維持され、Desktop/Mobileで空の広告領域を確保しないこと。
 - Home画面に旧プライバシーポリシーリンクがなく、法務リンクがSettings最下部だけに表示されること。
 - 通常、Bonus、Gold Boostの色・サイズ独立抽選を確認すること。
 - 3,000m、5,000m、10,000mのイベント境界と45秒／15秒切替を確認すること。
@@ -658,6 +681,8 @@ page.tsx
 - Deep Coreの中央限定Static化、側面Dynamic、Terrain吸収の絶対Y基準を確認すること。
 - 猫の通常1/1,000・デバッグ1/100抽選、90ms運搬／落下アニメーション、125ms走行アニメーション、テーマ色反転、画面外削除を確認すること。猫の通過でSleeping Bodyが起床しないこと。
 - localStorage破損値でクラッシュせず、安全な初期値へ戻ること。
+- Guestデータのみ／D1データのみのログインがそれぞれclaim／loadされ、双方が存在する場合は自動変更なしで二択Modalが表示されること。Modalを閉じても双方が保持され、アカウント採用と端末Guest採用の各選択を再実行できること。
+- User Aの認証済みcacheがlogout後のGuestまたはUser Bへ表示・保存されず、User A再ログインではAのD1データを取得できること。revision競合時に自動上書きせず選択へ戻ること。
 - Settingsから日本語／英語を切り替えるとヘッダー・Shop・設定モーダル・Terms / Privacyリンクと法務本文が即時更新され、再読み込み後も `pomotm_lang` から復元されること。
 - Settingsの音量は初期ONで、OFF時は着地音とループ音だけが停止し、再読込後も `pomotm_sound_enabled` から復元されること。破損値・Storage利用不能時はONとなり、OFF中の接地音をON復帰時に遡って鳴らさないこと。
 - Settings最下部のTerms/Privacyリンクが日英で切り替わり、各長文モーダルがスクロールでき、閉じた後もSettingsが表示されていること。

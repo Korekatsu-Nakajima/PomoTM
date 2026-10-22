@@ -190,11 +190,12 @@ export type ShopItemProps = {
   remainingSeconds: number;
   onActivate: () => void;
   light: boolean;
+  disabled: boolean;
 };
-export type AdBannerSlotProps = { variant: "desktop" | "mobile"; className: string };
 export type ShopModalProps = {
   isOpen: boolean;
   onClose: () => void;
+  gameDataReady: boolean;
   goldTomatoCount: number;
   isUfoUnlocked: boolean;
   isOctopusUnlocked: boolean;

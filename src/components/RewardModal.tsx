@@ -12,6 +12,7 @@ type RewardModalProps = {
   itemRewardOpen: boolean;
   itemReward: BuffKey | null;
   isBreak: boolean;
+  disabled: boolean;
   onStartVideo: () => void;
   onSkipVideo: () => void;
   onItemRewardDismiss: () => void;
@@ -54,6 +55,7 @@ export function RewardModal({
   itemRewardOpen,
   itemReward,
   isBreak,
+  disabled,
   onStartVideo,
   onSkipVideo,
   onItemRewardDismiss,
@@ -95,10 +97,10 @@ export function RewardModal({
             </div>
           ) : (
             <div className="mt-6 grid gap-3">
-              <button className={`${button} w-full bg-amber-400 text-neutral-950`} onClick={onStartVideo}>
+              <button className={`${button} w-full bg-amber-400 text-neutral-950`} disabled={disabled} onClick={onStartVideo}>
                 <Play size={18} fill="currentColor" />動画を見てボーナス獲得
               </button>
-              <button className={`${button} w-full ${isBreak ? "bg-neutral-200 text-neutral-800" : "bg-neutral-800 text-neutral-200"}`} onClick={onSkipVideo}>
+              <button className={`${button} w-full ${isBreak ? "bg-neutral-200 text-neutral-800" : "bg-neutral-800 text-neutral-200"}`} disabled={disabled} onClick={onSkipVideo}>
                 スキップして通常休憩
               </button>
             </div>

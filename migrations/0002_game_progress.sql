@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS game_progress (
+  user_id TEXT PRIMARY KEY NOT NULL,
+  schema_version INTEGER NOT NULL DEFAULT 1 CHECK (schema_version = 1),
+  data_json TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);

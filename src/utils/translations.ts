@@ -239,29 +239,32 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacy: {
         title: "プライバシーポリシー",
         introduction: "本ポリシーは、PomoTMにおける利用者情報の取得、利用、保存および保護について説明するものです。",
-        updatedAt: "2026年9月21日",
+        updatedAt: "2026年10月4日",
         sections: [
           {
             title: "1. 取得する情報",
             paragraphs: [
-              "Firebase Authenticationを通じて、FirebaseのユーザーID、メールアドレス、メール確認状態、表示名、プロフィール画像、利用した認証方式等を取得します。Googleログインを選択した場合は、利用者がGoogleの同意画面で許可した基本プロフィール情報を取得します。Googleのパスワードを本サービスが取得することはありません。",
-              "タイマーやゲームの設定、獲得アイテム、ゲストデータ移行用ID等は端末のlocalStorageへ保存することがあります。プレミアム状態と購入・サブスクリプション状態はCloudflare D1等のサーバー側データベースで管理し、端末のlocalStorageには保存しません。決済カード番号等は決済事業者が直接処理し、本サービスでは保持しません。",
-              "安全性、障害解析および性能改善のため、IPアドレス、ブラウザ・端末情報、アクセス日時、操作・エラー情報等の技術情報がホスティング、認証、解析または広告サービスにより取得されることがあります。",
+              "Firebase Authenticationを通じて、FirebaseのユーザーID、メールアドレス、メール確認状態、表示名、プロフィール画像、利用した認証方式をブラウザ上で取り扱います。Googleログインでは、Googleの同意画面で許可された基本プロフィール情報を受け取ります。現在の認証フローは、パスワードをPomoTMのAPIまたはCloudflare D1へ送信せず、アプリ独自のlocalStorageにも保存しません。",
+              "端末のlocalStorageには、トマト数、Gold、アイテム、バフ、アンロック、最高標高、カメラ、言語、音声設定、PWA案内の非表示期限等を保存します。リポジトリ実装には、認証済みデータの端末キャッシュと、生のFirebase UIDではなくSHA-256化した所有者識別子も含まれます。アプリケーションコードはsessionStorage、IndexedDBまたは独自Cookieを直接使用しませんが、Firebase SDKはログイン状態を維持するため独自のブラウザ保存領域を使用します。",
+              "認証済みPremium APIは、Firebase UID、表示名、メールアドレス、メール確認済みユーザーとして同期した日時と、Premium・Stripe Subscriptionの状態、期間、識別子およびWebhook処理記録をCloudflare D1で取り扱います。Stripe Checkoutを開始した場合、StripeへFirebase UIDを関連付けるmetadata、メールアドレス、表示名を送信します。決済カード番号等はStripeが直接処理し、PomoTMのクライアントまたはD1では保持しません。",
+              "認証済みgame-data同期のコードとgame_progress migrationはリポジトリに存在しますが、2026年10月4日に確認したProduction D1にはgame_progress tableがなく、Production Workerとfrontendにも該当機能は配備されていません。この確認済みProduction状態では、アカウント用ゲームsnapshotをD1へ保存しません。",
+              "Cloudflare、Firebase Authentication、Firebase App Checkで設定されるreCAPTCHA Enterprise、Googleの広告script、Google Analytics 4等の外部サービスは、通信に伴うIPアドレス、ブラウザ・端末情報、アクセス日時、閲覧ページ、参照元、リクエスト情報等を各社のポリシーに従って取り扱うことがあります。",
             ],
           },
           {
             title: "2. 利用目的",
             paragraphs: [
-              "取得した情報は、本人確認、ログイン状態の維持、不正利用防止、メール確認、端末間同期、ゲームデータの保存、プレミアム・課金状態の管理、問い合わせ対応、品質・安全性の改善、法令上必要な対応のために利用します。",
+              "取得した情報は、本人確認、ログイン状態とメール確認の管理、不正利用防止、端末上のゲーム進行と設定の保存、Premium資格・Checkout・Subscriptionの管理、アクセス状況の分析とサービス改善、サービス提供、安全性の確保および法令上必要な対応のために利用します。",
+              "現在のRepositoryには問い合わせフォームや問い合わせ送信APIはありません。また、Production未配備のgame-data同期を、現在利用できる端末間同期として扱いません。",
               "目的を変更する場合は、変更後の目的が合理的に関連する範囲で行い、必要に応じて本サービス内で案内または同意を取得します。",
             ],
           },
           {
             title: "3. 外部サービスと委託先",
             paragraphs: [
-              "本サービスは、認証にGoogle Firebase Authentication、ホスティングやデータ保存にCloudflareおよびCloudflare D1を利用します。また、広告、アクセス解析、決済等を導入する場合は、その提供事業者へ必要最小限の情報が送信されることがあります。",
-              "これらの事業者は、それぞれのプライバシーポリシーおよび契約条件に基づいて情報を処理します。利用者はGoogleアカウントの設定から、本サービスに付与したアクセス権を確認または取り消すことができます。",
-              "本サービスは、アクセス状況の把握とサービス改善のためGoogle Analytics 4を利用します。公開環境変数に有効なMeasurement IDが設定された場合、Google tagがページビュー、セッション、流入元、端末・ブラウザ情報、IPアドレスから推定される地域等をGoogleへ送信します。Google AnalyticsはCookie等を使用することがあります。PomoTM独自のカスタムイベントは実装していません。",
+              "本サービスは、認証にGoogle Firebase Authentication、App Checkが設定されている場合の不正利用対策にGoogle reCAPTCHA Enterprise、静的配信・API・Premiumデータ保存にCloudflareおよびCloudflare D1、Checkout・決済・Subscription管理にStripeを利用します。各事業者は、それぞれのプライバシーポリシーおよび契約条件に基づいて情報を処理します。",
+              "RepositoryはGoogle AdSenseの共通libraryをホーム画面だけで読み込みますが、広告unit、slotおよびadsbygoogle呼出しは未実装です。Privacy、Terms、404等の別ルートではlibraryを読み込まず、空の広告プレースホルダーも表示しません。同じホームURL上のモーダル表示後にAuto Adsを確実に停止できるとは限らず、AdSense管理画面のAuto Ads設定とProductionでの実広告配信は確認していません。Googleへの広告関連リクエストが行われる場合、Googleまたは第三者がCookie、web beacon、IPアドレスその他の識別子を各社のポリシーに従って利用することがあります。",
+              "本サービスは、アクセス状況の把握とサービス改善のためGoogle Analytics 4を利用します。RepositoryのRoot Layoutは公開環境変数に正式なMeasurement IDが設定されたbuildで全ページ共通のGoogle tagを一度だけ読み込み、標準のページビュー、セッション、流入元、端末・ブラウザ情報およびIPアドレスから推定される地域等をGoogleへ送信します。Google AnalyticsはCookie等を使用することがあります。PomoTM独自のカスタムイベントは実装していません。Firebase Analyticsは初期化していません。",
             ],
           },
           {
@@ -274,14 +277,14 @@ export const translations: Record<Language, TranslationDictionary> = {
             title: "5. データの管理と保存期間",
             paragraphs: [
               "合理的な技術的・組織的安全管理措置を講じますが、インターネット上の送信または保存の完全な安全性を保証するものではありません。認証情報はFirebase SDKにより管理し、本サービス独自のlocalStorageへパスワードやID tokenを保存しません。",
-              "情報は、サービス提供、契約・課金管理、セキュリティ、法令遵守に必要な期間保持し、その後削除または匿名化します。端末内データはブラウザのサイトデータ削除により消去できます。",
+              "現在のRepositoryには、Firebaseアカウント、Cloudflare D1のユーザー・Subscription・Webhook記録、またはStripeの顧客・Subscriptionを自動削除する保存期間処理はありません。各外部サービス側の保存は各社のポリシーおよび契約条件に従います。端末内データはブラウザのサイトデータ削除により消去できます。",
             ],
           },
           {
             title: "6. 利用者の選択と削除",
             paragraphs: [
-              "利用者はGoogleアカウント側で連携解除を行えます。アカウント情報の確認、訂正、削除その他の請求については、本サービスまたは配布ページに掲示する問い合わせ窓口から申請できます。法令または不正防止上必要な情報は、一定期間保持する場合があります。",
-              "Google Analyticsによる計測は、ブラウザ設定またはGoogle Analyticsオプトアウトアドオンで制限できます。",
+              "利用者はGoogleアカウント側で連携を解除でき、ブラウザのサイトデータ削除によりPomoTMのlocalStorageおよびCookieを消去できます。広告が配信される場合のパーソナライズ設定はGoogleの広告設定で変更でき、Google Analyticsによる計測はブラウザ設定またはGoogle Analyticsオプトアウトアドオンで制限できます。",
+              "現在のRepositoryには、問い合わせフォーム、アカウント削除endpoint、またはFirebase・Cloudflare D1・Stripeの関連記録を一括削除する画面はありません。Premiumの解約操作は次回更新を停止する期末解約であり、アカウントや関連記録の削除ではありません。存在しない問い合わせ窓口や削除機能が利用できるとは案内しません。",
             ],
           },
           {
@@ -455,29 +458,32 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacy: {
         title: "Privacy Policy",
         introduction: "This Policy explains how PomoTM collects, uses, stores, and protects information about its users.",
-        updatedAt: "September 21, 2026",
+        updatedAt: "October 4, 2026",
         sections: [
           {
             title: "1. Information We Collect",
             paragraphs: [
-              "Through Firebase Authentication, we collect a Firebase user ID, email address, email-verification status, display name, profile image, and authentication provider. If you choose Google sign-in, we receive the basic profile information you approve on Google’s consent screen. The Service never receives your Google password.",
-              "Timer and game settings, collected items, and a guest-migration identifier may be stored in browser localStorage. Premium status and purchase or subscription status are managed in a server-side database such as Cloudflare D1 and are not stored in localStorage. Payment-card details are handled directly by the payment provider and are not stored by the Service.",
-              "Hosting, authentication, analytics, advertising, or security providers may collect technical information such as IP address, browser and device information, access time, interactions, and error data for security, diagnostics, and performance improvement.",
+              "Through Firebase Authentication, the browser handles a Firebase user ID, email address, email-verification status, display name, profile image, and authentication provider. If you choose Google sign-in, we receive the basic profile information approved on Google’s consent screen. The current authentication flow does not send passwords to the PomoTM API or Cloudflare D1 and does not store them in application-owned localStorage.",
+              "Browser localStorage stores tomato counts, Gold, items, buffs, unlocks, maximum altitude, camera state, language, sound settings, and the PWA prompt dismissal time. The repository implementation also includes an authenticated-data device cache and an owner identifier derived from the Firebase UID with SHA-256 rather than storing the raw UID in its key. Application code does not directly use sessionStorage, IndexedDB, or its own cookies, although the Firebase SDK uses its own browser storage to keep users signed in.",
+              "The authenticated Premium API handles the Firebase UID, display name, email address, the time the verified user was synchronized, Premium and Stripe Subscription status, periods, identifiers, and webhook-processing records in Cloudflare D1. When Stripe Checkout is started, Stripe receives Firebase UID metadata, the email address, and the display name. Stripe directly processes payment-card details; PomoTM’s client and D1 do not store them.",
+              "Authenticated game-data synchronization code and a game_progress migration exist in the repository, but the Production D1 inspected on October 4, 2026 had no game_progress table, and the feature was absent from the Production Worker and frontend. In that verified Production state, account game snapshots are not stored in D1.",
+              "External services such as Cloudflare, Firebase Authentication, reCAPTCHA Enterprise when configured for Firebase App Check, Google’s advertising script, and Google Analytics 4 may handle IP addresses, browser or device information, access times, viewed pages, referrers, request details, and similar technical data under their own policies.",
             ],
           },
           {
             title: "2. How We Use Information",
             paragraphs: [
-              "Information is used to authenticate users, maintain signed-in sessions, prevent abuse, verify email ownership, synchronize devices, save game data, manage premium and billing status, respond to inquiries, improve quality and security, and satisfy legal obligations.",
+              "Information is used to authenticate users, maintain sign-in and email-verification state, prevent abuse, save game progress and settings on the device, manage Premium eligibility, Checkout and Subscriptions, analyze access and improve the Service, operate and secure the Service, and satisfy legal obligations.",
+              "The current repository has no contact form or inquiry-submission API. Production-unavailable game-data synchronization is also not described as a currently available cross-device sync feature.",
               "If a purpose changes, the new purpose will remain reasonably related to the original purpose, and notice or consent will be provided when required.",
             ],
           },
           {
             title: "3. Service Providers",
             paragraphs: [
-              "The Service uses Google Firebase Authentication for identity services and Cloudflare, including Cloudflare D1, for hosting or data storage. If advertising, analytics, or payment features are enabled, the relevant provider may receive the minimum information needed to provide that feature.",
-              "Each provider processes information under its own privacy policy and contractual terms. You can review or revoke access granted to the Service through your Google Account settings.",
-              "The Service uses Google Analytics 4 to understand access and improve the Service. When a valid Measurement ID is configured in the public environment variable, the Google tag sends page views, sessions, traffic sources, device and browser information, and approximate region inferred from the IP address to Google. Google Analytics may use cookies and similar technologies. No PomoTM-specific custom events are implemented.",
+              "The Service uses Google Firebase Authentication for identity, Google reCAPTCHA Enterprise for abuse protection when Firebase App Check is configured, Cloudflare and Cloudflare D1 for static delivery, APIs, and Premium data, and Stripe for Checkout, payment, and Subscription management. Each provider processes information under its own privacy policy and contractual terms.",
+              "The repository loads the common Google AdSense library only on the home screen, but no ad unit, slot, or adsbygoogle call is implemented. Other routes such as Privacy, Terms, and 404 do not load the library or display an empty ad placeholder. Auto Ads cannot necessarily be stopped after a modal opens on the same home URL, and neither the Auto Ads settings in the AdSense console nor actual ad delivery in Production has been verified. When an advertising request is made to Google, Google or third parties may use cookies, web beacons, IP addresses, or other identifiers under their policies.",
+              "The Service uses Google Analytics 4 to understand access and improve the Service. In builds where the official Measurement ID is set in the public environment variable, the repository’s Root Layout loads the shared Google tag once for all pages and sends standard page views, sessions, traffic sources, device and browser information, and approximate region inferred from the IP address to Google. Google Analytics may use cookies and similar technologies. No PomoTM-specific custom events are implemented. Firebase Analytics is not initialized.",
             ],
           },
           {
@@ -490,14 +496,14 @@ export const translations: Record<Language, TranslationDictionary> = {
             title: "5. Security and Retention",
             paragraphs: [
               "Reasonable technical and organizational safeguards are used, but no internet transmission or storage system can be guaranteed completely secure. Authentication is managed through the Firebase SDK, and the Service does not store passwords or ID tokens in its own localStorage.",
-              "Information is retained only as long as reasonably needed to provide the Service, administer subscriptions or transactions, maintain security, and comply with law, after which it is deleted or anonymized. Local device data can be removed by clearing the site’s browser data.",
+              "The current repository implements no automatic retention-period deletion for Firebase accounts, Cloudflare D1 user, Subscription, or webhook records, or Stripe Customer and Subscription records. Retention by each external provider is governed by that provider’s policies and contractual terms. Local device data can be removed by clearing the site’s browser data.",
             ],
           },
           {
             title: "6. Your Choices and Deletion",
             paragraphs: [
-              "You can revoke Google access from your Google Account. Requests to access, correct, or delete account information may be submitted through the contact method published in the Service or on its distribution page. Some information may be retained where required by law or reasonably necessary to prevent abuse.",
-              "Google Analytics measurement can be limited through browser settings or the Google Analytics opt-out browser add-on.",
+              "You can revoke access in your Google Account and clear PomoTM localStorage and cookies by deleting the site’s browser data. If ads are delivered, personalization choices can be changed in Google’s ad settings. Google Analytics measurement can be limited through browser settings or the Google Analytics opt-out browser add-on.",
+              "The current repository has no contact form, account-deletion endpoint, or screen that deletes related Firebase, Cloudflare D1, and Stripe records together. Canceling Premium schedules the Subscription not to renew at the end of the billing period; it does not delete the account or related records. This Policy does not claim that an unimplemented contact channel or deletion feature is available.",
             ],
           },
           {

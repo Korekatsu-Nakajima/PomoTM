@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Script from "next/script";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { Cat, Coffee, Disc3, FastForward, Gem, Pause, Pencil, Play, Repeat, RotateCcw, Settings, Sparkles, Store, X, Zap } from "lucide-react";
 import { PhysicsCanvas, type PhysicsCanvasHandle } from "@/components/PhysicsCanvas";
-import { AdContainer } from "@/components/AdContainer";
 import { AuthModal } from "@/components/AuthModal";
+import { GameDataConflictModal } from "@/components/GameDataConflictModal";
 import { RewardModal } from "@/components/RewardModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShopModal } from "@/components/ShopModal";
@@ -91,17 +92,16 @@ export default function Home() {
   const [pendingItemReward, setPendingItemReward] = useState<BuffKey | null>(null);
   const [isBonusBreakMode, setIsBonusBreakMode] = useState(false);
   const [verifiedPremiumAccess, setVerifiedPremiumAccess] = useState(false);
-  const [premiumStatusResolved, setPremiumStatusResolved] = useState(IS_DEVELOPMENT);
   const [premiumAuthUser, setPremiumAuthUser] = useState<User | null>(() => auth?.currentUser ?? null);
   const [premiumAuthResolved, setPremiumAuthResolved] = useState(false);
   const [devPremiumState, setDevPremiumState] = useState<DevPremiumState>("standard");
   const isPremium = IS_DEVELOPMENT
     ? devPremiumState === "premium"
     : verifiedPremiumAccess;
-  const shouldRenderAds = !isPremium && (IS_DEVELOPMENT || premiumStatusResolved);
   const canUseAutoSwitch = isPremium;
   const timerModeRef = useRef<TimerMode>("focus");
   const timerStartRef = useRef<() => void>(() => undefined);
+  const gameMutationAllowedRef = useRef(false);
   const pendingItemRewardRef = useRef<BuffKey | null>(null);
   const itemRewardGrantedRef = useRef(false);
   const initialPremiumStatusRequestRef = useRef<{
@@ -112,9 +112,14 @@ export default function Home() {
   const t = translations[language];
   const handlePremiumStatusChange = useCallback((nextIsPremium: boolean) => {
     setVerifiedPremiumAccess(nextIsPremium);
-    setPremiumStatusResolved(true);
   }, []);
-  useGameStorage({
+  const resetOwnerRuntimeState = useCallback(() => {
+    setAltitude(0);
+  }, []);
+  const gameDataSync = useGameStorage({
+    authUser: isVerifiedPremiumUser(premiumAuthUser) ? premiumAuthUser : null,
+    authResolved: premiumAuthResolved,
+    counts,
     setCounts,
     goldenTomatoes,
     setGoldenTomatoes,
@@ -132,7 +137,10 @@ export default function Home() {
     setMaxAltitude,
     totalGoldTomatoes,
     setTotalGoldTomatoes,
+    onOwnerSessionChange: resetOwnerRuntimeState,
   });
+  const canMutateGameData = gameDataSync.readyForGameMutations;
+  gameMutationAllowedRef.current = canMutateGameData;
   useEffect(() => {
     try {
       const savedLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
@@ -162,14 +170,12 @@ export default function Home() {
     if (!auth) {
       setPremiumAuthUser(null);
       setVerifiedPremiumAccess(false);
-      setPremiumStatusResolved(true);
       setPremiumAuthResolved(true);
       return;
     }
     return onAuthStateChanged(auth, (nextUser) => {
       setPremiumAuthUser(nextUser);
       setVerifiedPremiumAccess(false);
-      setPremiumStatusResolved(!isVerifiedPremiumUser(nextUser));
       setPremiumAuthResolved(true);
     });
   }, []);
@@ -177,17 +183,14 @@ export default function Home() {
     if (!premiumAuthResolved) return;
     if (!isVerifiedPremiumUser(premiumAuthUser)) {
       initialPremiumStatusRequestRef.current = null;
-      setPremiumStatusResolved(true);
       return;
     }
     const checkoutResult = new URLSearchParams(window.location.search).get("checkout");
     if (checkoutResult === "success") {
-      setPremiumStatusResolved(false);
       return;
     }
 
     const currentUser = premiumAuthUser;
-    setPremiumStatusResolved(false);
     let requestEntry = initialPremiumStatusRequestRef.current;
     if (!requestEntry || requestEntry.userId !== currentUser.uid) {
       requestEntry = {
@@ -202,13 +205,11 @@ export default function Home() {
       .then((status) => {
         if (active && auth?.currentUser?.uid === currentUser.uid) {
           setVerifiedPremiumAccess(status.isPremium);
-          setPremiumStatusResolved(true);
         }
       })
       .catch(() => {
         if (active && auth?.currentUser?.uid === currentUser.uid) {
           setVerifiedPremiumAccess(false);
-          setPremiumStatusResolved(false);
         }
       });
     return () => { active = false; };
@@ -221,34 +222,27 @@ export default function Home() {
     const refreshKey = `${premiumAuthUser.uid}:${window.location.href}`;
     if (checkoutPremiumRefreshKeyRef.current === refreshKey) return;
     checkoutPremiumRefreshKeyRef.current = refreshKey;
-    setPremiumStatusResolved(false);
 
     const isCurrentRefresh = () => checkoutPremiumRefreshKeyRef.current === refreshKey
       && auth?.currentUser?.uid === premiumAuthUser.uid;
     const refreshAfterCheckout = async () => {
       let completed = false;
-      let lastRequestSucceeded = false;
       try {
         for (let attempt = 0; attempt < 5; attempt += 1) {
           if (!isCurrentRefresh()) return;
           try {
             const status = await fetchPremiumStatus(premiumAuthUser);
             if (!isCurrentRefresh()) return;
-            lastRequestSucceeded = true;
             setVerifiedPremiumAccess(status.isPremium);
             if (status.isPremium) {
-              setPremiumStatusResolved(true);
               completed = true;
               break;
             }
           } catch {
             if (!isCurrentRefresh()) return;
-            lastRequestSucceeded = false;
             setVerifiedPremiumAccess(false);
-            setPremiumStatusResolved(false);
           }
           if (attempt === 4) {
-            setPremiumStatusResolved(lastRequestSucceeded);
             completed = true;
             break;
           }
@@ -284,6 +278,7 @@ export default function Home() {
     }
   }, []);
   const awardTomato = useCallback(() => {
+    if (!gameMutationAllowedRef.current) return;
     if (document.hidden) return;
     if (isDebugMode && debugUfoMode) return;
     const baseGoldenChance = isBonusBreakMode ? BONUS_BREAK_GOLDEN_CHANCE : SUPPLY_GOLDEN_CHANCE;
@@ -298,6 +293,7 @@ export default function Home() {
     physics.current?.drop(golden);
   }, [activeBuffs.goldBoost, debugUfoMode, isBonusBreakMode, isDebugMode]);
   const recordBonusTomato = useCallback((golden: boolean) => {
+    if (!gameMutationAllowedRef.current) return;
     setCounts((current) => {
       const key = golden ? "gold" : "normal";
       const next = { ...current, [key]: current[key] + 1 };
@@ -306,20 +302,24 @@ export default function Home() {
     });
   }, []);
   const recordGoldenTomatoDrop = useCallback(() => {
+    if (!gameMutationAllowedRef.current) return;
     setGoldenTomatoes((current) => current + 1);
     setTotalGoldTomatoes((current) => current + 1);
   }, []);
   const recordAltitude = useCallback((nextAltitude: number) => {
+    if (!gameMutationAllowedRef.current) return;
     setAltitude(nextAltitude);
     setMaxAltitude((current) => Math.max(current, nextAltitude));
   }, []);
   const useBuffItem = (key: BuffKey) => {
+    if (!gameMutationAllowedRef.current) return;
     if (activeBuffs[key] || itemCounts[key] < 1) return;
     setItemCounts((current) => ({ ...current, [key]: Math.max(0, current[key] - 1) }));
     setActiveBuffs((current) => ({ ...current, [key]: true }));
     setBuffRemaining((current) => ({ ...current, [key]: BUFF_DURATION_SECONDS }));
   };
   const unlockUfo = () => {
+    if (!gameMutationAllowedRef.current) return;
     const cost = 100;
     if (unlockedItems.ufo || goldenTomatoes < cost) return;
     physics.current?.removeGolden(cost);
@@ -332,6 +332,7 @@ export default function Home() {
     });
   };
   const unlockOctopus = () => {
+    if (!gameMutationAllowedRef.current) return;
     const cost = 1000;
     if (unlockedItems.octopus || goldenTomatoes < cost) return;
     physics.current?.removeGolden(cost);
@@ -358,6 +359,7 @@ export default function Home() {
         : "goldBoost";
   }, []);
   const openPendingItemReward = useCallback((bonusBreak: boolean, resumeTimer = true) => {
+    if (!gameMutationAllowedRef.current) return;
     const reward = pendingItemRewardRef.current;
     setRewardWatching(false);
     setRewardOpen(false);
@@ -400,21 +402,24 @@ export default function Home() {
       setRewardOpen(true);
     }
   }, [clearBonusBreakState, drawRandomItem, isPremium, openPendingItemReward]);
-  const timer = useTimer(awardTomato, handleSessionComplete, isDebugMode, canUseAutoSwitch);
-  timerStartRef.current = timer.start;
+  const timer = useTimer(awardTomato, handleSessionComplete, isDebugMode, canUseAutoSwitch, !canMutateGameData);
+  timerStartRef.current = () => {
+    if (gameMutationAllowedRef.current) timer.start();
+  };
   useEffect(() => {
-    if (!isPremium || !rewardOpen) return;
+    if (!canMutateGameData || !isPremium || !rewardOpen) return;
     openPendingItemReward(true);
-  }, [isPremium, openPendingItemReward, rewardOpen]);
+  }, [canMutateGameData, isPremium, openPendingItemReward, rewardOpen]);
   const pauseTomatoCycle = useCallback(() => {
     timer.pause();
   }, [timer.pause]);
   const resumeTomatoCycle = useCallback(() => {
+    if (!gameMutationAllowedRef.current) return;
     timer.start();
   }, [timer.start]);
   useEffect(() => {
     const handleSpaceToggle = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat || rewardOpen || rewardWatching) return;
+      if (!canMutateGameData || event.code !== "Space" || event.repeat || rewardOpen || rewardWatching) return;
       const target = event.target;
       if (target instanceof HTMLElement
         && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName))) return;
@@ -424,18 +429,20 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleSpaceToggle);
     return () => window.removeEventListener("keydown", handleSpaceToggle);
-  }, [pauseTomatoCycle, resumeTomatoCycle, rewardOpen, rewardWatching, timer.running]);
+  }, [canMutateGameData, pauseTomatoCycle, resumeTomatoCycle, rewardOpen, rewardWatching, timer.running]);
   const confirmBreakReset = () => timer.mode !== "break" || window.confirm(
     language === "ja"
       ? "現在の休憩時間（ボーナス）がリセットされますが、よろしいですか？"
       : "Your current break time (including any bonus) will be reset. Continue?",
   );
   const selectTimerMode = (mode: TimerMode) => {
+    if (!gameMutationAllowedRef.current) return;
     if (timer.mode === "break" && mode === "focus" && !confirmBreakReset()) return;
     clearBonusBreakState();
     timer.selectMode(mode);
   };
   const resetTimer = () => {
+    if (!gameMutationAllowedRef.current) return;
     if (!confirmBreakReset()) return;
     clearBonusBreakState();
     timer.reset();
@@ -461,18 +468,18 @@ export default function Home() {
     timer.pause();
   }, [rewardOpen, timer.mode, timer.pause, timer.running]);
   useEffect(() => {
-    if (!rewardWatching) return;
+    if (!canMutateGameData || !rewardWatching) return;
     const rewardTimer = window.setInterval(() => {
       setRewardSeconds((current) => Math.max(0, current - 1));
     }, 1_000);
     return () => window.clearInterval(rewardTimer);
-  }, [rewardWatching]);
+  }, [canMutateGameData, rewardWatching]);
   useEffect(() => {
-    if (!rewardWatching || rewardSeconds > 0) return;
+    if (!canMutateGameData || !rewardWatching || rewardSeconds > 0) return;
     openPendingItemReward(true);
-  }, [openPendingItemReward, rewardSeconds, rewardWatching]);
+  }, [canMutateGameData, openPendingItemReward, rewardSeconds, rewardWatching]);
   useEffect(() => {
-    if (!isBonusBreakMode || timer.mode !== "break" || !timer.running) return;
+    if (!canMutateGameData || !isBonusBreakMode || timer.mode !== "break" || !timer.running) return;
     const bonusSupplyTimer = window.setInterval(() => {
       if (document.hidden) return;
       const goldenChance = activeBuffs.goldBoost
@@ -488,9 +495,9 @@ export default function Home() {
       physics.current?.drop(golden);
     }, 1_500);
     return () => window.clearInterval(bonusSupplyTimer);
-  }, [activeBuffs.goldBoost, isBonusBreakMode, timer.mode, timer.running]);
+  }, [activeBuffs.goldBoost, canMutateGameData, isBonusBreakMode, timer.mode, timer.running]);
   useEffect(() => {
-    if (!hydrated || (timer.mode === "break" && !isBonusBreakMode)) return;
+    if (!canMutateGameData || (timer.mode === "break" && !isBonusBreakMode)) return;
     let previousBuffTickAt = Date.now();
     const buffTimer = window.setInterval(() => {
       const now = Date.now();
@@ -517,7 +524,7 @@ export default function Home() {
       });
     }, 1_000);
     return () => window.clearInterval(buffTimer);
-  }, [hydrated, isBonusBreakMode, timer.mode]);
+  }, [canMutateGameData, isBonusBreakMode, timer.mode]);
   const time = `${String(Math.floor(timer.remaining / 60)).padStart(2, "0")}:${String(timer.remaining % 60).padStart(2, "0")}`;
   const isBreak = timer.mode === "break";
   useEffect(() => { document.title = `${time} · ${timer.mode === "focus" ? t.timer.focus : t.timer.break}`; }, [t.timer.break, t.timer.focus, time, timer.mode]);
@@ -528,21 +535,24 @@ export default function Home() {
     ? mode === "break" ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950"
     : isBreak ? "bg-white/80 text-neutral-800 ring-1 ring-inset ring-neutral-300" : "bg-neutral-800 text-neutral-300 ring-1 ring-inset ring-neutral-700"}`;
   return (
-    <main className={`flex h-[100dvh] w-screen max-w-full items-center justify-center overflow-hidden p-2 transition-colors duration-700 sm:p-4 ${isBreak ? "bg-neutral-100 text-neutral-950" : "bg-neutral-950 text-white"}`}>
+    <>
+      <Script
+        id="pomotm-adsense"
+        async
+        strategy="afterInteractive"
+        src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4715060765412439"
+        crossOrigin="anonymous"
+      />
+      <main className={`flex h-[100dvh] w-screen max-w-full items-center justify-center overflow-hidden p-2 transition-colors duration-700 sm:p-4 ${isBreak ? "bg-neutral-100 text-neutral-950" : "bg-neutral-950 text-white"}`}>
       <div className="flex h-full min-w-0 w-full max-w-[1380px] items-center justify-center gap-4 overflow-hidden">
         <section className={`relative isolate flex h-full min-w-0 w-full max-w-full max-h-[100dvh] sm:max-w-5xl flex-col justify-between overflow-hidden rounded-2xl border shadow-2xl transition-colors duration-700 ${isBreak ? "border-neutral-300 bg-neutral-50 shadow-neutral-400/30" : "border-neutral-800 bg-neutral-900 shadow-black/60"}`}>
           <div className={`pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 select-none whitespace-nowrap text-[clamp(5rem,20vw,14rem)] font-black leading-none tracking-[-0.07em] tabular-nums transition-colors duration-700 ${isBreak ? "text-neutral-900" : "text-white/90"}`}>{time}</div>
-          {shouldRenderAds && (
-            <AdContainer
-              variant="mobile"
-              className="absolute inset-x-2 top-[4.5rem] z-20 h-[50px] md:hidden"
-            />
-          )}
           <div className="absolute inset-x-0 bottom-0 top-[7.75rem] min-w-0 max-w-full overflow-hidden md:top-0">
             <PhysicsCanvas
+              key={gameDataSync.sessionGeneration}
               ref={physics}
               counts={counts}
-              hydrated={hydrated}
+              hydrated={canMutateGameData}
               onBonusTomato={recordBonusTomato}
               onGoldenTomatoDrop={recordGoldenTomatoDrop}
               activeBuffs={activeBuffs}
@@ -590,13 +600,13 @@ export default function Home() {
           )}
           <div data-control-toolbar className={`no-scrollbar absolute inset-x-3 top-3 z-30 flex min-w-0 max-w-full touch-pan-x items-center justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-full border p-1.5 backdrop-blur transition-colors duration-700 sm:inset-x-6 sm:top-5 sm:gap-2 sm:p-2 md:justify-between md:gap-3 ${isBreak ? "border-neutral-300 bg-white/75" : "border-neutral-800/80 bg-neutral-950/65"}`}>
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <button className={modeClass("focus")} aria-label={t.header.focus25Minutes} title={t.header.focus25Minutes} onClick={() => selectTimerMode("focus")}><Pencil size={17} />25m</button>
-              <button className={modeClass("break")} aria-label={t.header.break5Minutes} title={t.header.break5Minutes} onClick={() => selectTimerMode("break")}><Coffee size={17} />5m</button>
+              <button className={modeClass("focus")} aria-label={t.header.focus25Minutes} title={t.header.focus25Minutes} disabled={!canMutateGameData} onClick={() => selectTimerMode("focus")}><Pencil size={17} />25m</button>
+              <button className={modeClass("break")} aria-label={t.header.break5Minutes} title={t.header.break5Minutes} disabled={!canMutateGameData} onClick={() => selectTimerMode("break")}><Coffee size={17} />5m</button>
             </div>
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <button className={`${button} ${isBreak ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950"}`} aria-label={t.header.start} title={t.header.start} disabled={timer.running} onClick={resumeTomatoCycle}><Play size={18} fill="currentColor" /></button>
+              <button className={`${button} ${isBreak ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950"}`} aria-label={t.header.start} title={t.header.start} disabled={!canMutateGameData || timer.running} onClick={resumeTomatoCycle}><Play size={18} fill="currentColor" /></button>
               <button className={quietClass} aria-label={t.header.pause} title={t.header.pause} disabled={!timer.running} onClick={pauseTomatoCycle}><Pause size={18} /></button>
-              <button className={quietClass} aria-label={t.header.reset} title={t.header.reset} onClick={resetTimer}><RotateCcw size={18} /></button>
+              <button className={quietClass} aria-label={t.header.reset} title={t.header.reset} disabled={!canMutateGameData} onClick={resetTimer}><RotateCcw size={18} /></button>
               <span className="relative inline-flex shrink-0">
                 <button className={`${button} relative overflow-visible border ${isBreak ? "border-emerald-500/60" : "border-red-500/60"} ${timer.autoLoopEnabled ? isBreak ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950" : isBreak ? "bg-white/80 text-neutral-900" : "bg-neutral-900"}`} aria-label={`${t.header.autoSwitch} ${timer.autoLoopEnabled ? t.header.on : t.header.off}`} title={t.header.autoSwitch} aria-pressed={timer.autoLoopEnabled} disabled={!canUseAutoSwitch} onClick={timer.toggleAutoLoop}>
                   <Repeat size={18} />
@@ -670,6 +680,7 @@ export default function Home() {
                   className={`${button} border ${isBreak ? "border-violet-400/50 bg-violet-100 text-violet-700" : "border-violet-400/40 bg-violet-400/10 text-violet-300"}`}
                   aria-label={t.header.shortenToTenSeconds}
                   title={t.header.setTenSeconds}
+                  disabled={!canMutateGameData}
                   onClick={() => timer.setRemainingSeconds(10)}
                 >
                   <FastForward aria-hidden="true" size={18} />
@@ -722,6 +733,7 @@ export default function Home() {
           <ShopModal
             isOpen={shopOpen}
             onClose={() => setShopOpen(false)}
+            gameDataReady={canMutateGameData}
             goldTomatoCount={goldenTomatoes}
             isUfoUnlocked={unlockedItems.ufo}
             isOctopusUnlocked={unlockedItems.octopus}
@@ -753,6 +765,27 @@ export default function Home() {
             isBreak={isBreak}
             language={language}
           />
+          <GameDataConflictModal
+            exists={gameDataSync.conflict}
+            isOpen={gameDataSync.conflictOpen}
+            isBreak={isBreak}
+            language={language}
+            busy={gameDataSync.resolvingConflict}
+            hasError={gameDataSync.syncError}
+            onClose={gameDataSync.closeConflict}
+            onReopen={gameDataSync.reopenConflict}
+            onUseAccount={() => void gameDataSync.useAccountData()}
+            onUseDevice={() => void gameDataSync.useDeviceData()}
+          />
+          {gameDataSync.syncError && !gameDataSync.conflict && (
+            <button
+              type="button"
+              className={`absolute bottom-16 left-1/2 z-40 -translate-x-1/2 rounded-full border px-4 py-2 text-xs font-black shadow-xl backdrop-blur transition sm:bottom-20 ${isBreak ? "border-rose-300 bg-rose-50/95 text-rose-900 hover:bg-rose-100" : "border-rose-400/50 bg-neutral-900/95 text-rose-200 hover:bg-neutral-800"}`}
+              onClick={gameDataSync.retrySync}
+            >
+              {language === "ja" ? "ゲームデータ同期を再試行" : "Retry game data sync"}
+            </button>
+          )}
           <RewardModal
             rewardOpen={!isPremium && rewardOpen}
             rewardWatching={!isPremium && rewardWatching}
@@ -760,8 +793,9 @@ export default function Home() {
             itemRewardOpen={itemRewardOpen}
             itemReward={pendingItemReward}
             isBreak={isBreak}
+            disabled={!canMutateGameData}
             onStartVideo={() => {
-              if (isPremium) return;
+              if (!gameMutationAllowedRef.current || isPremium) return;
               setRewardSeconds(5);
               setRewardWatching(true);
             }}
@@ -769,13 +803,8 @@ export default function Home() {
             onItemRewardDismiss={dismissItemReward}
           />
         </section>
-        {shouldRenderAds && (
-          <AdContainer
-            variant="desktop"
-            className="hidden h-[min(600px,calc(100dvh-2rem))] w-[300px] shrink-0 md:flex xl:w-[336px]"
-          />
-        )}
       </div>
-    </main>
+      </main>
+    </>
   );
 }
