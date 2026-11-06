@@ -591,6 +591,9 @@ export default function Home() {
             <span className={`h-4 w-px ${isBreak ? "bg-neutral-300" : "bg-white/20"}`} aria-hidden="true" />
             <Flame size={15} className={isBreak ? "text-red-500" : "text-red-400"} aria-hidden="true" />
             <span>{studyProgress.loading ? "—" : studyProgress.summary.currentStreak.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</span>
+            <span className={`h-4 w-px ${isBreak ? "bg-neutral-300" : "bg-white/20"}`} aria-hidden="true" />
+            <Sparkles size={15} className={isBreak ? "text-amber-600" : "text-amber-300"} aria-hidden="true" />
+            <span title={t.header.goldTomatoes}>{goldenTomatoes.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</span>
           </Link>
           <div className={`pointer-events-none absolute bottom-3 right-3 z-20 rounded-full border px-3 py-1.5 text-xs font-black tabular-nums backdrop-blur sm:bottom-5 sm:right-5 ${isBreak ? "border-neutral-300 bg-white/75 text-neutral-800" : "border-white/15 bg-neutral-950/60 text-white/80"}`}>
             {altitude.toLocaleString(language === "ja" ? "ja-JP" : "en-US")} m
@@ -655,7 +658,6 @@ export default function Home() {
               )}
               <button className={quietClass} aria-label={t.header.openShop} title={t.header.shop} onClick={() => setShopOpen(true)}><Store size={18} /></button>
               <button className={quietClass} aria-label={t.header.openSettings} title={t.header.settings} onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
-              <span className={`inline-flex items-center gap-1 rounded-full border border-amber-400/30 px-3 py-2 text-sm font-bold ${isBreak ? "bg-white/80 text-amber-700" : "bg-neutral-950/80 text-amber-300"}`} title={t.header.goldTomatoes}><Sparkles size={16} />× {goldenTomatoes}</span>
               {isDebugMode && (
                 <button
                   className={`${button} border ${debugUfoMode

@@ -6,6 +6,12 @@ import {
   dateKeyInTimeZone,
   FOCUS_SESSION_DURATION_SECONDS,
 } from "../src/lib/studyProgressCore.ts";
+import {
+  dateKeyForMonth,
+  daysInMonth,
+  monthStartWeekday,
+  shiftMonthKey,
+} from "../src/lib/studyCalendar.ts";
 
 function session(sessionId, completedAt) {
   return {
@@ -58,4 +64,20 @@ test("future sessions are not included in calendar or report totals", () => {
   );
   assert.equal(result.summary.totalFocusSessions, 0);
   assert.deepEqual(result.daily, []);
+});
+
+test("monthly calendar handles month boundaries and leap years", () => {
+  assert.equal(daysInMonth("2026-11").length, 30);
+  assert.equal(daysInMonth("2024-02").at(-1), "2024-02-29");
+  assert.equal(daysInMonth("2026-02").at(-1), "2026-02-28");
+  assert.equal(monthStartWeekday("2026-11"), 0);
+  assert.equal(monthStartWeekday("2024-02"), 4);
+  assert.equal(shiftMonthKey("2026-12", 1), "2027-01");
+  assert.equal(shiftMonthKey("2026-01", -1), "2025-12");
+});
+
+test("monthly navigation keeps selection inside the visible non-future month", () => {
+  assert.equal(dateKeyForMonth("2026-02", 31), "2026-02-28");
+  assert.equal(dateKeyForMonth("2026-11", 30, "2026-11-06"), "2026-11-06");
+  assert.equal(dateKeyForMonth("2026-10", 31, "2026-11-06"), "2026-10-31");
 });

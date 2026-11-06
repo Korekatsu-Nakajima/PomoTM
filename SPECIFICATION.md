@@ -364,7 +364,7 @@
 - 認証済みユーザーのIANA time zoneは `users.study_time_zone` に保持する。Workerは有効なbrowser IANA zoneを受け取り、`study_time_zone IS NULL` の場合だけatomicなconditional updateで初期化する。競合端末は保存済み値を再取得し、browser zoneで上書きしない。変更UI／変更APIは今回持たない。
 - Calendarの日付、Daily／Weekly／Monthly、Current／Longest Streakは同じIANA zoneを `Intl.DateTimeFormat` へ渡してUTC timestampから算出する。固定UTC offsetは使用せずDSTを反映する。週は日曜日開始とする。
 - Current Streakはaccount zoneの当日または前日を末尾とする連続達成日数であり、それ以前で途切れていれば0。Longest Streakは全履歴の最長連続日数。1日に複数Sessionがあってもstreakは1日分である。
-- Homeには公式PomoTM icon、累計Focus完了回数、Current Streakをコンパクトに表示し、`/study`へリンクする。`/study`はReport、年間red heatmap、日付選択、Daily／Weekly／Monthlyの回数と合計Focus時間を表示する。未来日は実績として選択・集計しない。
+- Homeには公式PomoTM icon、累計Focus完了回数、Current Streak、既存game snapshotの現在所持Goldを1つのコンパクトなStudy Progress表示にまとめ、`/study`へリンクする。Goldの獲得・消費・保存・同期方法は変更せず、`goldenTomatoes` Stateを表示だけに再利用する。`/study`はReport、当月を初期表示する月間red heatmap、前月／翌月移動、日付選択、Daily／Weekly／Monthlyの回数と合計Focus時間を表示する。未来日は実績として選択・集計せず、翌月移動は当月までとする。
 - 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。
 - `migrations/0003_study_progress.sql`、Study API、`/study` UIはRepository実装であり、2026-11-06時点でProduction migration／deploy未実施である。Productionで利用可能とは扱わない。
 
@@ -400,7 +400,7 @@
 - `.no-scrollbar` によりFirefox、旧Edge/IE系、WebKitのスクロールバーを非表示にする。
 - ボタンは `shrink-0`。モバイルは小さなpadding・gap・text-xs、sm以上で通常サイズへ戻す。
 - 左グループ: Pencil 25m、Coffee 5m。
-- 右グループ: Play、Pause、Reset、Repeat、Shop、Settings、Gold所持数。統合デバッグモード時のみZap、UFOデバッグ、猫デバッグ、10sを追加表示する。
+- 右グループ: Play、Pause、Reset、Repeat、Shop、Settings。Gold所持数は重複表示せずStudy Progress表示へ統合する。統合デバッグモード時のみZap、UFOデバッグ、猫デバッグ、10sを追加表示する。
 - インタラクティブUIはCanvasより前面で、Canvasはポインターイベントを受け取らない。
 
 ### 2.4 広告枠
@@ -572,7 +572,7 @@
 | `src/app/globals.css` | Tailwind読込、全画面overflow制御、button cursor、no-scrollbar |
 | `src/app/privacy/page.tsx` | AdSense審査向けプライバシーポリシー |
 | `src/app/terms/page.tsx` | OAuth審査・直接参照向けの静的な利用規約ページ |
-| `src/app/study/page.tsx` | Study Report、年間heatmap、Daily／Weekly／Monthly集計を表示する静的export対象のClient page |
+| `src/app/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計を表示する静的export対象のClient page |
 | `src/components/ShopModal.tsx` | Shopの表示、標高3,000mによるBalloon/Rocket文言切替、消費型アイテムの所持数・使用UI、永久解放購入UI、PremiumPlanCardの配置 |
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
@@ -584,7 +584,7 @@
 | `src/components/RewardModal.tsx` | 疑似リワード動画UI、自動フェードする獲得アイテムトースト |
 | `src/components/PWAInstallPrompt.tsx` | beforeinstallprompt保持、スタンドアロン判定、7日間の再表示抑制、インストール誘導UI |
 | `src/components/StudyReport.tsx` | 累計Focus、時間、Active Days、Current／Longest Streakの表示 |
-| `src/components/StudyCalendar.tsx` | 年間日別heatmap、未来日の無効化、日付選択 |
+| `src/components/StudyCalendar.tsx` | 前月／翌月へ移動できる月間日別heatmap、未来日の無効化、日付選択 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
 | `src/hooks/useStudyProgress.ts` | Guest履歴、owner別outbox、Guest import、認証済みStudy API同期、日付変更時のstreak更新 |
 | `src/utils/canvasRenderer.ts` | Tomatoおよび全CarrierのCanvas描画、SVG Path2D、Satellite電波 |
@@ -598,6 +598,7 @@
 | `src/lib/gameData.ts` | Firebase ID tokenとApp Check tokenを付けたgame-data API client、snapshot検証、claim／revision update |
 | `src/lib/studyProgress.ts` | Firebase ID tokenとApp Check tokenを付けたStudy API client、Session生成、response検証 |
 | `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
+| `src/lib/studyCalendar.ts` | 月境界、月末、うるう年、選択日clampを扱う月間Calendar表示用の純粋関数 |
 | `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
 | `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progress・Study progressを含む外部キー・制約・索引 |
 | `migrations/0001_stripe_webhook_events.sql` | Stripe event時刻とWebhook冪等性テーブルの差分案。liveに同等schemaは存在するがmigration適用履歴は未確認 |

@@ -59,8 +59,8 @@ export type TranslationDictionary = {
     sessionsUnit: string;
     daysUnit: string;
     calendar: string;
-    previousYear: string;
-    nextYear: string;
+    previousMonth: string;
+    nextMonth: string;
     daily: string;
     weekly: string;
     monthly: string;
@@ -193,8 +193,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       sessionsUnit: "回",
       daysUnit: "日",
       calendar: "Study Calendar",
-      previousYear: "前年",
-      nextYear: "翌年",
+      previousMonth: "前月",
+      nextMonth: "翌月",
       daily: "日",
       weekly: "週",
       monthly: "月",
@@ -442,8 +442,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       sessionsUnit: "sessions",
       daysUnit: "days",
       calendar: "Study Calendar",
-      previousYear: "Previous year",
-      nextYear: "Next year",
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
       daily: "Daily",
       weekly: "Weekly",
       monthly: "Monthly",

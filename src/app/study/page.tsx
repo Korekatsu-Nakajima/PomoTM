@@ -8,6 +8,7 @@ import { StudyCalendar } from "@/components/StudyCalendar";
 import { StudyReport } from "@/components/StudyReport";
 import { useStudyProgress } from "@/hooks/useStudyProgress";
 import { auth } from "@/lib/firebase";
+import { dateKeyForMonth, shiftMonthKey } from "@/lib/studyCalendar";
 import { dateKeyInTimeZone, shiftDateKey } from "@/lib/studyProgressCore";
 import { isLanguage, LANGUAGE_STORAGE_KEY, translations, type Language } from "@/utils/translations";
 
@@ -41,7 +42,7 @@ export default function StudyPage() {
   const [authUser, setAuthUser] = useState<User | null>(() => verifiedUser(auth?.currentUser ?? null));
   const [authResolved, setAuthResolved] = useState(false);
   const [selectedDate, setSelectedDate] = useState("1970-01-01");
-  const [year, setYear] = useState(1970);
+  const [monthKey, setMonthKey] = useState("1970-01");
   const [period, setPeriod] = useState<Period>("daily");
   const progress = useStudyProgress({ authUser, authResolved });
   const t = translations[language];
@@ -72,8 +73,19 @@ export default function StudyPage() {
   useEffect(() => {
     if (progress.loading) return;
     setSelectedDate((current) => current === "1970-01-01" ? todayKey : current);
-    setYear((current) => current === 1970 ? Number(todayKey.slice(0, 4)) : current);
+    setMonthKey((current) => current === "1970-01" ? todayKey.slice(0, 7) : current);
   }, [progress.loading, todayKey]);
+
+  const moveMonth = (offset: -1 | 1) => {
+    const nextMonth = shiftMonthKey(monthKey, offset);
+    if (nextMonth > todayKey.slice(0, 7)) return;
+    setMonthKey(nextMonth);
+    setSelectedDate((current) => dateKeyForMonth(
+      nextMonth,
+      Number(current.slice(8, 10)),
+      todayKey,
+    ));
+  };
 
   const selectedPeriod = useMemo(() => {
     let start = selectedDate;
@@ -142,15 +154,15 @@ export default function StudyPage() {
 
             <StudyCalendar
               daily={progress.daily}
-              year={year}
+              monthKey={monthKey}
               todayKey={todayKey}
               selectedDate={selectedDate}
               onSelectedDateChange={(date) => {
                 setSelectedDate(date);
-                setYear(Number(date.slice(0, 4)));
+                setMonthKey(date.slice(0, 7));
               }}
-              onPreviousYear={() => setYear((value) => value - 1)}
-              onNextYear={() => setYear((value) => Math.min(value + 1, Number(todayKey.slice(0, 4))))}
+              onPreviousMonth={() => moveMonth(-1)}
+              onNextMonth={() => moveMonth(1)}
               language={language}
               copy={t.study}
             />
