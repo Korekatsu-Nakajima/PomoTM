@@ -76,21 +76,21 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
 
 ## Production overview
 
-2026-09-28 JSTのProduction release後にCURRENT VERIFIEDとなった主要経路は次のとおりです。
+2026-10-22 JSTのProduction release後にCURRENT VERIFIEDとなった主要経路は次のとおりです。
 
     pomotm.com / www.pomotm.com
-        ↓ Account A / pomo-tm / Version ID 8f1029bf-674d-4822-921a-3e7edf7059d2 / Static Assets
+        ↓ Account A / pomo-tm / Version 28 / Static Assets
     browser JavaScript
         ↓
-    Account B / pomo-tm-stripe-api / Version 5
+    Account B / pomo-tm-stripe-api / Version 6
         ↓ D1 binding: DB
     Account B / pomo-db
 
-FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで、Production D1の7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）とそれらのschema／index／foreign keyをCURRENT VERIFIEDとしました。同日の集計row countは監査時点の観測値であり、永続的な仕様値ではありません。Production regionとmigration適用履歴は引き続き未確認です。
+FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで既存7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）を確認し、2026-10-22 JSTに承認済みの`migrations/0002_game_progress.sql`だけを適用して`game_progress`を追加しました。Production D1の8 application tablesと、`game_progress`を含むschema／index／foreign keyはCURRENT VERIFIEDです。2026-10-04 JSTの既存table集計row countは監査時点の観測値であり、永続的な仕様値ではありません。Production regionとD1内の恒久的なmigration履歴は引き続き未確認です。
 
-2026-09-28にリポジトリへ追加した`game_progress` migration、`/game-data` API、Guest claim／競合選択UIはまだProductionへ適用・配備していません。2026-10-04 JSTのauditでProduction D1に`game_progress`が存在しないこととProduction API Version 5にgame-data implementationが含まれないことをread-onlyで確認し、2026-10-08 JSTのfrontend deploy後にもVersion ID `8f1029bf-674d-4822-921a-3e7edf7059d2`の公開artifactにgame-data markerがないことを再確認しました。`migrations/0002_game_progress.sql`はUNAPPLIEDです。実装を検証・releaseする際は、Production schemaのREAD-ONLY確認、明示的なmigration許可、backend先行deploy、frontend deploy、再検証、正本更新の順序を守ってください。
+2026-09-28にリポジトリへ追加した`game_progress` migrationは、2026-10-22 JSTにAccount BのProduction `pomo-db`へ適用し、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認しました。同日にAPI Worker Version 6を先行配備し、`DB` binding、Secret bindingの存在、100% traffic、未認証`/game-data`の401を確認した後、Frontend Version 28を配備しました。公開assetsにProduction API、game-data、App Check、GA4のmarkerがあり、Test D1 markerがないことを確認しています。認証済みの保存・復元E2EはProductionユーザーデータを変更し得るため未実施です。
 
-リポジトリ設定とlive状態を混同しないでください。2026-10-06のrepository変更でfrontend configを `wrangler.production.json` と `wrangler.test.json` へ分離し、Production deploy入口からtest D1 bindingを除外しました。2026-10-08 JSTに明示的なProduction許可のもとで `wrangler.production.json` を使ったfrontend deployを実施し、Version ID `8f1029bf-674d-4822-921a-3e7edf7059d2`が100% traffic、両Custom Domain、D1その他のbindingなしであることを確認しました。Production Stripe APIは変更せず、Version 5で `/premium/cancel` を公開している直近確認状態を維持します。実契約を使う購入・解約E2Eは未実施です。次回deploy前にも [Production infrastructure record](docs/PRODUCTION_INFRASTRUCTURE.md) の差分と許可条件を確認してください。
+リポジトリ設定とlive状態を混同しないでください。2026-10-06のrepository変更でfrontend configを `wrangler.production.json` と `wrangler.test.json` へ分離し、Production deploy入口からtest D1 bindingを除外しました。2026-10-22 JSTのFrontend Version 28は`wrangler.production.json`だけを使用し、100% traffic、両Custom DomainのHTTP 200、D1その他のbindingなしを確認しました。Production API Version 6は`/premium/cancel`に加えて`/game-data`と`/game-data/claim`を公開します。実契約を使う購入・解約E2E、認証済みgame-data E2E、現VersionでのGA4 Realtime受信は未実施です。次回deploy前にも [Production infrastructure record](docs/PRODUCTION_INFRASTRUCTURE.md) の差分と許可条件を確認してください。
 
 ## Canonical documentation
 

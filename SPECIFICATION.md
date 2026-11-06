@@ -1,6 +1,6 @@
 # プロジェクト仕様書
 
-最終コード・設定確認日: 2026-10-14
+最終コード・設定確認日: 2026-10-22
 
 本書は、PomoTM / Tomato Focus の現在のリポジトリ実装を将来の開発者およびAIへ共有し、デグレードや過去仕様への先祖返りを防止するための基準文書である。会話履歴や過去の要件ではなく、現在のソースコードを正として記載している。
 
@@ -264,7 +264,7 @@
 - 現在の `isPremium` は、`canUseAutoSwitch` による連続再生権限とFocus完了時のBonus Break自動取得へ接続する。Repositoryに手動広告unitまたは広告placeholderはなく、Auto AdsのPremium除外はAdSense管理画面を含めて別途確認が必要である。`PhysicsCanvas`には `isPremium` を渡さず、PremiumまたはReward Videoから設定された `isBonusBreakMode` だけを渡す。
 - Premium APIの `cancelAtPeriodEnd = true` は期末解約予定を示す。`isPremium = true` かつ有効期限内である間はPremium特典を利用でき、期限到来後にAPIが `isPremium = false` を返した時点でStandardへ戻す。
 - SettingsのPremiumユーザー向け「プレミアム解約」は確認Modalを経由し、二重送信防止中に `POST /premium/cancel` を1回だけ呼ぶ。clientはuser ID、Stripe Customer ID、Subscription IDを送らない。成功レスポンスが `isPremium = true`、`cancelAtPeriodEnd = true` であることを検証して表示を同期し、失敗時はPremium状態を勝手に解除しない。
-- WorkerはFirebase ID tokenとApp Check tokenから本人を確定し、D1上の本人のSubscription、Stripe Customer、Subscription metadataのFirebase UID、設定済みPriceを照合する。Stripeへ `cancel_at_period_end=true` を設定する期末解約であり、即時キャンセルではない。2026-09-28にProduction Version 5へ配備され、未認証の `POST /premium/cancel` が `401` へ到達することを確認した。実契約の解約E2Eは実施しておらず、実デプロイ状態と検証範囲は `docs/PRODUCTION_INFRASTRUCTURE.md` に従う。
+- WorkerはFirebase ID tokenとApp Check tokenから本人を確定し、D1上の本人のSubscription、Stripe Customer、Subscription metadataのFirebase UID、設定済みPriceを照合する。Stripeへ `cancel_at_period_end=true` を設定する期末解約であり、即時キャンセルではない。2026-09-28にProduction Version 5へ初回配備され、2026-10-22のVersion 6でも認証・Premium経路を維持した。実契約の解約E2Eは実施しておらず、実デプロイ状態と検証範囲は `docs/PRODUCTION_INFRASTRUCTURE.md` に従う。
 
 ### 1.13 永続化
 
@@ -327,12 +327,12 @@
 - `user_items` はユーザー・itemごとに一意で、消費型の `quantity`、バフ期限 `active_until`、永久解放用 `is_unlocked` / `unlocked_at` を同時に管理する。quantityを負数にしない。
 - `subscriptions` はStripe provider、決済status、customer／price ID、期間、期末解約、キャンセル日時、最後に反映したStripe event時刻を保持する。古いWebhookが遅れて到着した場合は新しい状態を上書きしない。ユーザー削除時は関連行も削除する。
 - `stripe_webhook_events` は処理済みStripe event IDを保持し、Webhook再送を冪等に処理する。処理失敗時はevent IDを削除し、Stripeの再送で再実行できるようにする。
-- `game_progress` はFirebase UIDをprimary key兼`users.id`への外部キーとし、version 1の検証済みgame snapshot JSON、1以上のrevision、作成・更新日時を1ユーザー1行で保持するrepository上の意図である。revisionは楽観的排他制御に使用する。2026-10-04 JSTのread-only auditでProductionに存在しないことを確認済みであり、`migrations/0002_game_progress.sql`を適用するまで利用可能とみなさない。
+- `game_progress` はFirebase UIDをprimary key兼`users.id`への外部キーとし、version 1の検証済みgame snapshot JSON、1以上のrevision、作成・更新日時を1ユーザー1行で保持する。revisionは楽観的排他制御に使用する。`migrations/0002_game_progress.sql` は2026-10-22 JSTにProductionへ適用され、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認した。同日のProduction API Version 6とFrontend Version 28への配備により利用可能となったが、認証済み保存・復元E2EはNOT VERIFIEDである。
 - `src/types/db.ts` は各テーブルの行型、Insert/Update型、Subscription status unionを提供する。`isUserPremium()` はフラグに加えて期限切れも検査し、期限NULLの有効フラグは無期限として扱う。
 - `schema.sql` は新規DB構築用の正規定義であり、既存の本番D1へ推測で適用しない。既存テーブルへ反映する場合は、本番schemaを取得して差分マイグレーションを別途作成・レビューしてから実行する。
 - `migrations/0001_stripe_webhook_events.sql` が意図する`subscriptions.stripe_event_created`、`stripe_webhook_events`、関連indexは2026-10-04 JSTのlive schemaでCURRENT VERIFIEDである。ただしProductionに`d1_migrations`履歴がないため、その実ファイルが適用経路だったかはNOT VERIFIEDである。
-- `migrations/0002_game_progress.sql` は`game_progress`追加のリポジトリ上の差分案であり、2026-10-04 JST時点でProduction未適用である。適用前にlive schemaとの差分、既存7 table inventoryへの影響、外部キーを確認し、適用後のREAD-ONLY検証なしにCURRENT VERIFIEDへ昇格しない。
-- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events` の7 application tablesと、それらのschema・index／foreign keyが2026-10-04 JSTにCURRENT VERIFIEDである。同日のrow countは監査時点の観測値であり、永続的な仕様値ではない。`game_progress`がProductionに存在しないこともread-onlyで確認済みである。正確な列と分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
+- `migrations/0002_game_progress.sql` は`game_progress`追加の差分であり、SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089` のファイルだけを2026-10-22 JSTにProductionへ適用し、READ-ONLY再検証済みである。Productionに`d1_migrations` tableがないため、D1内の恒久的なmigration履歴はNOT VERIFIEDである。
+- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`、`game_progress` の8 application tablesがCURRENT VERIFIEDである。先行7 tableのschema・index／foreign keyと2026-10-04 JST時点のrow count、および`game_progress`の2026-10-22 JST時点のschema・PK／CHECK／foreign keyをread-onlyで確認している。row countは監査時点の観測値であり、永続的な仕様値ではない。正確な列と分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
 
 ### 1.17 Cloudflare静的Assetsデプロイ
 
@@ -348,7 +348,7 @@
 - 2026-10-06のrepository変更で、Production Worker名・Custom Domainとtest D1 bindingを同居させていたルート `wrangler.json` は廃止し、上記2configへ分離した。2026-10-08 JSTに `wrangler.production.json` を使ったfrontend deployを実施し、Version ID `8f1029bf-674d-4822-921a-3e7edf7059d2`が100% traffic、両Production Custom Domain、D1その他のbindingなしであることをread-onlyで確認した。Test config、Test D1、Stripe API Worker、Production D1は変更していない。Stripe Secretはfrontend設定へ置かない。
 - Stripe連携は `workers/stripe-api/wrangler.jsonc` の別Worker `pomo-tm-stripe-api`へ分離する。同設定はProductionをAccount B、`env.test`をAccount Aへ明示的に固定し、Productionの `DB` → `pomo-db` bindingとtest environmentの `DB` → `pomo-db-test` bindingを記載する。secret値は設定ファイルへ含めない。`npm run stripe-worker:dry-run` は `--env=""` でtop-level Production dry-runへ委譲し、Testは `npm run stripe-worker:dry-run:test` で `--env test` を明示する。
 - 現在のクライアントアプリは静的export可能な構成を維持する。Server Actions、リクエスト依存の動的Route Handler、SSR必須APIを追加する場合は、静的配備との互換性を事前に再評価する。
-- リポジトリのAPI Workerは `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/webhook` を実装する。Webhook以外は完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とし、Webhookは生bodyと `Stripe-Signature` をHMAC SHA-256で検証する。game-data routesとmigrationはProduction未配備であり、Version 5のCURRENT VERIFIED routeとして扱わない。
+- リポジトリのAPI Workerは `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/webhook` を実装する。Webhook以外は完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とし、Webhookは生bodyと `Stripe-Signature` をHMAC SHA-256で検証する。game-data routesは2026-10-22 JSTにProduction Version 6へ配備され、未認証`GET /game-data`が401へ到達することを確認した。
 - `GET /game-data`は認証済みUID自身のsnapshotまたは`data=null`を返す。`POST /game-data/claim`は既存行を上書きしないinsert-only処理、`PUT /game-data`は`expectedRevision`一致時だけrevisionを増加し、同じatomicな`UPDATE ... RETURNING`が返した今回のsnapshot/revisionを応答する。いずれもclientからUIDを受け取らず、payloadは8KiB以下、version、非負の安全な整数count、buff、unlock、標高等をWorker側でも検証する。
 - `/checkout` はサーバー設定済みPriceだけを使用し、実際にactive・JPY・240円・月額であることをStripe APIで再検証する。クライアントからPrice IDや金額を受け取らない。
 - Firebase UIDはStripe CustomerおよびSubscription metadataの `firebase_uid` に保存する。D1の `users.id` と `subscriptions.user_id` も同じUIDとし、クライアント指定user IDは使用しない。
@@ -414,7 +414,7 @@
 
 - `/privacy` と `/terms` はServer Componentで、独自に `h-[100dvh] overflow-y-auto` を持つ。グローバルbodyのoverflow hidden下でも縦スクロール可能で、クライアントStateや認証状態に依存せず直接アクセスできる。
 - 両ページとも最大幅3xlのレスポンシブカードとトップへ戻るリンクを持ち、Next.jsの静的export対象とする。
-- `/privacy` はSettings内のPrivacy Modalと同じ日本語のポリシー本文を参照し、Firebase Authentication、アプリ所有localStorage、Production D1のPremium関連データ、Stripe、Cloudflare、AdSense共通libraryとCookie等の条件付き取扱い、GA4によるアクセス解析、未配備game-data同期、保存・削除機能の実装範囲を区別して記載する。Google広告ポリシー、Googleサービスの情報利用、Google Analyticsオプトアウトの外部リンクと免責事項も維持する。
+- `/privacy` はSettings内のPrivacy Modalと同じ日本語のポリシー本文を参照し、Firebase Authentication、アプリ所有localStorage、Production D1のPremium関連データと認証済みgame-data同期、Stripe、Cloudflare、AdSense共通libraryとCookie等の条件付き取扱い、GA4によるアクセス解析、保存・削除機能の実装範囲を区別して記載する。Google広告ポリシー、Googleサービスの情報利用、Google Analyticsオプトアウトの外部リンクと免責事項も維持する。
 - `/terms` はSettings内のTerms Modalと同じ日本語の規約データを参照し、サービス目的、アカウント管理、禁止事項、知的財産、サービス変更・停止、免責・責任制限、規約変更を含む。
 - 外部Googleリンクは別タブで開き、`noopener noreferrer` を付与する。
 
@@ -466,7 +466,7 @@
 - `TermsModal` と `PrivacyModal` はSettings Modalからだけ開き、`z-[90]` でSettingsより前面に表示する。背景クリック、右上の閉じるアイコン、下部の閉じるボタンでSettingsへ戻る。
 - モーダルカードは `max-w-2xl`、viewport内の最大高を持ち、長文部分だけを縦スクロールさせる。Focus/Breakテーマ、スマートフォン幅、日本語／英語切替を継承する。
 - 利用規約はサービス目的、アカウント管理、禁止事項、知的財産、サービス変更・停止、免責・責任制限、規約変更を含む。
-- プライバシーポリシーはFirebase/Googleプロフィール情報、メール確認状態、アプリ所有localStorageとFirebase SDKの認証永続化の区別、Production D1のPremium関連データ、Stripe、Cloudflare、AdSense共通library、GA4の標準アクセス解析とCookie等、技術情報、利用目的、委託先、第三者提供制限、安全管理、保存期間、削除、未成年者、変更方針を含む。Production未配備のgame-data同期や未実装の問い合わせ／一括削除機能を現在利用可能とは記載しない。
+- プライバシーポリシーはFirebase/Googleプロフィール情報、メール確認状態、アプリ所有localStorageとFirebase SDKの認証永続化の区別、Production D1のPremium関連データと認証済みgame-data同期、Stripe、Cloudflare、AdSense共通library、GA4の標準アクセス解析とCookie等、技術情報、利用目的、委託先、第三者提供制限、安全管理、保存期間、削除、未成年者、変更方針を含む。未実装の問い合わせ／一括削除機能を現在利用可能とは記載しない。
 - Googleのパスワード、決済カード番号、Firebase ID tokenをアプリ独自に保存しないことを明記する。実在しない運営者名・連絡先・保証を記載しない。
 
 ## 3. 現在のデバッグ機能・制御仕様
@@ -581,7 +581,7 @@
 | `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
 | `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progressを含む外部キー・制約・索引 |
 | `migrations/0001_stripe_webhook_events.sql` | Stripe event時刻とWebhook冪等性テーブルの差分案。liveに同等schemaは存在するがmigration適用履歴は未確認 |
-| `migrations/0002_game_progress.sql` | 認証済みUIDごとのgame_progressを追加する未適用の差分案 |
+| `migrations/0002_game_progress.sql` | 認証済みUIDごとのgame_progressを追加する差分。2026-10-22 JSTにProduction適用・read-only schema検証済み。D1内のmigration履歴は未確認 |
 | `workers/stripe-api/src/index.ts` | Stripe Checkout、Firebase/Auth App Check検証、Webhook署名検証、D1 Premium同期、game-data claim／取得／revision更新API |
 | `workers/stripe-api/wrangler.jsonc` | `pomo-tm-stripe-api` のProduction D1 binding、公開variable、test environmentを定義。secret値は含めない |
 | `.env.example` | Firebase公開設定、Premium API公開URL、Stripe Workerのsecret／variable名だけを示すプレースホルダー |

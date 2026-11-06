@@ -1,6 +1,6 @@
 # PomoTM セキュリティ運用方針
 
-最終コード・設定確認日: 2026-10-14
+最終コード・設定確認日: 2026-10-22
 
 本書は5つの正本ドキュメント群のうちセキュリティ境界を担当する。アプリケーション挙動は `SPECIFICATION.md`、Production実態は `docs/PRODUCTION_INFRASTRUCTURE.md`、導入は `README.md`、変更手順は `AGENTS.md` を正とする。
 
@@ -11,7 +11,7 @@
 - クライアント実行コードはD1 binding、`getCloudflareContext()`、D1クエリを使用しない。Account BのAPI WorkerだけがProduction D1 binding `DB`を使用する。API Wrangler設定はProductionをAccount B、`env.test`をAccount Aへ明示的に固定する。frontend Testの `pomo_db_test` bindingは `wrangler.test.json` にだけ定義し、Production deploy／dry-runは必ず `wrangler.production.json` を明示する。config指定を省略したfrontend deployを実行してはならない。
 - 認証通信はFirebase Web SDKによるFirebase Authenticationへの直接通信である。Google popup、メール／パスワードログイン、登録、確認メール送信、ユーザー再読込を利用する。
 - Premium購入・状態確認・期末解約予約時だけ、静的クライアントは公開設定 `NEXT_PUBLIC_PREMIUM_API_BASE_URL` の `/checkout` / `/premium` / `/premium/cancel` を `fetch` する。Firebase ID tokenとApp Check tokenはAuthorization用に送るが、localStorageへ独自保存しない。
-- 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesはリポジトリ実装であり、Production Version 5へは未配備である。
+- 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesは2026-10-22 JSTにProduction Version 6へ配備済みである。
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID` に有効な公開Measurement IDが設定されたbuildは、Root LayoutからGoogle Analytics 4のGoogle tagを一度だけ読み込み、標準アクセス解析データをGoogleへ送信する。Measurement IDは公開識別子でありsecretではないが、PomoTM独自イベント、Firebase ID token、App Check token、Firebase UID、メールアドレス、ゲームデータをGA4へ送信しない。
 - 現在、Cloudflare DashboardのRate Limiting設定済みとは判定しない。UIのボタン無効化、確認メール再送の60秒cooldown、localStorage値はセキュリティ上のRate Limitとして扱わない。
 - `GET /premium` はHTTP methodだけを理由にREAD-ONLY監査へ使用しない。現在のWorker実装はユーザー行のupsertと、期限切れ時のPremium状態クリアを行い得る。`POST /checkout`、`POST /premium/cancel`、`POST /webhook` もD1または外部サービスを変更し得る。
@@ -63,7 +63,7 @@ Identity PlatformのApp Check連携は公式資料上Pre-GA条件が示される
 
 ## 3. Cloudflare側の防御
 
-静的Assets Worker `pomo-tm` は `./out` を配信する。Production Version 5のAPI Worker `pomo-tm-stripe-api` は `/checkout`、`/premium`、`/premium/cancel`、`/webhook`を公開する。2026-09-28に未認証の `/premium` と `/premium/cancel` がともに認証境界の401へ到達することを確認した。リポジトリは追加で `/game-data` と `/game-data/claim` を実装するが、migrationを含め未配備であるためProduction endpointとは扱わない。実契約を使う認証済み解約E2Eは未実施である。ProductionのVersion、endpoint、bindingは `docs/PRODUCTION_INFRASTRUCTURE.md` の状態分類に従う。
+静的Assets Worker `pomo-tm` は `./out` を配信する。Production Version 6のAPI Worker `pomo-tm-stripe-api` は `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/webhook`を公開する。2026-10-22 JSTにVersion 6とFrontend Version 28を順に配備し、`game_progress` schema、Production D1 binding、100% traffic、未認証`GET /game-data`と`GET /premium`の401、game-data/App Checkを含む公開assetsをread-onlyで確認した。認証済みgame-data E2Eと実契約を使う解約E2Eは未実施である。ProductionのVersion、endpoint、bindingは `docs/PRODUCTION_INFRASTRUCTURE.md` の状態分類に従う。
 
 - `/checkout`、`/premium`、`/premium/cancel` は完全一致CORS origin、Firebase Authentication、Firebase App Checkをすべて検証する。
 - `/checkout` はクライアントから金額・Price ID・UIDを受け取らず、Worker環境のPriceをStripe APIでJPY 240円・月額として再検証する。
@@ -118,7 +118,7 @@ Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジト�
 - ログアウト／UID切替時は前ユーザーのactive game stateをGuestや別ユーザーへ引き継がない。UID別dirty cacheは送信失敗からの回復用に保持し、D1 revision照合なしに送信しない。
 - D1読込み失敗時のUID別cache fallbackでもowner hashをactive dataとともに保持し、未確認cacheをGuest ownershipへ降格させない。D1 ownershipを再確認するまではaccount writeを有効化せず、ログアウト時にactive keysを消去する。
 - owner session変更時はCanvasをsession generationで再生成して前ユーザーのMatter.js Worldとsnapshot外runtime stateを破棄する。競合解決の非同期処理は開始時UID・auth generation・snapshotを固定し、各await後とD1 mutation直前にsession一致を検査するため、切替後のsnapshotを旧UIDへ送信しない。
-- `game_progress` migrationはProduction未適用である。明示許可、live schema review、migration適用、READ-ONLY再検証、正本更新、WorkerとFrontendの順序を含むrelease計画なしにProductionへ配備しない。
+- `game_progress` migrationは明示許可、live schema review、対象ファイルのSHA-256再照合を経て2026-10-22 JSTにProductionへ適用され、READ-ONLYで全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`を再検証した。同日にWorker Version 6を先行配備・検証してからFrontend Version 28を配備・検証した。Productionに`d1_migrations` tableはなく、恒久的なmigration履歴はNOT VERIFIEDである。
 
 ### 3.4 Web application security
 

@@ -29,7 +29,7 @@ const SIGN_UP_PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,30}$/;
 const copy = {
   ja: {
     title: "アカウント",
-    description: "ログインすると、将来の端末間同期やプレミアム機能を利用できます。ゲストのままでも全機能を利用できます。",
+    description: "ログインすると、端末間同期やプレミアム機能を利用できます。ゲストのままでも全機能を利用できます。",
     google: "Googleでログイン",
     divider: "または",
     name: "表示名",
@@ -61,7 +61,7 @@ const copy = {
   },
   en: {
     title: "Account",
-    description: "Sign in for future cross-device sync and premium features. Every timer and core feature remains available to guests.",
+    description: "Sign in for cross-device sync and premium features. Every timer and core feature remains available to guests.",
     google: "Continue with Google",
     divider: "or",
     name: "Display name",

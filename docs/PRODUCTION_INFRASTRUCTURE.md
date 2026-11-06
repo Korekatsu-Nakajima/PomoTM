@@ -19,18 +19,20 @@ Status labels used throughout this document:
 
 | Field | Value |
 |---|---|
-| Latest Production re-verification | `2026-10-08 JST` for the frontend deployment; Production D1 and Stripe API details remain verified to the separately stated earlier dates |
+| Latest Production re-verification | `2026-10-22 JST` for the Production D1 migration, API Worker Version 6, and frontend Version 28 release and read-only postflight verification |
 | Base Account A/B inventory audit | `2026-10-04 JST` |
 | Cloudflare timestamps | UTC |
-| Audit mode | Authorized Production frontend deployment followed by read-only Cloudflare API and public HTTP verification; earlier D1 and cross-Account audits remain recorded separately in Audit History |
-| Successful Cloudflare write operations during latest audit | 1 authorized frontend deployment: static asset upload, Worker version creation, and 100% deployment |
-| D1 write operations | 0 |
+| Audit mode | Account B D1 schema re-verification, API Worker build/dry-run/deploy/postflight, then Account A frontend build/dry-run/deploy/postflight; authenticated or row-level Production data tests were excluded |
+| Successful Cloudflare write operations during latest audit | 1 authorized D1 schema migration, 1 API Worker deployment, and 2 frontend deployments; the second frontend deployment immediately corrected stale public Privacy/Terms text found after the first |
+| D1 write operations | 1 schema migration; no DML or data repair |
 | DNS, Custom Domain, Stripe, Firebase, or Secret changes | 0 |
-| Overall result | `PASS` within the authorized frontend deployment scope; unrelated specified fields remain NOT VERIFIED or PERMISSION BLOCKED |
+| Overall result | `PASS` for the authorized migration and API/frontend release; authenticated E2E, current-version GA4 Realtime receipt, Worker logs, and unrelated specified fields remain NOT VERIFIED or PERMISSION BLOCKED |
 
-The frontend Worker version, deployment, traffic, binding absence, both Custom Domains, HTTP responses, and deployed source markers were reverified read-only after the authorized deployment on 2026-10-08 JST. D1 identities, the complete seven-table Production schema inventory, indexes, foreign keys, and aggregate row counts remain verified to the 2026-10-04 JST audit; they were not re-queried or changed by the frontend deployment. Personal account email addresses, user IDs, user records, and secret values are intentionally excluded.
+The `account-b` profile, Account B config pin, Production D1 name and ID, pre-migration seven-table schema, `users(id)` parent key, and absence of `game_progress` were verified before the authorized write on 2026-10-22 JST. The migration added only `game_progress`; post-migration read-only queries verified the complete eight-table inventory, table SQL, columns, primary-key autoindex, CHECK constraints, and foreign key. Existing-table row counts remain the dated 2026-10-04 JST observations and were not re-queried. Personal account email addresses, user IDs, user records, and secret values are intentionally excluded.
 
-The current frontend deployment was created from repository candidate `17421b87f74697e256918199e52128c1b4746b56` on 2026-10-08 JST and is at 100% traffic on Version ID `8f1029bf-674d-4822-921a-3e7edf7059d2`. The Production Stripe API remained untouched; its Version 5 deployment was last reverified at 100% traffic on 2026-10-04 JST. The frontend deployment performed no D1 write or migration, Stripe or Firebase operation, DNS or Custom Domain change, secret change, or environment-variable change.
+The current Account B API deployment is Version 6, Version ID `b62e748e-69e8-451a-8a90-d315df270b64`, Deployment `4b2710ab-c089-4d29-a817-58bda42367db`, at 100% traffic. The current Account A frontend deployment is Version 28, Version ID `c3d4cb6d-2514-408e-9e5a-9152f635cecf`, Deployment `74a61ef9-25f6-4e97-9824-434b5f72c87d`, at 100% traffic. Both were deployed and reverified on 2026-10-22 JST. No additional D1 write, Stripe or Firebase operation, DNS or Custom Domain change, secret change, or environment-variable value change accompanied these Worker deployments.
+
+The 2026-10-22 migration used Wrangler 4.135.0 with active profile `account-b`, the Account B-pinned API config, and SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089`. Wrangler processed one query successfully and reported `changes=1` and `num_tables=8`. The later Worker deployments retained the verified D1 and Secret binding names and made no additional D1, DNS, Custom Domain, Stripe, Firebase, secret, or environment-variable value change.
 
 Recovery verification (`2026-10-16 JST`): **HISTORICAL evidence review only**. No live Cloudflare, D1, Stripe, Firebase, DNS, or AdSense query was performed during this recovery. Every `CURRENT VERIFIED` entry below retains its dated audit meaning as defined in section 1; none was reverified or promoted by this recovery, and the live state as of the recovery date is **NOT VERIFIED**.
 
@@ -44,12 +46,12 @@ pomotm.com / www.pomotm.com
     | Workers Custom Domain (Account A)
     v
 Account A / Worker: pomo-tm
-Version ID 8f1029bf-674d-4822-921a-3e7edf7059d2 / 100% traffic / Static Assets
+Version 28 / Version ID c3d4cb6d-2514-408e-9e5a-9152f635cecf / 100% traffic / Static Assets
     |
     | The deployed JavaScript references the Production API hostname
     v
 Account B / Worker: pomo-tm-stripe-api
-Version 5 / 100% traffic
+Version 6 / 100% traffic
     |
     | D1 binding: DB
     v
@@ -101,7 +103,7 @@ Database ID: 609f10e6-d313-427b-ab63-909072088abe
 
 The latest verified test Worker state was Version 3 (`6fc55912-e247-4b5d-b05e-c3b566166244`), Deployment `0e700899-34a2-4a58-a718-2f086807d7cc`, with 100% traffic in the `production` Worker environment. This is a test service despite the Cloudflare environment name.
 
-The test D1 currently has the same seven application-table names and schema structure as Production, without `game_progress`. Its 2026-10-04 JST aggregate counts were `users=2`, `accounts=0`, `sessions=0`, `rankings=0`, `user_items=0`, `subscriptions=1`, and `stripe_webhook_events=10`. These are dated test observations, not Production facts or permanent expected values.
+The test D1 has the same original seven application-table names and schema structure recorded for Production on 2026-10-04 JST, but unlike current Production it does not have `game_progress`. Its 2026-10-04 JST aggregate counts were `users=2`, `accounts=0`, `sessions=0`, `rankings=0`, `user_items=0`, `subscriptions=1`, and `stripe_webhook_events=10`. These are dated test observations, not Production facts or permanent expected values.
 
 ## 6. Account B Resources
 
@@ -109,7 +111,7 @@ The test D1 currently has the same seven application-table names and schema stru
 
 | Resource type | Resource | Current state |
 |---|---|---|
-| Worker | `pomo-tm-stripe-api` | Production Stripe API Worker; Version 5; 100% traffic |
+| Worker | `pomo-tm-stripe-api` | Production Stripe API Worker; Version 6; 100% traffic |
 | Worker | `pomo-tm` | Separate static Worker; Version 4; no Production Custom Domain |
 | D1 | `pomo-db` | Production D1; ID `6a87c217-8355-48d8-972e-32410952df34` |
 | Zones | Account inventory | 0 |
@@ -131,10 +133,10 @@ Account B's `pomo-tm` was last verified at Version 4 (`039aaa96-3082-4e43-92af-0
 |---|---|
 | Account | Account A |
 | Worker | `pomo-tm` |
-| Current Version | Numeric Dashboard label NOT VERIFIED; use the immutable Version ID below |
-| Version ID | `8f1029bf-674d-4822-921a-3e7edf7059d2` |
-| Current Deployment ID | `3f9f4c5b-6d04-4cff-882a-214f52fad5d3` |
-| Deployment timestamp | `2026-10-08T05:26:47.923767Z` |
+| Current Version | 28 |
+| Version ID | `c3d4cb6d-2514-408e-9e5a-9152f635cecf` |
+| Current Deployment ID | `74a61ef9-25f6-4e97-9824-434b5f72c87d` |
+| Deployment timestamp | `2026-10-22T05:43:49.812827Z` |
 | Traffic | 100% |
 | Environment | `production` |
 | Compatibility date | `2026-09-21` |
@@ -151,9 +153,9 @@ Account B's `pomo-tm` was last verified at Version 4 (`039aaa96-3082-4e43-92af-0
 | Variables | None reported by Worker settings |
 | Secrets | None reported by Worker settings |
 
-The deployed frontend returned HTTP 200 on both Custom Domains on 2026-10-08 JST. `/`, `/privacy`, `/terms`, and `/404` returned the expected static content with the GA4 loader, configured Measurement ID, `dataLayer`, and `gtag` configuration. Public JavaScript contained the Premium status and `/premium/cancel` markers, while `/game-data`, `/game-data/claim`, `game_progress`, and the game-data owner marker were absent. This confirms the current frontend artifact boundary but does not replace an authenticated Premium-user browser E2E test or reverify the unchanged Stripe API Worker and D1.
+The deployed Version 28 frontend returned HTTP 200 on both Custom Domains and on `/privacy` and `/terms` on 2026-10-22 JST. Public assets contained the configured GA4 Measurement ID, Production API base, `/game-data`, and App Check header markers; Test D1 markers and API Secret binding names were absent. The Japanese and English public Privacy text records the deployed authenticated game-data flow and `game_progress` handling, and the superseded claim that Production lacked the table was absent. This verifies the static artifact boundary but does not replace authenticated browser E2E or current-version GA4 Realtime confirmation.
 
-After the deployment, the user opened `https://pomotm.com` in a real browser and observed `1 user` in Google Analytics Realtime for that Production visit. This is **CURRENT VERIFIED** evidence that the deployed Google tag sent Analytics data from a real browser and that GA4 Realtime received the visit. It is a point-in-time verification of this access, not a permanent traffic count or verification of every Analytics event and reporting view.
+After the 2026-10-08 deployment, the user opened `https://pomotm.com` in a real browser and observed `1 user` in Google Analytics Realtime. That remains HISTORICAL evidence for the superseded frontend artifact. Version 28 contains the same configured Measurement ID, but browser delivery and GA4 Realtime receipt for the current version are NOT VERIFIED.
 
 ## 8. Production Stripe API Worker
 
@@ -163,10 +165,10 @@ After the deployment, the user opened `https://pomotm.com` in a real browser and
 |---|---|
 | Account | Account B |
 | Worker | `pomo-tm-stripe-api` |
-| Current Version | 5 |
-| Version ID | `c99d3fb0-5b46-4448-987a-7b07da8985b3` |
-| Current Deployment ID | `1f6ad884-94f3-4361-811a-84682ddda65b` |
-| Deployment timestamp | `2026-09-28T04:56:54.647335Z` |
+| Current Version | 6 |
+| Version ID | `b62e748e-69e8-451a-8a90-d315df270b64` |
+| Current Deployment ID | `4b2710ab-c089-4d29-a817-58bda42367db` |
+| Deployment timestamp | `2026-10-22T03:42:25.867814Z` |
 | Traffic | 100% |
 | Environment | `production` |
 | Compatibility date | `2026-09-21` |
@@ -186,7 +188,7 @@ After the deployment, the user opened `https://pomotm.com` in a real browser and
 
 The Worker-to-D1 binding is CURRENT VERIFIED. Do not replace its Database ID from repository assumptions or from Account A's similarly named resources.
 
-Production Version 5 remained at 100% traffic on 2026-10-04, and its read-only source retrieval contained `/checkout`, `/premium`, `/premium/cancel`, and `/webhook` but not `/game-data` or `/game-data/claim`. The earlier 2026-09-28 credential-free probes with the allowed Production Origin returned `401` from both `GET /premium` and `POST /premium/cancel`, confirming that both routes reached the authentication boundary and that the cancellation route was no longer the Version 4 `404 not_found`. The cancellation probe had no credentials and therefore did not reach Stripe or D1 mutation. No authenticated cancellation or real subscription mutation was attempted.
+Production Version 6 was deployed after a successful typecheck and Wrangler dry-run, then verified at 100% traffic. Its live bindings retained `DB` -> Production D1 ID `6a87c217-8355-48d8-972e-32410952df34`, all configured plain-text binding names, and both Secret binding names without exposing values. Credential-free allowed-Origin probes returned `401 login_required` from `GET /game-data` and `GET /premium`; `OPTIONS /game-data` returned `204`. These requests did not authenticate and therefore did not read or mutate a user row. Production logs were not tailed to avoid exposing user activity, so log-content verification is NOT VERIFIED. No authenticated game-data, cancellation, purchase, or real subscription mutation was attempted.
 
 ## 9. Production D1
 
@@ -203,13 +205,13 @@ Unless a field is marked otherwise, this identity metadata is **CURRENT VERIFIED
 | Created | `2026-09-21T08:46:39.190Z` |
 | D1 version | `production` |
 | Replication | disabled |
-| Total application table count reported by D1 metadata | 7, observed `2026-10-04 JST` |
-| File size observed during audit | 131072 bytes |
+| Total application table count reported by D1 execution metadata | 8, observed `2026-10-22 JST` |
+| File size observed during audit | 139264 bytes on `2026-10-22 JST` |
 | Region | NOT VERIFIED; current metadata did not return a region value |
 | Explicit operational status field | NOT VERIFIED; current metadata did not return one |
-| Schema verification timestamp | `2026-10-04 JST` |
+| Schema verification timestamp | `2026-10-22 JST` for `game_progress` and the complete table inventory; existing seven-table details remain verified to `2026-10-04 JST` |
 
-The database's existence, identity, binding, replication mode, complete application table-name inventory, table SQL, explicit and SQLite-generated indexes, and foreign keys are CURRENT VERIFIED. The Cloudflare-internal `_cf_KV` table is not counted as one of the seven application tables and is not a Cloudflare KV namespace.
+The database's existence, identity, binding, replication mode, complete application table-name inventory, table SQL, explicit and SQLite-generated indexes, and foreign keys are CURRENT VERIFIED to the dates stated above. The Cloudflare-internal `_cf_KV` table is not counted as one of the eight application tables and is not a Cloudflare KV namespace.
 
 ### Current table inventory
 
@@ -222,18 +224,39 @@ The database's existence, identity, binding, replication mode, complete applicat
 | `user_items` | CURRENT VERIFIED | 0 | `2026-10-04 JST` |
 | `subscriptions` | CURRENT VERIFIED | 1 | `2026-10-04 JST` |
 | `stripe_webhook_events` | CURRENT VERIFIED | 4 | `2026-10-04 JST` |
-| `game_progress` | CURRENT VERIFIED absent; repository migration UNAPPLIED | Not applicable | `2026-10-04 JST` read-only schema inventory |
-| Complete Production application table inventory | CURRENT VERIFIED | 7 tables | `2026-10-04 JST` |
+| `game_progress` | CURRENT VERIFIED present; migration applied and read-only verified | NOT VERIFIED; row data intentionally not queried | `2026-10-22 JST` |
+| Complete Production application table inventory | CURRENT VERIFIED | 8 tables | `2026-10-22 JST` |
 
 The row counts are point-in-time READ-ONLY observations, not schema guarantees or expected permanent values. They can change through normal Production activity and must always be recorded with an observation timestamp.
 
 The 2026-09-28 aggregate-only SELECT additionally observed one `users` row currently marked Premium, one `subscriptions` row with `active` or `trialing` status and a future `current_period_end`, and zero rows with `cancel_at_period_end = 1`. These are dated aggregate observations, not proof of an end-to-end browser purchase or cancellation flow, and no individual record was retrieved.
 
-### Repository-only pending game-data schema
+### Applied game-data schema and application deployment
 
-`schema.sql` and `migrations/0002_game_progress.sql` define an intended `game_progress` table with one row per authenticated Firebase UID, a versioned JSON snapshot, an optimistic-lock revision, timestamps, and an `ON DELETE CASCADE` foreign key to `users(id)`. This is **REPOSITORY VERIFIED / PRODUCTION CURRENT VERIFIED ABSENT / MIGRATION UNAPPLIED** as of `2026-10-04 JST`.
+`schema.sql` and `migrations/0002_game_progress.sql` define `game_progress` with one row per authenticated Firebase UID, a versioned JSON snapshot, an optimistic-lock revision, timestamps, and an `ON DELETE CASCADE` foreign key to `users(id)`. The exact migration file, SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089`, was applied to Production on `2026-10-22 JST` and its live schema was reverified read-only. This is **REPOSITORY VERIFIED / PRODUCTION CURRENT VERIFIED PRESENT / MIGRATION EXECUTION VERIFIED**.
 
-No Production D1 write, migration, Worker deploy, or frontend deploy was executed during the 2026-10-04 audit or this documentation synchronization. Do not treat `game_progress`, the repository `/game-data` routes, or the client synchronization UI as available in Production. Before release, compare the migration with the verified live inventory and `users` foreign-key target, reverify the live schema read-only, obtain explicit write authorization, apply the migration, verify table SQL/columns/indexes/constraints read-only, deploy the backend before the frontend, then update this document with the actual Version, Deployment, traffic, endpoint, and schema evidence.
+Production has no `d1_migrations` table, so a durable D1-maintained application history remains **NOT VERIFIED** even though this execution and its postflight schema effects were directly observed. Production API Version 6 and frontend Version 28 were subsequently deployed in backend-first order on 2026-10-22 JST and reverified read-only. The endpoints and client synchronization UI are now deployed, but authenticated save/restore/conflict E2E remains NOT VERIFIED. Database rollback would require a separately authorized destructive `DROP TABLE`; none was performed.
+
+### `game_progress` — CURRENT VERIFIED
+
+Source: read-only Cloudflare D1 `sqlite_schema`, `PRAGMA table_info`, `PRAGMA foreign_key_list`, and `PRAGMA index_list` queries on `2026-10-22 JST` after the authorized migration.
+
+| cid | Column | Type | NOT NULL | Default | Primary key |
+|---:|---|---|---:|---|---:|
+| 0 | `user_id` | `TEXT` | yes | `NULL` | yes |
+| 1 | `schema_version` | `INTEGER` | yes | `1` | no |
+| 2 | `data_json` | `TEXT` | yes | `NULL` | no |
+| 3 | `revision` | `INTEGER` | yes | `1` | no |
+| 4 | `created_at` | `TEXT` | yes | `CURRENT_TIMESTAMP` | no |
+| 5 | `updated_at` | `TEXT` | yes | `CURRENT_TIMESTAMP` | no |
+
+Current indexes:
+
+| Index | SQL | Classification |
+|---|---|---|
+| `sqlite_autoindex_game_progress_1` | `NULL` | CURRENT VERIFIED; unique primary-key autoindex |
+
+The full live `CREATE TABLE` SQL verifies `CHECK (schema_version = 1)` and `CHECK (revision >= 1)`. `PRAGMA foreign_key_list` verifies `user_id` -> `users(id)` with `ON DELETE CASCADE` and `ON UPDATE NO ACTION`.
 
 ### `users` — CURRENT VERIFIED
 
@@ -305,7 +328,7 @@ Source: read-only Cloudflare D1 API queries against `sqlite_schema`, `PRAGMA for
 | `user_items` | integer autoincrement PK; required `user_id` and `item_id`; non-negative `quantity`; boolean `is_unlocked`; optional activity/unlock timestamps; unique `(user_id, item_id)`; `user_id` -> `users(id)` `ON DELETE CASCADE` | `idx_user_items_user_id`; unique autoindex |
 | `stripe_webhook_events` | `id` TEXT PK; required `event_type`; `processed_at` defaults to `CURRENT_TIMESTAMP`; no foreign key | `idx_stripe_webhook_events_processed_at`; PK autoindex |
 
-The verified SQL for these five tables, `users`, and `subscriptions` matches the corresponding seven-table portion of the current repository `schema.sql`. This match does not establish migration application history; Production has no `d1_migrations` table, and D1 `user_version` / `schema_version` were not obtained.
+The verified SQL for these five tables, `users`, and `subscriptions` matches the corresponding original seven-table portion of the current repository `schema.sql`; the separately verified `game_progress` SQL matches the eighth table definition. The 2026-10-22 Wrangler execution establishes the observed application event for `0002_game_progress.sql`, but Production has no `d1_migrations` table and D1-maintained migration history remains NOT VERIFIED. D1 `user_version` / `schema_version` were not obtained.
 
 ## 10. Frontend -> Stripe API -> D1 Dependency
 
@@ -352,12 +375,12 @@ The following remain outside CURRENT VERIFIED state:
 ### CURRENT VERIFIED
 
 - Production `pomo-db` exists in Account B.
-- D1 metadata reported seven application tables on `2026-10-04 JST`.
+- D1 execution metadata and read-only schema queries reported eight application tables on `2026-10-22 JST`.
 - Replication is disabled.
-- The complete current application inventory is `users`, `accounts`, `sessions`, `rankings`, `user_items`, `subscriptions`, and `stripe_webhook_events`.
-- Full `CREATE TABLE` SQL, explicit indexes, SQLite-generated indexes, foreign keys, and documented constraints for all seven tables were directly observed read-only.
-- The complete timestamped aggregate counts are recorded in section 9.
-- `game_progress` is absent from the live schema; `migrations/0002_game_progress.sql` remains unapplied.
+- The complete current application inventory is `users`, `accounts`, `sessions`, `rankings`, `user_items`, `subscriptions`, `stripe_webhook_events`, and `game_progress`.
+- Full `CREATE TABLE` SQL, explicit indexes, SQLite-generated indexes, foreign keys, and documented constraints for all eight tables were directly observed read-only across the dated audits.
+- The timestamped aggregate counts for the original seven tables are recorded in section 9; `game_progress` row data was intentionally not queried.
+- `migrations/0002_game_progress.sql` was applied on `2026-10-22 JST`; the resulting `game_progress` table and constraints are CURRENT VERIFIED.
 - The detailed verified schemas and index definitions are recorded in section 9.
 
 ### NOT VERIFIED
@@ -367,7 +390,7 @@ The following remain outside CURRENT VERIFIED state:
 - D1 `user_version` and `schema_version`; the read-only API did not return them
 - Production D1 region; current metadata did not return it
 
-The latest schema synchronization uses only read-only `SELECT` and `PRAGMA` queries executed through the Cloudflare D1 API on `2026-10-04 JST`. No D1 write was performed. The verified live SQL currently matches the seven existing application-table definitions in `schema.sql`, but repository files remain deploy intent rather than independent proof of Production state. The live absence of `game_progress` was established directly, not inferred from the migration file.
+The latest schema synchronization applied one explicitly authorized D1 schema migration on `2026-10-22 JST`, then used only read-only `SELECT` and allowed `PRAGMA` queries for postflight verification. Those queries reported `rows_written=0` and `changed_db=false`. The resulting live SQL matches all eight application-table definitions in `schema.sql`; this conclusion comes from live inspection rather than repository inference. A separate attempted batch containing restricted PRAGMA operations was rejected with `SQLITE_AUTH` and made no documented schema change.
 
 Before any Production D1 migration, obtain the real Production schema through an explicitly authorized read-only procedure, compare it with the proposed migration, and record the result here. After an authorized application, run read-only verification against the real database before changing any item to CURRENT VERIFIED. Running a database migration without updating this document in the same change set is prohibited.
 
@@ -388,14 +411,14 @@ Repository configuration is deploy input and does not override the CURRENT VERIF
 
 | Classification | Repository fact | Live-state interpretation |
 |---|---|---|
-| REPOSITORY VERIFIED 2026-10-06 / Production CURRENT VERIFIED 2026-10-08 | `wrangler.production.json` explicitly targets Account A frontend `pomo-tm`, `./out`, `workers_dev: false`, and both Production Custom Domains with no D1 or other bindings. `wrangler.test.json` uses the separate repository target `pomo-tm-frontend-test`, workers.dev, `./out`, and only `pomo_db_test` -> `pomo-db-test`, with no Production Custom Domain. No default root Wrangler config remains. | Candidate `17421b87f74697e256918199e52128c1b4746b56` was built in a clean worktree and deployed with `wrangler.production.json`. The resulting Version ID is at 100% traffic, both Production Custom Domains respond, and the deployed frontend version reports no D1, KV, R2, Queue, Service, or Durable Object binding. The Test config and Test D1 were not deployed. |
-| REPOSITORY VERIFIED 2026-10-22 / deployed resources unchanged | `workers/stripe-api/wrangler.jsonc` explicitly pins Production `pomo-tm-stripe-api` to Account B with `DB` -> `pomo-db`, and `env.test` explicitly pins `pomo-tm-stripe-api-test` to Account A with `DB` -> `pomo-db-test`. `stripe-worker:dry-run` explicitly selects the top-level Production environment with `--env=""`; `stripe-worker:dry-run:test` explicitly selects `--env test`. | This repository-only account pinning has not been deployed and does not change or reverify live Worker settings. The last recorded live Production state remains Version 5 with `DB` -> `pomo-db`; the separately named test Worker retains its last recorded test binding. |
+| REPOSITORY VERIFIED / Production CURRENT VERIFIED 2026-10-22 | `wrangler.production.json` explicitly targets Account A frontend `pomo-tm`, `./out`, `workers_dev: false`, and both Production Custom Domains with no D1 or other bindings. `wrangler.test.json` uses the separate repository target `pomo-tm-frontend-test`, workers.dev, `./out`, and only `pomo_db_test` -> `pomo-db-test`, with no Production Custom Domain. | The Production config and Account A profile created Version 28 at 100% traffic. Both Production Custom Domains respond, live assets contain Production markers, and the deployed version reports no bindings. The Test config and Test D1 were not deployed. |
+| REPOSITORY VERIFIED / Production CURRENT VERIFIED 2026-10-22 | `workers/stripe-api/wrangler.jsonc` explicitly pins Production `pomo-tm-stripe-api` to Account B with `DB` -> `pomo-db`, and `env.test` explicitly pins `pomo-tm-stripe-api-test` to Account A with `DB` -> `pomo-db-test`. `stripe-worker:dry-run` explicitly selects the top-level Production environment with `--env=""`; `stripe-worker:dry-run:test` explicitly selects `--env test`. | The top-level Production config and `account-b` profile created Version 6 at 100% traffic with `DB` -> `pomo-db`; the separately named Test Worker and Test D1 were not deployed. |
 | REPOSITORY VERIFIED / live schema effects CURRENT VERIFIED / application history NOT VERIFIED | `migrations/0001_stripe_webhook_events.sql` defines `subscriptions.stripe_event_created`, `stripe_webhook_events`, and its processed-at index | Those schema effects are present in Production, but no `d1_migrations` record proves that this file was the application path |
-| REPOSITORY VERIFIED / Production CURRENT VERIFIED absent / migration UNAPPLIED | `schema.sql` and `migrations/0002_game_progress.sql` define `game_progress` | `game_progress` is absent from Production and Version 5 has no game-data routes; repository source does not prove deployment |
+| REPOSITORY VERIFIED / Production CURRENT VERIFIED present / migration execution verified 2026-10-22 / durable history NOT VERIFIED | `schema.sql` and `migrations/0002_game_progress.sql` define `game_progress` | The exact migration file was applied and the live table, columns, PK autoindex, CHECK constraints, and foreign key were reverified read-only. API Version 6 and frontend Version 28 deploy the corresponding game-data implementation. |
 
 On 2026-10-06 JST, Wrangler 4.135.0 dry-runs against the existing `out` directory read 56 assets for each frontend config. `wrangler.production.json` reported `No bindings found`; `wrangler.test.json` reported only `pomo_db_test` -> `pomo-db-test`. Both exited at `--dry-run` without deployment. The application build was not rerun during this configuration-only validation, and the result does not establish current live Worker settings.
 
-The earlier five-document synchronization itself performed no deployment. The authorized 2026-09-28 Premium release created the Version 5 Stripe API deployment and the now-historical Version 25 frontend deployment. The authorized 2026-10-08 frontend-only release superseded that frontend version without deploying the Test environment, the Stripe API Worker, or any D1 binding or migration.
+The authorized 2026-09-28 Premium release created the now-historical Version 5 Stripe API and Version 25 frontend deployments. The authorized 2026-10-08 frontend-only release superseded that frontend version. The 2026-10-22 release then superseded both current application Workers without deploying either Test target or changing a binding, DNS, Custom Domain, secret, or environment-variable value.
 
 ## 14. Variables / Secrets Status
 
@@ -422,13 +445,15 @@ Firebase identifiers or keys that are intentionally public in a client architect
 
 | Item | Classification | Record |
 |---|---|---|
-| Account A frontend current deployment and 100% traffic | CURRENT VERIFIED | Version ID `8f1029bf-674d-4822-921a-3e7edf7059d2`; Deployment `3f9f4c5b-6d04-4cff-882a-214f52fad5d3`; candidate `17421b87f74697e256918199e52128c1b4746b56` |
+| Account A frontend current deployment and 100% traffic | CURRENT VERIFIED | Version 28; Version ID `c3d4cb6d-2514-408e-9e5a-9152f635cecf`; Deployment `74a61ef9-25f6-4e97-9824-434b5f72c87d` |
+| Account A frontend Version 27 | HISTORICAL | Version ID `2819352f-8142-4271-9055-baf83878bf93`; Deployment `62dc9933-7192-439f-94a2-b63f41b0eee0`; immediately superseded after postflight found stale Privacy/Terms deployment claims |
 | Account A frontend Version 25 | HISTORICAL | Version ID `26a959d4-dd67-4dcd-ae09-6954ef08a9b6`; superseded by the authorized 2026-10-08 frontend deployment |
-| Account B Stripe API Version 5 and 100% traffic | CURRENT VERIFIED | Version ID `c99d3fb0-5b46-4448-987a-7b07da8985b3`; Deployment `1f6ad884-94f3-4361-811a-84682ddda65b` |
+| Account B Stripe API Version 6 and 100% traffic | CURRENT VERIFIED | Version ID `b62e748e-69e8-451a-8a90-d315df270b64`; Deployment `4b2710ab-c089-4d29-a817-58bda42367db` |
 | Account A frontend Version 24 | HISTORICAL | Superseded by Version 25 during the authorized 2026-09-28 release |
+| Account B Stripe API Version 5 | HISTORICAL | Version ID `c99d3fb0-5b46-4448-987a-7b07da8985b3`; superseded by Version 6 during the authorized 2026-10-22 release |
 | Account B Stripe API Version 4 | HISTORICAL | Superseded by Version 5 during the authorized 2026-09-28 release; its cancellation route returned `404 not_found` |
 | Stripe Worker -> Production D1 binding | CURRENT VERIFIED | `DB` -> `6a87c217-8355-48d8-972e-32410952df34` |
-| Production D1 application table count and inventory | CURRENT VERIFIED | D1 metadata and schema queries identified all seven application tables on `2026-10-04 JST` |
+| Production D1 application table count and inventory | CURRENT VERIFIED | D1 metadata and schema queries identified all eight application tables on `2026-10-22 JST` |
 | `users` existence, schema, constraints, foreign keys, and indexes | CURRENT VERIFIED | Directly observed through read-only D1 API queries on `2026-10-04 JST` |
 | `users` row count | CURRENT VERIFIED point-in-time observation | 3 rows observed on `2026-10-04 JST`; not a permanent specification value |
 | `subscriptions` existence, schema, constraints, foreign keys, and indexes | CURRENT VERIFIED | Directly observed through read-only D1 API queries on `2026-10-04 JST` |
@@ -437,11 +462,11 @@ Firebase identifiers or keys that are intentionally public in a client architect
 | Aggregate period-end cancellation state | CURRENT VERIFIED point-in-time observation | 0 subscriptions with `cancel_at_period_end = 1` on `2026-09-28 JST` |
 | Production `GET /premium` route | CURRENT VERIFIED | Unauthenticated allowed-Origin probe returned `401 login_required` on `2026-09-28 JST` |
 | Production `POST /premium/cancel` route | CURRENT VERIFIED | Unauthenticated allowed-Origin probe reached the authentication boundary and returned `401` on `2026-09-28 JST`; no subscription or D1 mutation occurred |
-| Production GA4 browser delivery and Realtime | CURRENT VERIFIED | On `2026-10-08 JST`, the user opened `https://pomotm.com` in a real browser and confirmed that Google Analytics Realtime displayed `1 user` for that Production access |
-| Repository `/game-data` and `/game-data/claim` routes | REPOSITORY VERIFIED / Production CURRENT VERIFIED absent | Repository source implements them, but the deployed Version 5 source markers and Version 25 frontend assets do not contain the game-data implementation |
-| Production `game_progress` table | CURRENT VERIFIED absent | Complete read-only schema inventory on `2026-10-04 JST` did not contain the table; migration remains unapplied |
+| Production GA4 browser delivery and Realtime | HISTORICAL for the 2026-10-08 artifact / current marker verified | The user confirmed Realtime receipt on 2026-10-08; Version 28 contains the same configured Measurement ID, but current-version Realtime receipt was not tested |
+| Production `/game-data` and `/game-data/claim` routes | CURRENT VERIFIED deployed / authenticated E2E NOT VERIFIED | Version 6 is at 100%; unauthenticated allowed-Origin `GET /game-data` reached the authentication boundary and returned `401 login_required`; no user row was read or written |
+| Production `game_progress` table | CURRENT VERIFIED present | Authorized migration applied on `2026-10-22 JST`; full table SQL, columns, PK autoindex, CHECK constraints, and `users(id)` cascade foreign key reverified read-only |
 | `accounts`, `sessions`, `rankings`, `user_items`, and `stripe_webhook_events` | CURRENT VERIFIED | Current table SQL, indexes, foreign keys, and counts were directly re-queried on `2026-10-04 JST` |
-| Complete current table inventory | CURRENT VERIFIED | Seven application tables, listed in section 9 |
+| Complete current table inventory | CURRENT VERIFIED | Eight application tables, listed in section 9 |
 | Production D1 region `APAC` | HISTORICAL | Previously reported; current API returned no region value |
 | Stripe Webhook URL `https://pomo-tm-stripe-api.pomo-tm.workers.dev/webhook` | HISTORICAL | Stripe-side current configuration was not queried |
 | Stripe Webhook endpoint ID `we_1UIPyTReeXHjmkuQWcnqpuIp` | HISTORICAL | Stripe-side current configuration was not queried |
@@ -454,7 +479,7 @@ Historical observations must never be promoted to CURRENT VERIFIED without a new
 |---|---|---|
 | Production D1 actual row data | NOT VERIFIED and intentionally excluded | No row-level data was supplied or recorded |
 | Production D1 region | NOT VERIFIED | Current metadata did not provide it |
-| D1 migration application history | NOT VERIFIED | No `d1_migrations` table exists; live schema effects do not prove which migration file or procedure produced them |
+| D1 migration application history | NOT VERIFIED | The 2026-10-22 execution of the SHA-256-verified `0002_game_progress.sql` file and its schema effects were directly observed, but no `d1_migrations` table exists to provide durable D1-maintained history |
 | D1 `user_version` and `schema_version` | NOT VERIFIED | The read-only D1 API did not return those values |
 | R2 bucket inventory in both Accounts | PERMISSION BLOCKED | Read-only API returned 403 |
 | Record-level DNS inventory | PERMISSION BLOCKED | Read-only API returned 403 |
@@ -464,9 +489,20 @@ Historical observations must never be promoted to CURRENT VERIFIED without a new
 | General Account settings beyond the verified Workers account settings | NOT VERIFIED | The attempted general Account settings endpoint was unavailable; no settings are inferred |
 | Current Stripe-side Webhook endpoint configuration | NOT VERIFIED | Stripe was not queried during this audit |
 | Authenticated end-to-end purchase, Premium UI, and cancellation flow | NOT VERIFIED | No real charge, authenticated browser session, or real subscription cancellation was performed |
-| Numeric Dashboard version label for the 2026-10-08 frontend deployment | NOT VERIFIED | Wrangler and the Cloudflare deployment API returned the immutable Version ID and Deployment ID but not the Dashboard's numeric display label |
+| Authenticated game-data save, restore, claim, and conflict flow | NOT VERIFIED | No dedicated Production test user and cleanup procedure were established, so no authenticated D1 read or write was attempted |
+| Current frontend Version 28 GA4 Realtime receipt | NOT VERIFIED | The configured Measurement ID is present in live assets, but no browser Realtime observation was performed for this version |
+| Production Worker log content | NOT VERIFIED | Live tailing was intentionally skipped to avoid exposing Production user activity or personal data |
+| One-command full application rollback candidate | NOT VERIFIED / not prepared | API Version 5 lacks game-data routes, while pre-Version-28 frontend artifacts either lack the client feature or contain stale Privacy claims. A full rollback requires a newly built frontend that disables game-data use while truthfully retaining the live D1 schema disclosure, deployed before restoring API Version 5. |
 
-The Production D1, complete seven-table application inventory, table SQL, indexes, foreign keys, and timestamped aggregate counts are verified to the scope documented in section 9. `game_progress` is verified absent. This schema verification does not establish migration application history, row-level content, region, or the unavailable items above.
+The Production D1, complete eight-table application inventory, table SQL, indexes, and foreign keys are verified to the scope documented in section 9. Existing-table aggregate counts remain the dated 2026-10-04 observations; `game_progress` row data was not queried. This schema verification does not establish durable D1-maintained migration history, row-level content, region, or the unavailable items above.
+
+### 2026-10-22 release rollback boundary
+
+- Do not drop `game_progress` as an application rollback. The additive table can remain unused, and dropping it would be a separate destructive Production D1 change.
+- The previous API Version 5 can be restored with `npx wrangler versions deploy c99d3fb0-5b46-4448-987a-7b07da8985b3@100 --name pomo-tm-stripe-api --config workers/stripe-api/wrangler.jsonc --env="" --profile account-b --yes`, but only after a compatible frontend without game-data calls is deployed.
+- Do not restore frontend Version 27 because its public Privacy/Terms text incorrectly states that game-data is not deployed. Version 26 also predates the live D1 migration and game-data client and contains an outdated Production disclosure.
+- A full rollback therefore requires preparing, building, and validating a new frontend artifact that disables game-data calls while accurately documenting the still-present D1 table, deploying that frontend first, verifying it, then restoring API Version 5 and rechecking traffic, bindings, and unauthenticated responses.
+- Frontend-only rollback to an older existing Version is not currently approved as a safe rollback path. A separately authorized corrective deployment is required if Version 28 develops a material issue.
 
 ## 17. Migration Implications
 
@@ -617,3 +653,5 @@ git diff --check
 | `2026-10-14 JST` | AdSense display-boundary hardening | Repository implementation only; not deployed | Moved the AdSense loader out of the Root Layout and limited it to the home route with `afterInteractive`; removed the unused Desktop/Mobile empty placeholders and their 30-second refresh state. Privacy, Terms, and 404 static routes are intended not to load the AdSense library. No manual ad unit, slot, or `adsbygoogle.push` was added. Same-URL modal states cannot guarantee Auto Ads exclusion after the home loader has run; AdSense console settings and live Production ad delivery remain NOT VERIFIED. No deployment, Cloudflare/D1/Stripe/Firebase/DNS write, secret change, or Production resource change was performed. |
 | `2026-10-16 JST` | Canonical record recovery after local overwrite | Documentation recovery only; no live audit | Reconstructed the last known main-worktree record from exact prior session output, cross-checked it against commit `7a9adc0`, current repository configuration, schema, migrations, and the other canonical documents, and retained all Production claims at their dated verification scope. No Production query, deployment, Cloudflare/D1/Stripe/Firebase/DNS/AdSense operation, secret access, or repository change outside this file was performed. |
 | `2026-10-22 JST` | API Worker Account pinning | Repository configuration only; not deployed | Explicitly pinned the Production API Worker to Account B and `env.test` to Account A, separated Production and Test API dry-run commands, and documented the Account B-only authentication procedure. Local Wrangler configuration validation and dry-runs do not establish deployed state. No Worker deploy, D1 query/write/migration, binding, DNS, secret, or other Production resource change was performed. |
+| `2026-10-22 JST` | Production D1 `game_progress` migration | PASS within authorized migration scope | Removed ambient Cloudflare credential variables from each Wrangler child process, used active profile `account-b` with the Account B-pinned config, verified `pomo-db` and Database ID `6a87c217-8355-48d8-972e-32410952df34`, read the live seven-table schema, confirmed `game_progress` absent, and rechecked migration SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089`. Applied only `migrations/0002_game_progress.sql`; Wrangler processed one query successfully. Postflight read-only queries verified the eighth table, all columns, PK autoindex, NOT NULL/defaults, both CHECK constraints, and `users(id)` `ON DELETE CASCADE`. No Worker/frontend deploy, DML, data repair, other migration, binding, DNS, Custom Domain, Stripe, Firebase, secret, or environment-variable change was performed. `d1_migrations` is absent, so durable D1-maintained migration history remains NOT VERIFIED. |
+| `2026-10-22 JST` | Production API and frontend game-data release | PASS with documented verification gaps | Reverified the Production D1 schema, Account B/API and Account A/frontend targets, typecheck, build, and both Wrangler dry-runs. Deployed API Version 6 (`b62e748e-69e8-451a-8a90-d315df270b64`) first, verified Deployment `4b2710ab-c089-4d29-a817-58bda42367db` at 100%, retained `DB` -> Production `pomo-db` and both Secret binding names, and observed allowed-Origin unauthenticated `GET /game-data` and `GET /premium` return `401 login_required`. Deployed frontend Version 27, found stale public Privacy/Terms deployment claims during postflight, updated only those disclosures and the matching sign-in copy, rebuilt and dry-ran, then immediately superseded it with Version 28 (`c3d4cb6d-2514-408e-9e5a-9152f635cecf`), Deployment `74a61ef9-25f6-4e97-9824-434b5f72c87d`, at 100%. Both Custom Domains and public policy routes returned HTTP 200; live assets retained GA4, Production API, game-data, and App Check markers with no Test D1 or Secret binding names. No authenticated Production user-data operation, additional D1 write, Stripe/Firebase/DNS/Custom Domain/secret/environment-value change, or Test deployment occurred. Repository lint remained blocked by the existing ESLint 10 / eslint-plugin-react compatibility error. |
