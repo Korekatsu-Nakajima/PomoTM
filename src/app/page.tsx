@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import Link from "next/link";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { Cat, Coffee, Disc3, FastForward, Gem, Pause, Pencil, Play, Repeat, RotateCcw, Settings, Sparkles, Store, X, Zap } from "lucide-react";
+import { Cat, Coffee, Disc3, FastForward, Flame, Gem, Pause, Pencil, Play, Repeat, RotateCcw, Settings, Sparkles, Store, X, Zap } from "lucide-react";
 import { PhysicsCanvas, type PhysicsCanvasHandle } from "@/components/PhysicsCanvas";
 import { AuthModal } from "@/components/AuthModal";
 import { GameDataConflictModal } from "@/components/GameDataConflictModal";
@@ -13,6 +14,7 @@ import { ShopModal } from "@/components/ShopModal";
 import { useDebugMode } from "@/hooks/useDebugMode";
 import { useTimer } from "@/hooks/useTimer";
 import { saveLocalStorage, useGameStorage } from "@/hooks/useGameStorage";
+import { useStudyProgress } from "@/hooks/useStudyProgress";
 import { CONFIG, type TomatoCounts, type TimerMode } from "@/lib/config";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus } from "@/lib/premium";
@@ -140,6 +142,10 @@ export default function Home() {
     onOwnerSessionChange: resetOwnerRuntimeState,
   });
   const canMutateGameData = gameDataSync.readyForGameMutations;
+  const studyProgress = useStudyProgress({
+    authUser: isVerifiedPremiumUser(premiumAuthUser) ? premiumAuthUser : null,
+    authResolved: premiumAuthResolved,
+  });
   gameMutationAllowedRef.current = canMutateGameData;
   useEffect(() => {
     try {
@@ -383,11 +389,16 @@ export default function Home() {
     pendingItemRewardRef.current = null;
     itemRewardGrantedRef.current = false;
   }, []);
-  const handleSessionComplete = useCallback((completedMode: TimerMode, shouldAutoContinue: boolean) => {
+  const handleSessionComplete = useCallback((
+    completedMode: TimerMode,
+    shouldAutoContinue: boolean,
+    qualifiesForStudyProgress: boolean,
+  ) => {
     if (completedMode === "break") {
       clearBonusBreakState();
       return;
     }
+    if (qualifiesForStudyProgress) studyProgress.recordFocusCompletion();
     const reward = drawRandomItem();
     pendingItemRewardRef.current = reward;
     itemRewardGrantedRef.current = false;
@@ -401,7 +412,7 @@ export default function Home() {
     } else {
       setRewardOpen(true);
     }
-  }, [clearBonusBreakState, drawRandomItem, isPremium, openPendingItemReward]);
+  }, [clearBonusBreakState, drawRandomItem, isPremium, openPendingItemReward, studyProgress.recordFocusCompletion]);
   const timer = useTimer(awardTomato, handleSessionComplete, isDebugMode, canUseAutoSwitch, !canMutateGameData);
   timerStartRef.current = () => {
     if (gameMutationAllowedRef.current) timer.start();
@@ -569,6 +580,18 @@ export default function Home() {
               onAltitudeChange={recordAltitude}
             />
           </div>
+          <Link
+            href="/study"
+            className={`absolute left-3 top-[4.6rem] z-20 inline-flex items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs font-black tabular-nums shadow-lg backdrop-blur transition hover:-translate-y-0.5 sm:left-6 sm:top-[5rem] sm:px-3 sm:text-sm ${isBreak ? "border-neutral-300 bg-white/80 text-neutral-800" : "border-white/15 bg-neutral-950/70 text-white/90"}`}
+            aria-label={t.study.openStudyHistory}
+            title={t.study.openStudyHistory}
+          >
+            <img src="/icons/192TMicon.png" alt="" className="size-5 rounded-full sm:size-6" />
+            <span>{studyProgress.loading ? "—" : studyProgress.summary.totalFocusSessions.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</span>
+            <span className={`h-4 w-px ${isBreak ? "bg-neutral-300" : "bg-white/20"}`} aria-hidden="true" />
+            <Flame size={15} className={isBreak ? "text-red-500" : "text-red-400"} aria-hidden="true" />
+            <span>{studyProgress.loading ? "—" : studyProgress.summary.currentStreak.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</span>
+          </Link>
           <div className={`pointer-events-none absolute bottom-3 right-3 z-20 rounded-full border px-3 py-1.5 text-xs font-black tabular-nums backdrop-blur sm:bottom-5 sm:right-5 ${isBreak ? "border-neutral-300 bg-white/75 text-neutral-800" : "border-white/15 bg-neutral-950/60 text-white/80"}`}>
             {altitude.toLocaleString(language === "ja" ? "ja-JP" : "en-US")} m
           </div>

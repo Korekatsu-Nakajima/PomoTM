@@ -15,6 +15,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
 - Standardの疑似Reward Video経路と、Premiumの広告なしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
+- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak、`/study`のReport／年間heatmap／期間集計（Repository実装。認証済みD1経路はProduction未適用・未配備）
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
 
@@ -44,6 +45,7 @@ Node.jsとnpmを用意してください。このリポジトリはNode version�
 
     npx tsc --noEmit
     npm run lint
+    npm test
     npm run build
 
 npm run build はNext.js static exportを行い、out/ を生成します。npm run preview は `preview:test` へ委譲し、build後にProductionとは分離された `wrangler.test.json` でローカルWrangler previewを起動します。
@@ -55,21 +57,22 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-2026-10-22時点の package.json に自動テストscriptはありません。「tests」を実行したと報告する場合は、追加された実在のtest commandを明示してください。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは `npm run deploy:test` として別Worker／configへ分離されています。API WorkerはProductionをAccount B、`env.test`をAccount Aへ設定上固定し、`stripe-worker:dry-run` は `--env=""` でtop-level Production、`stripe-worker:dry-run:test` は `--env test` でTestを明示します。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでStudyの日付・DST・重複排除・Current／Longest Streak・未来日除外と、Migrationの列・index・外部キー・制約を検証します。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 
 | Path | Responsibility |
 |---|---|
-| src/app/ | static-export対象の画面、layout、manifest、Privacy／Terms |
-| src/components/ | Matter.js Canvas、モーダル、Shop、Premium、game-data競合選択、Reward |
-| src/hooks/ | timer、Guest localStorage／認証済みD1 game-data同期、debug mode |
-| src/lib/ | Firebase、Premium／game-data API client、設定 |
+| src/app/ | static-export対象のHome、Study、layout、manifest、Privacy／Terms |
+| src/components/ | Matter.js Canvas、モーダル、Shop、Premium、Study Report／Calendar、Reward |
+| src/hooks/ | timer、Guest／認証済みgame-data同期、Study履歴同期、debug mode |
+| src/lib/ | Firebase、Premium／game-data／Study API client、IANA日付集計、設定 |
 | src/types/ | game、database、item、ad型 |
 | src/utils/ | Canvas描画、物理安全処理、terrain、翻訳 |
 | workers/stripe-api/ | Firebase／App Check認証、Stripe、D1を担当する独立Worker |
 | schema.sql | 新規D1に対するリポジトリ上の意図されたschema |
 | migrations/ | D1 migration定義。存在だけではProduction適用済みを意味しない |
+| tests/ | Study集計、IANA／DST、streak、重複排除、Migration schema／制約のNode test |
 | docs/PRODUCTION_INFRASTRUCTURE.md | live Productionの状態分類と監査履歴 |
 | wrangler.production.json | D1 bindingなしのProduction frontend Assets deploy入力 |
 | wrangler.test.json | Production domainを持たず、test D1 bindingだけを持つfrontend Test入力 |
@@ -91,6 +94,8 @@ FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続�
 2026-09-28にリポジトリへ追加した`game_progress` migrationは、2026-10-22 JSTにAccount BのProduction `pomo-db`へ適用し、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認しました。同日にAPI Worker Version 6を先行配備し、`DB` binding、Secret bindingの存在、100% traffic、未認証`/game-data`の401を確認した後、Frontend Version 28を配備しました。公開assetsにProduction API、game-data、App Check、GA4のmarkerがあり、Test D1 markerがないことを確認しています。認証済みの保存・復元E2EはProductionユーザーデータを変更し得るため未実施です。
 
 リポジトリ設定とlive状態を混同しないでください。2026-10-06のrepository変更でfrontend configを `wrangler.production.json` と `wrangler.test.json` へ分離し、Production deploy入口からtest D1 bindingを除外しました。2026-10-22 JSTのFrontend Version 28は`wrangler.production.json`だけを使用し、100% traffic、両Custom DomainのHTTP 200、D1その他のbindingなしを確認しました。Production API Version 6は`/premium/cancel`に加えて`/game-data`と`/game-data/claim`を公開します。実契約を使う購入・解約E2E、認証済みgame-data E2E、現VersionでのGA4 Realtime受信は未実施です。次回deploy前にも [Production infrastructure record](docs/PRODUCTION_INFRASTRUCTURE.md) の差分と許可条件を確認してください。
+
+2026-11-06のStudy Progress変更はRepositoryのみです。`migrations/0003_study_progress.sql`、`users.study_time_zone`、`focus_sessions`、Study API routes、`/study` frontendはProduction未適用・未配備であり、上記CURRENT VERIFIED Version 6／28と8-table inventoryは変わりません。
 
 ## Canonical documentation
 

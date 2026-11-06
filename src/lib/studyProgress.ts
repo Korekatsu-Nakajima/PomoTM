@@ -1,0 +1,138 @@
+"use client";
+
+import { getToken as getAppCheckToken } from "firebase/app-check";
+import type { User } from "firebase/auth";
+import { appCheck } from "@/lib/firebase";
+import {
+  FOCUS_SESSION_DURATION_SECONDS,
+  isValidIanaTimeZone,
+  type FocusSessionRecord,
+  type StudyDailyRecord,
+  type StudyProgressData,
+  type StudySummary,
+} from "@/lib/studyProgressCore";
+
+type ApiErrorResponse = { error?: string; code?: string };
+
+export class StudyProgressApiError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "StudyProgressApiError";
+    this.code = code;
+  }
+}
+
+const apiBaseUrl = process.env.NEXT_PUBLIC_PREMIUM_API_BASE_URL?.replace(/\/+$/, "") ?? "";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isSummary(value: unknown): value is StudySummary {
+  if (!isRecord(value)) return false;
+  return ["totalFocusSessions", "totalFocusSeconds", "activeStudyDays", "currentStreak", "longestStreak"]
+    .every((key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0);
+}
+
+function isDailyRecord(value: unknown): value is StudyDailyRecord {
+  return isRecord(value)
+    && typeof value.date === "string"
+    && /^\d{4}-\d{2}-\d{2}$/.test(value.date)
+    && Number.isSafeInteger(value.focusSessions)
+    && Number(value.focusSessions) >= 0
+    && Number.isSafeInteger(value.focusSeconds)
+    && Number(value.focusSeconds) >= 0;
+}
+
+function parseProgressData(value: unknown): StudyProgressData {
+  if (!isRecord(value)
+    || !isValidIanaTimeZone(value.timeZone)
+    || !Array.isArray(value.daily)
+    || !value.daily.every(isDailyRecord)
+    || !isSummary(value.summary)) {
+    throw new StudyProgressApiError("invalid_study_progress_response", "Study progress API returned an invalid response.");
+  }
+  return { timeZone: value.timeZone, daily: value.daily, summary: value.summary };
+}
+
+function assertConfigured() {
+  if (!apiBaseUrl) {
+    throw new StudyProgressApiError("study_progress_not_configured", "Study progress API is not configured.");
+  }
+}
+
+async function authenticatedHeaders(user: User, browserTimeZone: string): Promise<Headers> {
+  assertConfigured();
+  if (!appCheck || !isValidIanaTimeZone(browserTimeZone)) {
+    throw new StudyProgressApiError("study_progress_not_configured", "Firebase App Check or browser time zone is unavailable.");
+  }
+  const [idToken, appCheckResult] = await Promise.all([
+    user.getIdToken(),
+    getAppCheckToken(appCheck, false),
+  ]);
+  return new Headers({
+    Authorization: `Bearer ${idToken}`,
+    "Content-Type": "application/json",
+    "X-Firebase-AppCheck": appCheckResult.token,
+    "X-PomoTM-Time-Zone": browserTimeZone,
+  });
+}
+
+async function readError(response: Response): Promise<StudyProgressApiError> {
+  const payload: unknown = await response.json().catch(() => null);
+  const parsed = isRecord(payload) ? payload as ApiErrorResponse : null;
+  return new StudyProgressApiError(
+    typeof parsed?.code === "string" ? parsed.code : "study_progress_request_failed",
+    typeof parsed?.error === "string" ? parsed.error : "Study progress request failed.",
+  );
+}
+
+export function createFocusSessionRecord(): FocusSessionRecord {
+  return {
+    sessionId: crypto.randomUUID(),
+    completedAt: new Date().toISOString(),
+    focusDurationSeconds: FOCUS_SESSION_DURATION_SECONDS,
+    completionStatus: "completed",
+  };
+}
+
+export async function fetchAccountStudyProgress(
+  user: User,
+  browserTimeZone: string,
+): Promise<StudyProgressData> {
+  const headers = await authenticatedHeaders(user, browserTimeZone);
+  const response = await fetch(`${apiBaseUrl}/study-progress`, {
+    method: "GET",
+    headers,
+    cache: "no-store",
+  });
+  if (!response.ok) throw await readError(response);
+  return parseProgressData(await response.json());
+}
+
+export async function appendAccountFocusSessions(
+  user: User,
+  browserTimeZone: string,
+  sessions: readonly FocusSessionRecord[],
+): Promise<{ timeZone: string; accepted: number }> {
+  if (sessions.length < 1 || sessions.length > 100) {
+    throw new StudyProgressApiError("invalid_study_sessions", "Study session batch size is invalid.");
+  }
+  const headers = await authenticatedHeaders(user, browserTimeZone);
+  const response = await fetch(`${apiBaseUrl}/study-sessions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ sessions }),
+  });
+  if (!response.ok) throw await readError(response);
+  const payload: unknown = await response.json();
+  if (!isRecord(payload)
+    || !isValidIanaTimeZone(payload.timeZone)
+    || !Number.isSafeInteger(payload.accepted)
+    || Number(payload.accepted) < 0) {
+    throw new StudyProgressApiError("invalid_study_progress_response", "Study progress API returned an invalid response.");
+  }
+  return { timeZone: payload.timeZone, accepted: Number(payload.accepted) };
+}

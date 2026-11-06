@@ -1,6 +1,6 @@
 # PomoTM Stripe API Worker
 
-This Worker is deliberately separate from the `pomo-tm` static Assets Worker. It owns Stripe secret access, Firebase Authentication and App Check verification, D1 subscription state, authenticated game-data ownership, and Stripe webhook verification.
+This Worker is deliberately separate from the `pomo-tm` static Assets Worker. It owns Stripe secret access, Firebase Authentication and App Check verification, D1 subscription state, authenticated game-data and Study-history ownership, and Stripe webhook verification.
 
 ## Canonical production infrastructure record
 
@@ -32,7 +32,9 @@ Set the static app build variable `NEXT_PUBLIC_PREMIUM_API_BASE_URL` to the depl
 
 `migrations/0001_stripe_webhook_events.sql` defines the Stripe event ordering column and webhook idempotency table expected by this Worker. The equivalent Production schema is CURRENT VERIFIED as of 2026-10-04, but the migration application history is NOT VERIFIED because Production has no `d1_migrations` record. Do not run this migration blindly against the existing database.
 
-`migrations/0002_game_progress.sql` adds the UID-owned, revision-protected `game_progress` table required by the repository `/game-data` and `/game-data/claim` implementation. It is CURRENT VERIFIED absent from Production and unapplied as of 2026-10-04. Do not deploy the game-data Worker or frontend paths until the live schema has been rechecked, this migration has explicit write authorization and has been applied, and the resulting table has been reverified with read-only SQL. Deploy and verify the backend before exposing the frontend synchronization flow.
+`migrations/0002_game_progress.sql` added the UID-owned, revision-protected `game_progress` table required by `/game-data` and `/game-data/claim`. It was applied and read-only verified on 2026-10-22 JST; exact live classification remains in the canonical infrastructure record.
+
+`migrations/0003_study_progress.sql` proposes nullable `users.study_time_zone`, UID-owned `focus_sessions`, a composite `(user_id, session_id)` primary key, and `(user_id, completed_at)` index. It is unapplied and the Study routes are not deployed to Production as of 2026-11-06. Do not deploy this Worker or the Study frontend until the live schema has been rechecked, the migration has explicit write authorization, the exact file has been applied, and the resulting column/table/index/constraints have been reverified read-only.
 
 ## Authenticated game-data API
 
@@ -42,6 +44,15 @@ Set the static app build variable `NEXT_PUBLIC_PREMIUM_API_BASE_URL` to the depl
 - The client never supplies a UID. The Worker derives ownership from the verified Firebase ID token and also requires a valid App Check token and allowed Origin.
 - Payloads are limited to 8 KiB and validated server-side. Counts and item quantities must be non-negative safe integers up to `Number.MAX_SAFE_INTEGER`; 50,000 is not a gameplay cap. Camera, language, sound, tokens, PII, and secrets are not part of the game snapshot.
 - If Guest and account data both exist, the frontend performs no write until the user explicitly selects which copy to use.
+
+## Authenticated Study API
+
+- `GET /study-progress` returns only the authenticated user's account time zone, daily aggregates, and report totals.
+- `POST /study-sessions` appends at most 100 completed 25-minute Focus sessions. `(user_id, session_id)` prevents double registration during retries and Guest import.
+- The client never supplies a UID. The Worker derives ownership from the verified Firebase ID token and also requires App Check and an exact allowed Origin.
+- The first valid browser IANA zone initializes `users.study_time_zone` only while it is NULL. Later devices read the saved zone and cannot overwrite it through these endpoints.
+- Completion times remain canonical UTC ISO-8601. Calendar and streak calculations use `Intl.DateTimeFormat` with the stored IANA zone so DST is respected; fixed offsets are not used.
+- Guest imports preserve their Session IDs and UTC timestamps and are append-only. Request bodies are limited to 64 KiB and validated server-side.
 
 ## Stripe Dashboard
 

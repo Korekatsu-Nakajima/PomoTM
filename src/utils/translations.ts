@@ -45,6 +45,35 @@ export type TranslationDictionary = {
     on: string;
     off: string;
   };
+  study: {
+    openStudyHistory: string;
+    totalFocusSessions: string;
+    currentStreak: string;
+    title: string;
+    description: string;
+    backToTimer: string;
+    report: string;
+    totalFocusTime: string;
+    activeStudyDays: string;
+    longestStreak: string;
+    sessionsUnit: string;
+    daysUnit: string;
+    calendar: string;
+    previousYear: string;
+    nextYear: string;
+    daily: string;
+    weekly: string;
+    monthly: string;
+    focusSessions: string;
+    focusTime: string;
+    noActivity: string;
+    accountTimeZone: string;
+    guestTimeZone: string;
+    guestNotice: string;
+    loading: string;
+    syncError: string;
+    retry: string;
+  };
   settings: {
     title: string;
     description: string;
@@ -150,6 +179,35 @@ export const translations: Record<Language, TranslationDictionary> = {
       on: "ON",
       off: "OFF",
     },
+    study: {
+      openStudyHistory: "学習履歴を開く",
+      totalFocusSessions: "累計Focus",
+      currentStreak: "連続記録",
+      title: "Study History",
+      description: "Focusの積み重ねをカレンダーとレポートで振り返れます。",
+      backToTimer: "タイマーへ戻る",
+      report: "Study Report",
+      totalFocusTime: "累計Focus時間",
+      activeStudyDays: "学習日数",
+      longestStreak: "最長連続記録",
+      sessionsUnit: "回",
+      daysUnit: "日",
+      calendar: "Study Calendar",
+      previousYear: "前年",
+      nextYear: "翌年",
+      daily: "日",
+      weekly: "週",
+      monthly: "月",
+      focusSessions: "Focus完了回数",
+      focusTime: "合計Focus時間",
+      noActivity: "この期間のFocus実績はありません。",
+      accountTimeZone: "アカウントのタイムゾーン",
+      guestTimeZone: "ブラウザのタイムゾーン",
+      guestNotice: "ゲスト履歴はこの端末に保存され、ログイン時にSession ID単位で統合されます。",
+      loading: "学習履歴を読み込んでいます…",
+      syncError: "学習履歴を同期できませんでした。端末上の未送信記録は保持されています。",
+      retry: "再試行",
+    },
     settings: {
       title: "設定",
       description: "表示言語はすぐに切り替わります。",
@@ -239,30 +297,31 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacy: {
         title: "プライバシーポリシー",
         introduction: "本ポリシーは、PomoTMにおける利用者情報の取得、利用、保存および保護について説明するものです。",
-        updatedAt: "2026年10月22日",
+        updatedAt: "2026年11月6日",
         sections: [
           {
             title: "1. 取得する情報",
             paragraphs: [
               "Firebase Authenticationを通じて、FirebaseのユーザーID、メールアドレス、メール確認状態、表示名、プロフィール画像、利用した認証方式をブラウザ上で取り扱います。Googleログインでは、Googleの同意画面で許可された基本プロフィール情報を受け取ります。現在の認証フローは、パスワードをPomoTMのAPIまたはCloudflare D1へ送信せず、アプリ独自のlocalStorageにも保存しません。",
-              "端末のlocalStorageには、トマト数、Gold、アイテム、バフ、アンロック、最高標高、カメラ、言語、音声設定、PWA案内の非表示期限等を保存します。リポジトリ実装には、認証済みデータの端末キャッシュと、生のFirebase UIDではなくSHA-256化した所有者識別子も含まれます。アプリケーションコードはsessionStorage、IndexedDBまたは独自Cookieを直接使用しませんが、Firebase SDKはログイン状態を維持するため独自のブラウザ保存領域を使用します。",
+              "端末のlocalStorageには、トマト数、Gold、アイテム、バフ、アンロック、最高標高、カメラ、言語、音声設定、PWA案内の非表示期限、ゲストのFocus完了履歴等を保存します。リポジトリ実装には、認証済みデータの端末キャッシュ、未送信Focus履歴、および生のFirebase UIDではなくSHA-256化した所有者識別子も含まれます。アプリケーションコードはsessionStorage、IndexedDBまたは独自Cookieを直接使用しませんが、Firebase SDKはログイン状態を維持するため独自のブラウザ保存領域を使用します。",
               "認証済みPremium APIは、Firebase UID、表示名、メールアドレス、メール確認済みユーザーとして同期した日時と、Premium・Stripe Subscriptionの状態、期間、識別子およびWebhook処理記録をCloudflare D1で取り扱います。Stripe Checkoutを開始した場合、StripeへFirebase UIDを関連付けるmetadata、メールアドレス、表示名を送信します。決済カード番号等はStripeが直接処理し、PomoTMのクライアントまたはD1では保持しません。",
               "認証済みgame-data同期は2026年10月22日にProductionへ配備されました。ログイン後は、検証済みFirebase UIDごとのゲームsnapshot、schema version、revision、作成・更新日時をCloudflare D1のgame_progress tableで取り扱い、端末間同期と競合検出に利用します。",
+              "Study Progressのリポジトリ実装は、Focus完了ごとのSession ID、UTC完了日時、25分のFocus時間、完了状態、およびアカウント固定のIANAタイムゾーンを取り扱います。認証済み履歴用のfocus_sessions tableとusers.study_time_zone migrationは未適用で、Study APIと画面もProduction未配備です。Productionへ適用・配備されるまでは、認証済みStudy同期が利用可能であるとは扱いません。",
               "Cloudflare、Firebase Authentication、Firebase App Checkで設定されるreCAPTCHA Enterprise、Googleの広告script、Google Analytics 4等の外部サービスは、通信に伴うIPアドレス、ブラウザ・端末情報、アクセス日時、閲覧ページ、参照元、リクエスト情報等を各社のポリシーに従って取り扱うことがあります。",
             ],
           },
           {
             title: "2. 利用目的",
             paragraphs: [
-              "取得した情報は、本人確認、ログイン状態とメール確認の管理、不正利用防止、端末上のゲーム進行と設定の保存、Premium資格・Checkout・Subscriptionの管理、アクセス状況の分析とサービス改善、サービス提供、安全性の確保および法令上必要な対応のために利用します。",
-              "現在のRepositoryには問い合わせフォームや問い合わせ送信APIはありません。認証済みgame-data同期は、ログインした利用者自身のゲーム進行を保存・復元し、端末間で同期するために利用します。",
+              "取得した情報は、本人確認、ログイン状態とメール確認の管理、不正利用防止、端末上のゲーム進行・Study履歴・設定の保存、Focus実績・Calendar・Streak・Reportの集計、Premium資格・Checkout・Subscriptionの管理、アクセス状況の分析とサービス改善、サービス提供、安全性の確保および法令上必要な対応のために利用します。",
+              "現在のRepositoryには問い合わせフォームや問い合わせ送信APIはありません。認証済みgame-data同期はゲーム進行を保存・復元するために利用し、Study同期はProduction適用後にログインした利用者自身のFocus完了履歴を端末間でappend-onlyに同期するために利用します。",
               "目的を変更する場合は、変更後の目的が合理的に関連する範囲で行い、必要に応じて本サービス内で案内または同意を取得します。",
             ],
           },
           {
             title: "3. 外部サービスと委託先",
             paragraphs: [
-              "本サービスは、認証にGoogle Firebase Authentication、App Checkが設定されている場合の不正利用対策にGoogle reCAPTCHA Enterprise、静的配信・API・Premiumおよびゲームデータ保存にCloudflareおよびCloudflare D1、Checkout・決済・Subscription管理にStripeを利用します。各事業者は、それぞれのプライバシーポリシーおよび契約条件に基づいて情報を処理します。",
+              "本サービスは、認証にGoogle Firebase Authentication、App Checkが設定されている場合の不正利用対策にGoogle reCAPTCHA Enterprise、静的配信・API・Premium・ゲームデータおよびProduction適用後のStudy履歴保存にCloudflareおよびCloudflare D1、Checkout・決済・Subscription管理にStripeを利用します。各事業者は、それぞれのプライバシーポリシーおよび契約条件に基づいて情報を処理します。",
               "RepositoryはGoogle AdSenseの共通libraryをホーム画面だけで読み込みますが、広告unit、slotおよびadsbygoogle呼出しは未実装です。Privacy、Terms、404等の別ルートではlibraryを読み込まず、空の広告プレースホルダーも表示しません。同じホームURL上のモーダル表示後にAuto Adsを確実に停止できるとは限らず、AdSense管理画面のAuto Ads設定とProductionでの実広告配信は確認していません。Googleへの広告関連リクエストが行われる場合、Googleまたは第三者がCookie、web beacon、IPアドレスその他の識別子を各社のポリシーに従って利用することがあります。",
               "本サービスは、アクセス状況の把握とサービス改善のためGoogle Analytics 4を利用します。RepositoryのRoot Layoutは公開環境変数に正式なMeasurement IDが設定されたbuildで全ページ共通のGoogle tagを一度だけ読み込み、標準のページビュー、セッション、流入元、端末・ブラウザ情報およびIPアドレスから推定される地域等をGoogleへ送信します。Google AnalyticsはCookie等を使用することがあります。PomoTM独自のカスタムイベントは実装していません。Firebase Analyticsは初期化していません。",
             ],
@@ -277,7 +336,7 @@ export const translations: Record<Language, TranslationDictionary> = {
             title: "5. データの管理と保存期間",
             paragraphs: [
               "合理的な技術的・組織的安全管理措置を講じますが、インターネット上の送信または保存の完全な安全性を保証するものではありません。認証情報はFirebase SDKにより管理し、本サービス独自のlocalStorageへパスワードやID tokenを保存しません。",
-              "現在のRepositoryには、Firebaseアカウント、Cloudflare D1のユーザー・ゲーム進行・Subscription・Webhook記録、またはStripeの顧客・Subscriptionを自動削除する保存期間処理はありません。各外部サービス側の保存は各社のポリシーおよび契約条件に従います。端末内データはブラウザのサイトデータ削除により消去できます。",
+              "現在のRepositoryには、Firebaseアカウント、Cloudflare D1のユーザー・ゲーム進行・Study履歴・Subscription・Webhook記録、またはStripeの顧客・Subscriptionを自動削除する保存期間処理はありません。各外部サービス側の保存は各社のポリシーおよび契約条件に従います。端末内データはブラウザのサイトデータ削除により消去できます。",
             ],
           },
           {
@@ -369,6 +428,35 @@ export const translations: Record<Language, TranslationDictionary> = {
       on: "ON",
       off: "OFF",
     },
+    study: {
+      openStudyHistory: "Open study history",
+      totalFocusSessions: "Total Focus",
+      currentStreak: "Current streak",
+      title: "Study History",
+      description: "Review your completed Focus sessions in a calendar and report.",
+      backToTimer: "Back to timer",
+      report: "Study Report",
+      totalFocusTime: "Total Focus Time",
+      activeStudyDays: "Active Study Days",
+      longestStreak: "Longest Streak",
+      sessionsUnit: "sessions",
+      daysUnit: "days",
+      calendar: "Study Calendar",
+      previousYear: "Previous year",
+      nextYear: "Next year",
+      daily: "Daily",
+      weekly: "Weekly",
+      monthly: "Monthly",
+      focusSessions: "Focus Sessions",
+      focusTime: "Focus Time",
+      noActivity: "No completed Focus sessions in this period.",
+      accountTimeZone: "Account time zone",
+      guestTimeZone: "Browser time zone",
+      guestNotice: "Guest history stays on this device and is appended by Session ID when you sign in.",
+      loading: "Loading study history…",
+      syncError: "Study history could not be synchronized. Unsent device records are still preserved.",
+      retry: "Retry",
+    },
     settings: {
       title: "Settings",
       description: "Display language changes immediately.",
@@ -458,30 +546,31 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacy: {
         title: "Privacy Policy",
         introduction: "This Policy explains how PomoTM collects, uses, stores, and protects information about its users.",
-        updatedAt: "October 22, 2026",
+        updatedAt: "November 6, 2026",
         sections: [
           {
             title: "1. Information We Collect",
             paragraphs: [
               "Through Firebase Authentication, the browser handles a Firebase user ID, email address, email-verification status, display name, profile image, and authentication provider. If you choose Google sign-in, we receive the basic profile information approved on Google’s consent screen. The current authentication flow does not send passwords to the PomoTM API or Cloudflare D1 and does not store them in application-owned localStorage.",
-              "Browser localStorage stores tomato counts, Gold, items, buffs, unlocks, maximum altitude, camera state, language, sound settings, and the PWA prompt dismissal time. The repository implementation also includes an authenticated-data device cache and an owner identifier derived from the Firebase UID with SHA-256 rather than storing the raw UID in its key. Application code does not directly use sessionStorage, IndexedDB, or its own cookies, although the Firebase SDK uses its own browser storage to keep users signed in.",
+              "Browser localStorage stores tomato counts, Gold, items, buffs, unlocks, maximum altitude, camera state, language, sound settings, the PWA prompt dismissal time, and guest Focus-completion history. The repository implementation also includes an authenticated-data device cache, unsent Focus history, and an owner identifier derived from the Firebase UID with SHA-256 rather than storing the raw UID in its key. Application code does not directly use sessionStorage, IndexedDB, or its own cookies, although the Firebase SDK uses its own browser storage to keep users signed in.",
               "The authenticated Premium API handles the Firebase UID, display name, email address, the time the verified user was synchronized, Premium and Stripe Subscription status, periods, identifiers, and webhook-processing records in Cloudflare D1. When Stripe Checkout is started, Stripe receives Firebase UID metadata, the email address, and the display name. Stripe directly processes payment-card details; PomoTM’s client and D1 do not store them.",
               "Authenticated game-data synchronization was deployed to Production on October 22, 2026. After sign-in, the Service handles a game snapshot, schema version, revision, and creation and update times for each verified Firebase UID in Cloudflare D1's game_progress table for cross-device synchronization and conflict detection.",
+              "The Study Progress repository implementation handles a Session ID, UTC completion time, 25-minute Focus duration, completion status, and an account-pinned IANA time zone for each completed Focus. The focus_sessions table and users.study_time_zone migration are unapplied, and the Study API and UI have not been deployed to Production. Authenticated Study synchronization is not treated as available until that migration and deployment are completed.",
               "External services such as Cloudflare, Firebase Authentication, reCAPTCHA Enterprise when configured for Firebase App Check, Google’s advertising script, and Google Analytics 4 may handle IP addresses, browser or device information, access times, viewed pages, referrers, request details, and similar technical data under their own policies.",
             ],
           },
           {
             title: "2. How We Use Information",
             paragraphs: [
-              "Information is used to authenticate users, maintain sign-in and email-verification state, prevent abuse, save game progress and settings on the device, manage Premium eligibility, Checkout and Subscriptions, analyze access and improve the Service, operate and secure the Service, and satisfy legal obligations.",
-              "The current repository has no contact form or inquiry-submission API. Authenticated game-data synchronization is used to save, restore, and synchronize the signed-in user's game progress across devices.",
+              "Information is used to authenticate users, maintain sign-in and email-verification state, prevent abuse, save game progress, Study history, and settings on the device, calculate Focus totals, calendars, streaks, and reports, manage Premium eligibility, Checkout and Subscriptions, analyze access and improve the Service, operate and secure the Service, and satisfy legal obligations.",
+              "The current repository has no contact form or inquiry-submission API. Authenticated game-data synchronization saves and restores game progress. After the Production migration and deployment, Study synchronization will append the signed-in user's completed Focus history across devices.",
               "If a purpose changes, the new purpose will remain reasonably related to the original purpose, and notice or consent will be provided when required.",
             ],
           },
           {
             title: "3. Service Providers",
             paragraphs: [
-              "The Service uses Google Firebase Authentication for identity, Google reCAPTCHA Enterprise for abuse protection when Firebase App Check is configured, Cloudflare and Cloudflare D1 for static delivery, APIs, Premium data, and game data, and Stripe for Checkout, payment, and Subscription management. Each provider processes information under its own privacy policy and contractual terms.",
+              "The Service uses Google Firebase Authentication for identity, Google reCAPTCHA Enterprise for abuse protection when Firebase App Check is configured, Cloudflare and Cloudflare D1 for static delivery, APIs, Premium data, game data, and Study history after its Production migration, and Stripe for Checkout, payment, and Subscription management. Each provider processes information under its own privacy policy and contractual terms.",
               "The repository loads the common Google AdSense library only on the home screen, but no ad unit, slot, or adsbygoogle call is implemented. Other routes such as Privacy, Terms, and 404 do not load the library or display an empty ad placeholder. Auto Ads cannot necessarily be stopped after a modal opens on the same home URL, and neither the Auto Ads settings in the AdSense console nor actual ad delivery in Production has been verified. When an advertising request is made to Google, Google or third parties may use cookies, web beacons, IP addresses, or other identifiers under their policies.",
               "The Service uses Google Analytics 4 to understand access and improve the Service. In builds where the official Measurement ID is set in the public environment variable, the repository’s Root Layout loads the shared Google tag once for all pages and sends standard page views, sessions, traffic sources, device and browser information, and approximate region inferred from the IP address to Google. Google Analytics may use cookies and similar technologies. No PomoTM-specific custom events are implemented. Firebase Analytics is not initialized.",
             ],
@@ -496,7 +585,7 @@ export const translations: Record<Language, TranslationDictionary> = {
             title: "5. Security and Retention",
             paragraphs: [
               "Reasonable technical and organizational safeguards are used, but no internet transmission or storage system can be guaranteed completely secure. Authentication is managed through the Firebase SDK, and the Service does not store passwords or ID tokens in its own localStorage.",
-              "The current repository implements no automatic retention-period deletion for Firebase accounts, Cloudflare D1 user, game-progress, Subscription, or webhook records, or Stripe Customer and Subscription records. Retention by each external provider is governed by that provider’s policies and contractual terms. Local device data can be removed by clearing the site’s browser data.",
+              "The current repository implements no automatic retention-period deletion for Firebase accounts, Cloudflare D1 user, game-progress, Study-history, Subscription, or webhook records, or Stripe Customer and Subscription records. Retention by each external provider is governed by that provider’s policies and contractual terms. Local device data can be removed by clearing the site’s browser data.",
             ],
           },
           {

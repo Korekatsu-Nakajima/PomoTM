@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
     "preview": "npm run preview:test",
     "preview:test": "npm run build && wrangler dev --config wrangler.test.json",
     "deploy": "npm run deploy:production",

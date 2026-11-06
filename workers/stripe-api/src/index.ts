@@ -1,3 +1,10 @@
+import {
+  aggregateStudySessions,
+  FOCUS_SESSION_DURATION_SECONDS,
+  isValidIanaTimeZone,
+  type FocusSessionRecord,
+} from "../../../src/lib/studyProgressCore";
+
 type DatabaseValue = string | number | null | ArrayBuffer;
 
 interface D1Result {
@@ -8,6 +15,7 @@ interface D1Result {
 interface D1PreparedStatement {
   bind(...values: DatabaseValue[]): D1PreparedStatement;
   first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
   run(): Promise<D1Result>;
 }
 
@@ -125,6 +133,13 @@ type GameDataRow = {
   revision: number;
 };
 
+type StudySessionRow = {
+  session_id: string;
+  completed_at: string;
+  focus_duration_seconds: number;
+  completion_status: "completed";
+};
+
 const APP_CHECK_JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const STRIPE_API_BASE_URL = "https://api.stripe.com/v1";
 const WEBHOOK_TOLERANCE_SECONDS = 300;
@@ -132,6 +147,10 @@ const GAME_DATA_SCHEMA_VERSION = 1;
 const MAX_GAME_DATA_BODY_BYTES = 8_192;
 const MAX_GAME_DATA_COUNT = Number.MAX_SAFE_INTEGER;
 const MAX_GAME_DATA_BUFF_SECONDS = 30 * 60;
+const MAX_STUDY_DATA_BODY_BYTES = 64 * 1024;
+const MAX_STUDY_SESSION_BATCH = 100;
+const EARLIEST_STUDY_COMPLETION_MS = Date.UTC(2020, 0, 1);
+const FUTURE_STUDY_COMPLETION_TOLERANCE_MS = 5 * 60 * 1_000;
 const GAME_DATA_BUFF_KEYS = ["doubleDrop", "balloonBoost", "goldBoost"] as const;
 const GAME_DATA_UNLOCK_KEYS = ["ufo", "bird", "balloon", "octopus"] as const;
 const PREMIUM_STATUSES = new Set(["active", "trialing"]);
@@ -269,7 +288,7 @@ function getAllowedOrigin(request: Request, env: Env): string {
 
 function corsHeaders(origin: string): Headers {
   return new Headers({
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Firebase-AppCheck",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Firebase-AppCheck, X-PomoTM-Time-Zone",
     "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
     "Access-Control-Allow-Origin": origin,
     "Cache-Control": "no-store",
@@ -530,6 +549,124 @@ async function handleGameDataUpdate(request: Request, env: Env, origin: string):
     throw new HttpError(409, "game_data_conflict", "Account game data changed before this update.");
   }
   return jsonResponse(parseGameDataRow(updated), 200, origin);
+}
+
+function readBrowserTimeZone(request: Request): string {
+  const timeZone = request.headers.get("X-PomoTM-Time-Zone") ?? "";
+  if (!isValidIanaTimeZone(timeZone)) {
+    throw new HttpError(400, "invalid_study_time_zone", "A valid IANA time zone is required.");
+  }
+  return timeZone;
+}
+
+async function ensureStudyTimeZone(
+  database: D1Database,
+  userId: string,
+  browserTimeZone: string,
+): Promise<string> {
+  const initialized = await database.prepare(`
+    UPDATE users
+    SET study_time_zone = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND study_time_zone IS NULL
+    RETURNING study_time_zone
+  `).bind(browserTimeZone, userId).first<{ study_time_zone: string }>();
+  const stored = initialized ?? await database.prepare(`
+    SELECT study_time_zone
+    FROM users
+    WHERE id = ?
+    LIMIT 1
+  `).bind(userId).first<{ study_time_zone: string | null }>();
+  if (!stored?.study_time_zone || !isValidIanaTimeZone(stored.study_time_zone)) {
+    throw new HttpError(500, "invalid_study_time_zone_state", "Stored study time zone is invalid.");
+  }
+  return stored.study_time_zone;
+}
+
+function isStudySessionInput(value: unknown): value is FocusSessionRecord {
+  if (!isRecord(value)
+    || !hasExactKeys(value, ["sessionId", "completedAt", "focusDurationSeconds", "completionStatus"])
+    || typeof value.sessionId !== "string"
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.sessionId)
+    || typeof value.completedAt !== "string"
+    || value.focusDurationSeconds !== FOCUS_SESSION_DURATION_SECONDS
+    || value.completionStatus !== "completed") {
+    return false;
+  }
+  const completedAt = Date.parse(value.completedAt);
+  return Number.isFinite(completedAt)
+    && new Date(completedAt).toISOString() === value.completedAt
+    && completedAt >= EARLIEST_STUDY_COMPLETION_MS
+    && completedAt <= Date.now() + FUTURE_STUDY_COMPLETION_TOLERANCE_MS;
+}
+
+async function readStudySessionBody(request: Request): Promise<FocusSessionRecord[]> {
+  if (request.headers.get("Content-Type")?.split(";", 1)[0] !== "application/json") {
+    throw new HttpError(415, "unsupported_media_type", "Content-Type must be application/json.");
+  }
+  const bodyText = await request.text();
+  if (new TextEncoder().encode(bodyText).byteLength > MAX_STUDY_DATA_BODY_BYTES) {
+    throw new HttpError(413, "request_too_large", "Study session request is too large.");
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(bodyText);
+  } catch {
+    throw new HttpError(400, "invalid_study_sessions", "Study session request is invalid.");
+  }
+  if (!isRecord(body)
+    || !hasExactKeys(body, ["sessions"])
+    || !Array.isArray(body.sessions)
+    || body.sessions.length < 1
+    || body.sessions.length > MAX_STUDY_SESSION_BATCH
+    || !body.sessions.every(isStudySessionInput)
+    || new Set(body.sessions.map((session) => session.sessionId)).size !== body.sessions.length) {
+    throw new HttpError(400, "invalid_study_sessions", "Study session request is invalid.");
+  }
+  return body.sessions;
+}
+
+async function handleStudyProgressRead(request: Request, env: Env, origin: string): Promise<Response> {
+  const user = await authenticate(request, env);
+  const browserTimeZone = readBrowserTimeZone(request);
+  const database = requireDatabase(env);
+  await upsertUser(database, user);
+  const timeZone = await ensureStudyTimeZone(database, user.uid, browserTimeZone);
+  const result = await database.prepare(`
+    SELECT session_id, completed_at, focus_duration_seconds, completion_status
+    FROM focus_sessions
+    WHERE user_id = ? AND completion_status = 'completed'
+    ORDER BY completed_at ASC, session_id ASC
+  `).bind(user.uid).all<StudySessionRow>();
+  const sessions: FocusSessionRecord[] = result.results.map((row) => ({
+    sessionId: row.session_id,
+    completedAt: row.completed_at,
+    focusDurationSeconds: FOCUS_SESSION_DURATION_SECONDS,
+    completionStatus: row.completion_status,
+  }));
+  return jsonResponse(aggregateStudySessions(sessions, timeZone), 200, origin);
+}
+
+async function handleStudySessionAppend(request: Request, env: Env, origin: string): Promise<Response> {
+  const user = await authenticate(request, env);
+  const browserTimeZone = readBrowserTimeZone(request);
+  const sessions = await readStudySessionBody(request);
+  const database = requireDatabase(env);
+  await upsertUser(database, user);
+  const timeZone = await ensureStudyTimeZone(database, user.uid, browserTimeZone);
+  const results = await database.batch(sessions.map((session) => database.prepare(`
+    INSERT INTO focus_sessions (
+      user_id, session_id, completed_at, focus_duration_seconds,
+      completion_status, created_at
+    ) VALUES (?, ?, ?, ?, 'completed', CURRENT_TIMESTAMP)
+    ON CONFLICT(user_id, session_id) DO NOTHING
+  `).bind(
+    user.uid,
+    session.sessionId,
+    session.completedAt,
+    session.focusDurationSeconds,
+  )));
+  const accepted = results.reduce((total, result) => total + (result.meta?.changes ?? 0), 0);
+  return jsonResponse({ timeZone, accepted }, 200, origin);
 }
 
 async function findStripeCustomerId(database: D1Database, env: Env, user: VerifiedUser): Promise<string> {
@@ -939,6 +1076,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   if (url.pathname === "/checkout" && request.method === "POST") return handleCheckout(request, env, origin);
   if (url.pathname === "/premium/cancel" && request.method === "POST") return handlePremiumCancellation(request, env, origin);
   if (url.pathname === "/premium" && request.method === "GET") return handlePremiumStatus(request, env, origin);
+  if (url.pathname === "/study-progress" && request.method === "GET") return handleStudyProgressRead(request, env, origin);
+  if (url.pathname === "/study-sessions" && request.method === "POST") return handleStudySessionAppend(request, env, origin);
   if (url.pathname === "/game-data/claim" && request.method === "POST") return handleGameDataClaim(request, env, origin);
   if (url.pathname === "/game-data" && request.method === "GET") return handleGameDataRead(request, env, origin);
   if (url.pathname === "/game-data" && request.method === "PUT") return handleGameDataUpdate(request, env, origin);

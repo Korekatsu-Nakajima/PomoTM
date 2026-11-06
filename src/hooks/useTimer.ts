@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CONFIG, type TimerMode } from "@/lib/config";
 
-type SessionCompleteHandler = (completedMode: TimerMode, shouldAutoContinue: boolean) => void;
+type SessionCompleteHandler = (
+  completedMode: TimerMode,
+  shouldAutoContinue: boolean,
+  qualifiesForStudyProgress: boolean,
+) => void;
 
 export function useTimer(
   onTomato: () => void,
@@ -18,6 +22,8 @@ export function useTimer(
   const [debugEnabled, setDebugEnabled] = useState(false);
   const [autoLoopEnabled, setAutoLoopEnabled] = useState(false);
   const deadline = useRef(0), timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const remainingRef = useRef(CONFIG.durations.focus);
+  const focusSessionStartedRef = useRef(false), focusSessionEligibleRef = useRef(true);
   const focusDrop = useRef<ReturnType<typeof setTimeout> | null>(null), debugDrop = useRef<ReturnType<typeof setInterval> | null>(null);
   const modeRef = useRef<TimerMode>(mode), runningRef = useRef(false), debugRef = useRef(false);
   const autoLoopRef = useRef(false), canUseAutoSwitchRef = useRef(canUseAutoSwitch), tomatoRef = useRef(onTomato);
@@ -48,31 +54,49 @@ export function useTimer(
     }, min + Math.random() * (max - min));
   }, []);
   const pause = useCallback(() => {
-    if (runningRef.current) setRemaining(Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000)));
+    if (runningRef.current) {
+      const next = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
+      remainingRef.current = next;
+      setRemaining(next);
+    }
     runningRef.current = false; setRunning(false);
     if (timer.current) clearInterval(timer.current); timer.current = null; stopDrops();
   }, [stopDrops]);
   const start = useCallback(() => {
     if (suspendedRef.current || runningRef.current) return;
+    if (modeRef.current === "focus" && !focusSessionStartedRef.current) {
+      focusSessionStartedRef.current = true;
+      focusSessionEligibleRef.current = remainingRef.current === CONFIG.durations.focus;
+    }
     runningRef.current = true; setRunning(true);
     setRemaining((value) => { deadline.current = Date.now() + value * 1000; return value; });
     timer.current = setInterval(() => {
       if (suspendedRef.current) return;
       const next = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
+      remainingRef.current = next;
       setRemaining(next);
       if (!next) {
         const completed = modeRef.current;
         const shouldAutoContinue = autoLoopRef.current && canUseAutoSwitchRef.current;
+        const qualifiesForStudyProgress = completed === "focus"
+          && focusSessionStartedRef.current
+          && focusSessionEligibleRef.current;
         stopDrops();
-        sessionCompleteRef.current?.(completed, shouldAutoContinue);
+        sessionCompleteRef.current?.(completed, shouldAutoContinue, qualifiesForStudyProgress);
         if (completed === "focus") {
           tomatoRef.current();
+          focusSessionStartedRef.current = false;
+          focusSessionEligibleRef.current = true;
+          remainingRef.current = CONFIG.durations.break;
           modeRef.current = "break"; setMode("break"); setRemaining(CONFIG.durations.break);
           deadline.current = Date.now() + CONFIG.durations.break * 1000;
           runningRef.current = true; setRunning(true);
         } else {
+          remainingRef.current = CONFIG.durations.focus;
           modeRef.current = "focus"; setMode("focus"); setRemaining(CONFIG.durations.focus);
           if (shouldAutoContinue) {
+            focusSessionStartedRef.current = true;
+            focusSessionEligibleRef.current = true;
             deadline.current = Date.now() + CONFIG.durations.focus * 1000;
             runningRef.current = true; setRunning(true);
             scheduleFocus();
@@ -95,10 +119,26 @@ export function useTimer(
       }, CONFIG.debugDropInterval);
     }
   }, [isDebugMode, scheduleFocus, stopDrops]);
-  const selectMode = useCallback((next: TimerMode) => { pause(); modeRef.current = next; setMode(next); setRemaining(CONFIG.durations[next]); }, [pause]);
-  const reset = useCallback(() => { pause(); setRemaining(CONFIG.durations[modeRef.current]); }, [pause]);
+  const selectMode = useCallback((next: TimerMode) => {
+    pause();
+    focusSessionStartedRef.current = false;
+    focusSessionEligibleRef.current = true;
+    remainingRef.current = CONFIG.durations[next];
+    modeRef.current = next; setMode(next); setRemaining(CONFIG.durations[next]);
+  }, [pause]);
+  const reset = useCallback(() => {
+    pause();
+    focusSessionStartedRef.current = false;
+    focusSessionEligibleRef.current = true;
+    remainingRef.current = CONFIG.durations[modeRef.current];
+    setRemaining(CONFIG.durations[modeRef.current]);
+  }, [pause]);
   const setRemainingSeconds = useCallback((seconds: number) => {
     const next = Math.max(0, Math.floor(seconds));
+    if (modeRef.current === "focus" && next !== CONFIG.durations.focus) {
+      focusSessionEligibleRef.current = false;
+    }
+    remainingRef.current = next;
     setRemaining(next);
     if (runningRef.current) deadline.current = Date.now() + next * 1_000;
   }, []);

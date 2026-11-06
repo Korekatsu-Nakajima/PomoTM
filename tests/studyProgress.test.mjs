@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  aggregateStudySessions,
+  calculateStreaks,
+  dateKeyInTimeZone,
+  FOCUS_SESSION_DURATION_SECONDS,
+} from "../src/lib/studyProgressCore.ts";
+
+function session(sessionId, completedAt) {
+  return {
+    sessionId,
+    completedAt,
+    focusDurationSeconds: FOCUS_SESSION_DURATION_SECONDS,
+    completionStatus: "completed",
+  };
+}
+
+test("IANA date conversion honors DST transitions instead of a fixed offset", () => {
+  assert.equal(dateKeyInTimeZone("2026-03-08T04:30:00.000Z", "America/New_York"), "2026-03-07");
+  assert.equal(dateKeyInTimeZone("2026-03-08T07:30:00.000Z", "America/New_York"), "2026-03-08");
+  assert.equal(dateKeyInTimeZone("2026-11-01T05:30:00.000Z", "America/New_York"), "2026-11-01");
+});
+
+test("aggregation deduplicates session IDs and counts multiple sessions on one active day", () => {
+  const first = session("11111111-1111-4111-8111-111111111111", "2026-11-05T12:00:00.000Z");
+  const second = session("22222222-2222-4222-8222-222222222222", "2026-11-05T14:00:00.000Z");
+  const result = aggregateStudySessions([first, first, second], "Asia/Tokyo", new Date("2026-11-06T12:00:00.000Z"));
+  assert.equal(result.summary.totalFocusSessions, 2);
+  assert.equal(result.summary.totalFocusSeconds, 3000);
+  assert.equal(result.summary.activeStudyDays, 1);
+  assert.deepEqual(result.daily, [{ date: "2026-11-05", focusSessions: 2, focusSeconds: 3000 }]);
+});
+
+test("current streak remains active through the day after the latest completion", () => {
+  assert.deepEqual(
+    calculateStreaks(["2026-11-01", "2026-11-02", "2026-11-03"], "2026-11-04"),
+    { currentStreak: 3, longestStreak: 3 },
+  );
+  assert.deepEqual(
+    calculateStreaks(["2026-11-01", "2026-11-02", "2026-11-03"], "2026-11-05"),
+    { currentStreak: 0, longestStreak: 3 },
+  );
+});
+
+test("longest streak is independent from the current streak", () => {
+  assert.deepEqual(
+    calculateStreaks(["2026-10-01", "2026-10-02", "2026-10-03", "2026-11-05"], "2026-11-06"),
+    { currentStreak: 1, longestStreak: 3 },
+  );
+});
+
+test("future sessions are not included in calendar or report totals", () => {
+  const result = aggregateStudySessions(
+    [session("33333333-3333-4333-8333-333333333333", "2026-11-07T00:00:00.000Z")],
+    "UTC",
+    new Date("2026-11-06T12:00:00.000Z"),
+  );
+  assert.equal(result.summary.totalFocusSessions, 0);
+  assert.deepEqual(result.daily, []);
+});

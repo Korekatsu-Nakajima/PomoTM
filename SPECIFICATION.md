@@ -1,6 +1,6 @@
 # プロジェクト仕様書
 
-最終コード・設定確認日: 2026-10-22
+最終コード・設定確認日: 2026-11-06
 
 本書は、PomoTM / Tomato Focus の現在のリポジトリ実装を将来の開発者およびAIへ共有し、デグレードや過去仕様への先祖返りを防止するための基準文書である。会話履歴や過去の要件ではなく、現在のソースコードを正として記載している。
 
@@ -321,18 +321,19 @@
 
 - リポジトリで新規DBに意図するスキーマ定義はルートの `schema.sql` である。Cloudflare D1 / SQLiteを対象とし、外部キーを有効化する。このファイルをProduction実態の証拠とは扱わない。
 - 日時はUTCのISO-8601文字列、真偽値はSQLite整数 `0 | 1` で保存する。`src/types/db.ts` の `DatabaseDateTime` / `DatabaseBoolean` と一致させる。
-- `users` はメール認証用 `password_hash`、課金状態 `is_premium`、期限 `premium_until`、既存schemaの `guest_id` を保持する。メールまたはguest IDのどちらかを必須とし、guest IDとメールは重複させない。今回のgame-data claimはclient指定guest IDやUIDを使わず、認証済みFirebase UIDへ直接所有権を確定する。
+- `users` はメール認証用 `password_hash`、課金状態 `is_premium`、期限 `premium_until`、Study日付境界用のnullableな `study_time_zone`、既存schemaの `guest_id` を保持する。メールまたはguest IDのどちらかを必須とし、guest IDとメールは重複させない。game-data claimとStudy APIはclient指定UIDを使わず、認証済みFirebase UIDへ直接所有権を確定する。
 - `accounts` はOAuth等の外部アカウントを管理し、providerとprovider側IDの組を一意にする。`sessions` はCookie用tokenと期限を管理する。
 - `rankings` は非負scoreを保持し、ユーザー削除時も表示名とscoreを残してuser参照だけをNULLにする。
 - `user_items` はユーザー・itemごとに一意で、消費型の `quantity`、バフ期限 `active_until`、永久解放用 `is_unlocked` / `unlocked_at` を同時に管理する。quantityを負数にしない。
 - `subscriptions` はStripe provider、決済status、customer／price ID、期間、期末解約、キャンセル日時、最後に反映したStripe event時刻を保持する。古いWebhookが遅れて到着した場合は新しい状態を上書きしない。ユーザー削除時は関連行も削除する。
 - `stripe_webhook_events` は処理済みStripe event IDを保持し、Webhook再送を冪等に処理する。処理失敗時はevent IDを削除し、Stripeの再送で再実行できるようにする。
 - `game_progress` はFirebase UIDをprimary key兼`users.id`への外部キーとし、version 1の検証済みgame snapshot JSON、1以上のrevision、作成・更新日時を1ユーザー1行で保持する。revisionは楽観的排他制御に使用する。`migrations/0002_game_progress.sql` は2026-10-22 JSTにProductionへ適用され、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認した。同日のProduction API Version 6とFrontend Version 28への配備により利用可能となったが、認証済み保存・復元E2EはNOT VERIFIEDである。
+- `focus_sessions` は認証済みFirebase UID、client生成Session ID、UTC ISO-8601完了日時、1,500秒のFocus時間、`completed`状態、作成日時を保持する。複合primary key `(user_id, session_id)` と `users(id)` への `ON DELETE CASCADE` によりユーザー分離とappend-only冪等性を保証する。`migrations/0003_study_progress.sql` は `users.study_time_zone` と同table／indexを追加するリポジトリ提案であり、Production未適用・NOT VERIFIEDである。
 - `src/types/db.ts` は各テーブルの行型、Insert/Update型、Subscription status unionを提供する。`isUserPremium()` はフラグに加えて期限切れも検査し、期限NULLの有効フラグは無期限として扱う。
 - `schema.sql` は新規DB構築用の正規定義であり、既存の本番D1へ推測で適用しない。既存テーブルへ反映する場合は、本番schemaを取得して差分マイグレーションを別途作成・レビューしてから実行する。
 - `migrations/0001_stripe_webhook_events.sql` が意図する`subscriptions.stripe_event_created`、`stripe_webhook_events`、関連indexは2026-10-04 JSTのlive schemaでCURRENT VERIFIEDである。ただしProductionに`d1_migrations`履歴がないため、その実ファイルが適用経路だったかはNOT VERIFIEDである。
 - `migrations/0002_game_progress.sql` は`game_progress`追加の差分であり、SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089` のファイルだけを2026-10-22 JSTにProductionへ適用し、READ-ONLY再検証済みである。Productionに`d1_migrations` tableがないため、D1内の恒久的なmigration履歴はNOT VERIFIEDである。
-- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`、`game_progress` の8 application tablesがCURRENT VERIFIEDである。先行7 tableのschema・index／foreign keyと2026-10-04 JST時点のrow count、および`game_progress`の2026-10-22 JST時点のschema・PK／CHECK／foreign keyをread-onlyで確認している。row countは監査時点の観測値であり、永続的な仕様値ではない。正確な列と分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
+- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`、`game_progress` の8 application tablesがCURRENT VERIFIEDである。リポジトリの新規DB定義には `users.study_time_zone` と9番目の `focus_sessions` が追加されているが、Migrationは未適用でありlive状態へ推測しない。正確な列と分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
 
 ### 1.17 Cloudflare静的Assetsデプロイ
 
@@ -348,11 +349,24 @@
 - 2026-10-06のrepository変更で、Production Worker名・Custom Domainとtest D1 bindingを同居させていたルート `wrangler.json` は廃止し、上記2configへ分離した。2026-10-08 JSTに `wrangler.production.json` を使ったfrontend deployを実施し、Version ID `8f1029bf-674d-4822-921a-3e7edf7059d2`が100% traffic、両Production Custom Domain、D1その他のbindingなしであることをread-onlyで確認した。Test config、Test D1、Stripe API Worker、Production D1は変更していない。Stripe Secretはfrontend設定へ置かない。
 - Stripe連携は `workers/stripe-api/wrangler.jsonc` の別Worker `pomo-tm-stripe-api`へ分離する。同設定はProductionをAccount B、`env.test`をAccount Aへ明示的に固定し、Productionの `DB` → `pomo-db` bindingとtest environmentの `DB` → `pomo-db-test` bindingを記載する。secret値は設定ファイルへ含めない。`npm run stripe-worker:dry-run` は `--env=""` でtop-level Production dry-runへ委譲し、Testは `npm run stripe-worker:dry-run:test` で `--env test` を明示する。
 - 現在のクライアントアプリは静的export可能な構成を維持する。Server Actions、リクエスト依存の動的Route Handler、SSR必須APIを追加する場合は、静的配備との互換性を事前に再評価する。
-- リポジトリのAPI Workerは `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/webhook` を実装する。Webhook以外は完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とし、Webhookは生bodyと `Stripe-Signature` をHMAC SHA-256で検証する。game-data routesは2026-10-22 JSTにProduction Version 6へ配備され、未認証`GET /game-data`が401へ到達することを確認した。
+- リポジトリのAPI Workerは `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/study-progress`、`/study-sessions`、`/webhook` を実装する。Webhook以外は完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とする。Study routesはリポジトリ実装のみでProduction未配備である。
 - `GET /game-data`は認証済みUID自身のsnapshotまたは`data=null`を返す。`POST /game-data/claim`は既存行を上書きしないinsert-only処理、`PUT /game-data`は`expectedRevision`一致時だけrevisionを増加し、同じatomicな`UPDATE ... RETURNING`が返した今回のsnapshot/revisionを応答する。いずれもclientからUIDを受け取らず、payloadは8KiB以下、version、非負の安全な整数count、buff、unlock、標高等をWorker側でも検証する。
 - `/checkout` はサーバー設定済みPriceだけを使用し、実際にactive・JPY・240円・月額であることをStripe APIで再検証する。クライアントからPrice IDや金額を受け取らない。
 - Firebase UIDはStripe CustomerおよびSubscription metadataの `firebase_uid` に保存する。D1の `users.id` と `subscriptions.user_id` も同じUIDとし、クライアント指定user IDは使用しない。
 - Premiumの正規情報源はStripe Subscriptionを署名検証済みWebhookで同期したD1である。`active` / `trialing` かつ期間内だけPremiumとし、`past_due` / `canceled` / `unpaid` / `incomplete` / 期限切れはPremiumにしない。`cancelAtPeriodEnd = true` でも期間内かつAPIの `isPremium = true` であればPremium特典を維持する。
+
+### 1.18 Study Progress System
+
+- 25分Focusの正常完了だけを実績として記録する。既存 `useTimer` のFocus完了コールバックへ接続し、独立したタイマーや別の完了判定は持たない。途中停止、Reset、Cancel、手動モード切替、Break／Bonus Break完了、10秒デバッグ短縮は記録対象外である。
+- 1回の完了はclientで生成したUUID Session ID、UTC ISO-8601 `completedAt`、1,500秒、`completed`状態として表す。同じSession IDはGuest localStorage、認証済み送信outbox、API再試行で維持する。
+- Guest履歴は新規key `pomotm:study-sessions:v1` にappend-onlyで保存し、既存game keyを変更しない。認証済み送信失敗はSHA-256 owner hash別の `pomotm:study-session-outbox:v1:<owner hash>` に保持し、生UIDを保存しない。
+- ログイン時はGuest履歴を100件以下のbatchで `/study-sessions` へappend-only importする。成功確認前に端末履歴を削除せず、部分失敗時は全Sessionを再送可能に保つ。D1の複合primary keyにより再送を二重計上しない。元のUTC timestampは変更しない。
+- 認証済みユーザーのIANA time zoneは `users.study_time_zone` に保持する。Workerは有効なbrowser IANA zoneを受け取り、`study_time_zone IS NULL` の場合だけatomicなconditional updateで初期化する。競合端末は保存済み値を再取得し、browser zoneで上書きしない。変更UI／変更APIは今回持たない。
+- Calendarの日付、Daily／Weekly／Monthly、Current／Longest Streakは同じIANA zoneを `Intl.DateTimeFormat` へ渡してUTC timestampから算出する。固定UTC offsetは使用せずDSTを反映する。週は日曜日開始とする。
+- Current Streakはaccount zoneの当日または前日を末尾とする連続達成日数であり、それ以前で途切れていれば0。Longest Streakは全履歴の最長連続日数。1日に複数Sessionがあってもstreakは1日分である。
+- Homeには公式PomoTM icon、累計Focus完了回数、Current Streakをコンパクトに表示し、`/study`へリンクする。`/study`はReport、年間red heatmap、日付選択、Daily／Weekly／Monthlyの回数と合計Focus時間を表示する。未来日は実績として選択・集計しない。
+- 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。
+- `migrations/0003_study_progress.sql`、Study API、`/study` UIはRepository実装であり、2026-11-06時点でProduction migration／deploy未実施である。Productionで利用可能とは扱わない。
 
 ## 2. UI / レイアウト仕様（崩してはいけない要素）
 
@@ -558,6 +572,7 @@
 | `src/app/globals.css` | Tailwind読込、全画面overflow制御、button cursor、no-scrollbar |
 | `src/app/privacy/page.tsx` | AdSense審査向けプライバシーポリシー |
 | `src/app/terms/page.tsx` | OAuth審査・直接参照向けの静的な利用規約ページ |
+| `src/app/study/page.tsx` | Study Report、年間heatmap、Daily／Weekly／Monthly集計を表示する静的export対象のClient page |
 | `src/components/ShopModal.tsx` | Shopの表示、標高3,000mによるBalloon/Rocket文言切替、消費型アイテムの所持数・使用UI、永久解放購入UI、PremiumPlanCardの配置 |
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
@@ -568,7 +583,10 @@
 | `src/components/PrivacyModal.tsx` | 日英プライバシーポリシーのスクロール表示、Settingsへ戻る閉じる操作、Focus/Breakテーマ対応 |
 | `src/components/RewardModal.tsx` | 疑似リワード動画UI、自動フェードする獲得アイテムトースト |
 | `src/components/PWAInstallPrompt.tsx` | beforeinstallprompt保持、スタンドアロン判定、7日間の再表示抑制、インストール誘導UI |
+| `src/components/StudyReport.tsx` | 累計Focus、時間、Active Days、Current／Longest Streakの表示 |
+| `src/components/StudyCalendar.tsx` | 年間日別heatmap、未来日の無効化、日付選択 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
+| `src/hooks/useStudyProgress.ts` | Guest履歴、owner別outbox、Guest import、認証済みStudy API同期、日付変更時のstreak更新 |
 | `src/utils/canvasRenderer.ts` | Tomatoおよび全CarrierのCanvas描画、SVG Path2D、Satellite電波 |
 | `src/utils/physicsSafety.ts` | めり込み30%補正、有限数検査、速度30超から25へのクランプ |
 | `src/utils/terrainUtils.ts` | 中央Core範囲、可視Body抽出、Compound Terrainパーツ生成 |
@@ -578,11 +596,14 @@
 | `src/lib/firebase.ts` | Firebase Web SDKの単一初期化、reCAPTCHA Enterprise App Checkのbrowser-only初期化、Firebase AuthおよびGoogleAuthProviderのexport、環境変数参照 |
 | `src/lib/premium.ts` | Firebase ID tokenとApp Check tokenを付けたPremium API client、型付き状態取得、Stripe Checkout URL検証 |
 | `src/lib/gameData.ts` | Firebase ID tokenとApp Check tokenを付けたgame-data API client、snapshot検証、claim／revision update |
+| `src/lib/studyProgress.ts` | Firebase ID tokenとApp Check tokenを付けたStudy API client、Session生成、response検証 |
+| `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
 | `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
-| `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progressを含む外部キー・制約・索引 |
+| `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progress・Study progressを含む外部キー・制約・索引 |
 | `migrations/0001_stripe_webhook_events.sql` | Stripe event時刻とWebhook冪等性テーブルの差分案。liveに同等schemaは存在するがmigration適用履歴は未確認 |
 | `migrations/0002_game_progress.sql` | 認証済みUIDごとのgame_progressを追加する差分。2026-10-22 JSTにProduction適用・read-only schema検証済み。D1内のmigration履歴は未確認 |
-| `workers/stripe-api/src/index.ts` | Stripe Checkout、Firebase/Auth App Check検証、Webhook署名検証、D1 Premium同期、game-data claim／取得／revision更新API |
+| `migrations/0003_study_progress.sql` | `users.study_time_zone`、`focus_sessions`、user/completed_at indexを追加する未適用差分案 |
+| `workers/stripe-api/src/index.ts` | Stripe Checkout、Firebase/Auth App Check検証、Webhook署名検証、D1 Premium同期、game-data API、Study履歴／timezone API |
 | `workers/stripe-api/wrangler.jsonc` | `pomo-tm-stripe-api` のProduction D1 binding、公開variable、test environmentを定義。secret値は含めない |
 | `.env.example` | Firebase公開設定、Premium API公開URL、Stripe Workerのsecret／variable名だけを示すプレースホルダー |
 | `SECURITY.md` | 現在の通信境界、App CheckとConsole設定、コスト・quotaリスク、将来APIの必須防御 |
