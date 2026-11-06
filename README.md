@@ -15,7 +15,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
 - Standardの疑似Reward Video経路と、Premiumの広告なしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
-- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`のReport／月間heatmap／期間集計（Repository実装。認証済みD1経路はProduction未適用・未配備）
+- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計／検証済みPremium向けWeekly・Monthly分析（Repository実装。認証済みD1経路と画面はProduction未適用・未配備）
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
 
@@ -57,7 +57,7 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでStudyの日付・DST・重複排除・Current／Longest Streak・未来日除外と、Migrationの列・index・外部キー・制約を検証します。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでStudyの日付・DST・重複排除・Current／Longest Streak・未来日除外、月間Calendar、Premium Weekly／Monthly分析の期間比較・履歴不足時の抑制と、Migrationの列・index・外部キー・制約を検証します。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 

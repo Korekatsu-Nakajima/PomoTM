@@ -12,6 +12,7 @@ import {
   monthStartWeekday,
   shiftMonthKey,
 } from "../src/lib/studyCalendar.ts";
+import { buildPremiumStudyInsightReport } from "../src/lib/premiumStudyInsights.ts";
 
 function session(sessionId, completedAt) {
   return {
@@ -80,4 +81,51 @@ test("monthly navigation keeps selection inside the visible non-future month", (
   assert.equal(dateKeyForMonth("2026-02", 31), "2026-02-28");
   assert.equal(dateKeyForMonth("2026-11", 30, "2026-11-06"), "2026-11-06");
   assert.equal(dateKeyForMonth("2026-10", 31, "2026-11-06"), "2026-10-31");
+});
+
+test("Premium weekly insights compare equivalent elapsed days and use recorded values only", () => {
+  const report = buildPremiumStudyInsightReport([
+    { date: "2026-10-25", focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-10-30", focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-11-01", focusSessions: 2, focusSeconds: 3000 },
+    { date: "2026-11-02", focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-11-04", focusSessions: 1, focusSeconds: 1500 },
+  ], "weekly", "2026-11-04", "2026-11-06");
+
+  assert.equal(report.start, "2026-11-01");
+  assert.equal(report.end, "2026-11-06");
+  assert.equal(report.previousStart, "2026-10-25");
+  assert.equal(report.previousEnd, "2026-10-30");
+  assert.equal(report.totalFocusSeconds, 6000);
+  assert.equal(report.completedFocusSessions, 4);
+  assert.equal(report.activeStudyDays, 3);
+  assert.equal(report.longestStreak, 2);
+  assert.equal(report.averageDailyStudySeconds, 1000);
+  assert.equal(report.previousFocusSeconds, 3000);
+  assert.equal(report.timeTrend, "increase");
+  assert.equal(report.comparisonPercent, 100);
+  assert.equal(report.mostActiveWeekday, 0);
+});
+
+test("Premium monthly insights handle leap years and group recorded time by week", () => {
+  const report = buildPremiumStudyInsightReport([
+    { date: "2024-02-01", focusSessions: 1, focusSeconds: 1500 },
+    { date: "2024-02-29", focusSessions: 2, focusSeconds: 3000 },
+  ], "monthly", "2024-02-29", "2024-03-10");
+
+  assert.equal(report.start, "2024-02-01");
+  assert.equal(report.end, "2024-02-29");
+  assert.equal(report.dailyTrend.length, 29);
+  assert.equal(report.weeklyTrend.reduce((total, point) => total + point.focusSeconds, 0), 4500);
+  assert.equal(report.completedFocusSessions, 3);
+});
+
+test("Premium insights do not invent trends when the selected period has no history", () => {
+  const report = buildPremiumStudyInsightReport([], "weekly", "2026-11-06", "2026-11-06");
+  assert.equal(report.completedFocusSessions, 0);
+  assert.equal(report.activeStudyDays, 0);
+  assert.equal(report.mostActiveWeekday, null);
+  assert.equal(report.timeTrend, "none");
+  assert.equal(report.hasEnoughHistoryForTrends, false);
+  assert.equal(report.recommendation, "start");
 });

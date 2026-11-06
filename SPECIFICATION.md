@@ -263,6 +263,7 @@
 - Premium状態はlocalStorageへ保存しない。ProductionではFirebase AuthenticationのUserを起点にFirebase ID TokenとFirebase App Check Tokenを付けて `/premium` を取得し、返却された `PremiumStatus.isPremium` を `verifiedPremiumAccess` へ反映して `isPremium` を決定する。Developmentでは `IS_DEVELOPMENT` 配下の `devPremiumState === "premium"` が実効UI状態を決め、Production entitlementとは区別する。
 - 現在の `isPremium` は、`canUseAutoSwitch` による連続再生権限とFocus完了時のBonus Break自動取得へ接続する。Repositoryに手動広告unitまたは広告placeholderはなく、Auto AdsのPremium除外はAdSense管理画面を含めて別途確認が必要である。`PhysicsCanvas`には `isPremium` を渡さず、PremiumまたはReward Videoから設定された `isBonusBreakMode` だけを渡す。
 - Premium APIの `cancelAtPeriodEnd = true` は期末解約予定を示す。`isPremium = true` かつ有効期限内である間はPremium特典を利用でき、期限到来後にAPIが `isPremium = false` を返した時点でStandardへ戻す。
+- `/study` のPersonalized Study Reportは、確認済みFirebase UserがFirebase ID TokenとApp Check Token付きの既存 `/premium` から取得した `isPremium = true` の場合だけ端末内生成・表示する。localStorage、URL、未検証StateをPremium判定に使わず、判定失敗時はfail closedとする。分析には本人へ既に返されたStudy日別集計だけを使用し、外部AI APIや新しいbackend、DB、個人学習データの第三者送信は追加しない。
 - SettingsのPremiumユーザー向け「プレミアム解約」は確認Modalを経由し、二重送信防止中に `POST /premium/cancel` を1回だけ呼ぶ。clientはuser ID、Stripe Customer ID、Subscription IDを送らない。成功レスポンスが `isPremium = true`、`cancelAtPeriodEnd = true` であることを検証して表示を同期し、失敗時はPremium状態を勝手に解除しない。
 - WorkerはFirebase ID tokenとApp Check tokenから本人を確定し、D1上の本人のSubscription、Stripe Customer、Subscription metadataのFirebase UID、設定済みPriceを照合する。Stripeへ `cancel_at_period_end=true` を設定する期末解約であり、即時キャンセルではない。2026-09-28にProduction Version 5へ初回配備され、2026-10-22のVersion 6でも認証・Premium経路を維持した。実契約の解約E2Eは実施しておらず、実デプロイ状態と検証範囲は `docs/PRODUCTION_INFRASTRUCTURE.md` に従う。
 
@@ -364,7 +365,9 @@
 - 認証済みユーザーのIANA time zoneは `users.study_time_zone` に保持する。Workerは有効なbrowser IANA zoneを受け取り、`study_time_zone IS NULL` の場合だけatomicなconditional updateで初期化する。競合端末は保存済み値を再取得し、browser zoneで上書きしない。変更UI／変更APIは今回持たない。
 - Calendarの日付、Daily／Weekly／Monthly、Current／Longest Streakは同じIANA zoneを `Intl.DateTimeFormat` へ渡してUTC timestampから算出する。固定UTC offsetは使用せずDSTを反映する。週は日曜日開始とする。
 - Current Streakはaccount zoneの当日または前日を末尾とする連続達成日数であり、それ以前で途切れていれば0。Longest Streakは全履歴の最長連続日数。1日に複数Sessionがあってもstreakは1日分である。
-- Homeには公式PomoTM icon、累計Focus完了回数、Current Streak、既存game snapshotの現在所持Goldを1つのコンパクトなStudy Progress表示にまとめ、`/study`へリンクする。Goldの獲得・消費・保存・同期方法は変更せず、`goldenTomatoes` Stateを表示だけに再利用する。`/study`はReport、当月を初期表示する月間red heatmap、前月／翌月移動、日付選択、Daily／Weekly／Monthlyの回数と合計Focus時間を表示する。未来日は実績として選択・集計せず、翌月移動は当月までとする。
+- Homeには公式PomoTM icon、累計Focus完了回数、Current Streak、既存game snapshotの現在所持Goldを1つのコンパクトなStudy Progress表示にまとめ、`/study`へリンクする。Goldの獲得・消費・保存・同期方法は変更せず、`goldenTomatoes` Stateを表示だけに再利用する。`/study`の通常ReportはCurrent Streak、Total Focus Sessions、Total Focus Time、現在所持Goldの4指標を表示する。Guestは既存game localStorage、認証済みユーザーは既存UID別dirty cacheを優先しつつ`game_progress`を読み取り、Goldの新しい保存経路を持たない。
+- `/study`は当月を初期表示する月間red heatmap、前月／翌月移動、日付選択、Daily／Weekly／Monthlyの回数と合計Focus時間を表示する。未来日は実績として選択・集計せず、翌月移動は当月までとする。IANA zone名の技術的なバッジは表示しないが、Calendar、日付ラベル、期間境界、Streakは引き続きaccount／browserのIANA zoneとDST対応の日付keyを使用する。
+- Premium Personalized Study ReportはWeekly／Monthlyを切り替え、総時間、完了Session、Active Days、期間内Longest Streak、経過日数あたりの平均、同じ経過日数の前期間比較、日別または週別推移、曜日傾向、記録に基づく短いInsightと次期間Recommendationを表示する。履歴がない場合は分析不能を明示し、存在しない傾向を生成しない。Free／Guestには説明と既存Checkout／Auth導線を表示する。
 - 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。
 - `migrations/0003_study_progress.sql`、Study API、`/study` UIはRepository実装であり、2026-11-06時点でProduction migration／deploy未実施である。Productionで利用可能とは扱わない。
 
@@ -534,7 +537,7 @@
 ### 3.6 その他の可視ステータス
 
 - 右下に現在標高を常時表示する。
-- Shopに各アイテムの所持数、各バフのボタン内残り時間、永久解放状態を表示する。所持Goldはメイン画面の上部ツールバーだけに表示する。
+- Shopに各アイテムの所持数、各バフのボタン内残り時間、永久解放状態を表示する。所持GoldはHomeのStudy Progress表示と`/study`の通常Reportに表示する。
 - Reward疑似動画中は残り秒を大きく表示する。
 - アプリ管理の広告unitまたは空の広告placeholderは画面に表示しない。
 
@@ -572,7 +575,7 @@
 | `src/app/globals.css` | Tailwind読込、全画面overflow制御、button cursor、no-scrollbar |
 | `src/app/privacy/page.tsx` | AdSense審査向けプライバシーポリシー |
 | `src/app/terms/page.tsx` | OAuth審査・直接参照向けの静的な利用規約ページ |
-| `src/app/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計を表示する静的export対象のClient page |
+| `src/app/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計、Premium Personalized Study Reportを表示する静的export対象のClient page |
 | `src/components/ShopModal.tsx` | Shopの表示、標高3,000mによるBalloon/Rocket文言切替、消費型アイテムの所持数・使用UI、永久解放購入UI、PremiumPlanCardの配置 |
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
@@ -583,9 +586,12 @@
 | `src/components/PrivacyModal.tsx` | 日英プライバシーポリシーのスクロール表示、Settingsへ戻る閉じる操作、Focus/Breakテーマ対応 |
 | `src/components/RewardModal.tsx` | 疑似リワード動画UI、自動フェードする獲得アイテムトースト |
 | `src/components/PWAInstallPrompt.tsx` | beforeinstallprompt保持、スタンドアロン判定、7日間の再表示抑制、インストール誘導UI |
-| `src/components/StudyReport.tsx` | 累計Focus、時間、Active Days、Current／Longest Streakの表示 |
+| `src/components/StudyReport.tsx` | Current Streak、累計Focus、累計時間、既存game-dataの現在所持Goldの表示 |
 | `src/components/StudyCalendar.tsx` | 前月／翌月へ移動できる月間日別heatmap、未来日の無効化、日付選択 |
+| `src/components/PremiumStudyReport.tsx` | 検証済みPremium向けWeekly／Monthly summary、trend、insight、recommendationとFree向け導線 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
+| `src/hooks/useGoldTomatoes.ts` | `/study`で既存Guest／account game-dataから現在所持Goldを読み取る表示専用hook |
+| `src/hooks/usePremiumEntitlement.ts` | `/study`で既存認証済みPremium APIの結果をfail-closedに扱うhook |
 | `src/hooks/useStudyProgress.ts` | Guest履歴、owner別outbox、Guest import、認証済みStudy API同期、日付変更時のstreak更新 |
 | `src/utils/canvasRenderer.ts` | Tomatoおよび全CarrierのCanvas描画、SVG Path2D、Satellite電波 |
 | `src/utils/physicsSafety.ts` | めり込み30%補正、有限数検査、速度30超から25へのクランプ |
@@ -599,6 +605,7 @@
 | `src/lib/studyProgress.ts` | Firebase ID tokenとApp Check tokenを付けたStudy API client、Session生成、response検証 |
 | `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
 | `src/lib/studyCalendar.ts` | 月境界、月末、うるう年、選択日clampを扱う月間Calendar表示用の純粋関数 |
+| `src/lib/premiumStudyInsights.ts` | 既存の日別Study集計からWeekly／Monthlyの比較・trend・根拠付き提案を生成する純粋関数 |
 | `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
 | `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progress・Study progressを含む外部キー・制約・索引 |
 | `migrations/0001_stripe_webhook_events.sql` | Stripe event時刻とWebhook冪等性テーブルの差分案。liveに同等schemaは存在するがmigration適用履歴は未確認 |
@@ -692,6 +699,7 @@ page.tsx
 - `wrangler.production.json` だけが `pomotm.com` と `www.pomotm.com` のCustom Domainを持ち、D1 bindingを持たないこと。`wrangler.test.json` はTest D1 bindingだけを持ち、Production Custom Domainを持たないこと。
 - Focus/Break/Pause/Reset/Spaceキー、StandardのReward Video完了／スキップ分岐、Premiumの動画なしBonus Break自動取得、Bonus Break終了リセットを確認すること。
 - ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は広告非表示、連続再生権限、Bonus Break自動取得が維持されること。
+- `/study`のPersonalized Study Reportは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Weekly／Monthlyの期間境界、前期間の同経過日数比較、曜日集計、履歴ゼロ時の分析抑制を確認すること。
 - Matter.jsがタイマー停止中とページ非表示中にも更新されること。
 - 320px程度の狭い画面でツールバーが親幅を押し広げず、横スワイプでき、スクロールバーが見えないこと。
 - `/privacy`、`/terms`、404のstatic outputにAdSense loaderがなく、ホームだけに1件あること。手動広告unit、`data-ad-slot`、`adsbygoogle.push`、空の広告placeholderがないこと。

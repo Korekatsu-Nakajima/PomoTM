@@ -94,7 +94,8 @@ isPremium
 - クライアントは確認済みFirebase UserについてだけPremium APIを呼び、Firebase ID Tokenを `Authorization: Bearer`、App Check Tokenを `X-Firebase-AppCheck` で送る。Workerは両方を検証し、片方だけでは許可しない。
 - Productionの `verifiedPremiumAccess` はPremium APIが返した `PremiumStatus.isPremium` から更新する。Checkoutのsuccess URLは再取得の合図であり、権限付与の根拠ではない。
 - URLパラメータ、localStorage、sessionStorage、任意のclient-side State、手動の `isPremium = true`、未検証のStripe Checkout結果をProduction entitlementの根拠にしてはならない。
-- `isPremium` は広告UI抑制、連続再生権限、Focus完了時のBonus Break自動取得を制御するクライアントUI権限である。クライアントState自体はStripe、D1、解約APIなどのサーバー権限を付与しない。サーバー側操作は毎回TokenとD1上のSubscription状態を検証する。
+- `isPremium` は広告UI抑制、連続再生権限、Focus完了時のBonus Break自動取得、Personalized Study Reportの端末内生成・表示を制御するクライアントUI権限である。`/study`でも確認済みFirebase Userから既存`GET /premium`を取得し、成功した`isPremium = true`の場合だけ分析関数を実行する。localStorageやURLでPremiumを代替せず、照会失敗時は分析を生成しない。
+- Personalized Study Reportは、通常Study Reportですでに本人へ返される日別集計を端末内でルールベース分析する。新しいprivileged data endpoint、外部AI API、第三者へのStudy履歴送信はなく、Freeユーザーから秘匿すべき追加データも取得しない。クライアントState自体はStripe、D1、解約APIなどのサーバー権限を付与せず、サーバー側操作は毎回TokenとD1上のSubscription状態を検証する。
 - Premium APIの `isPremium`、`premiumUntil`、`cancelAtPeriodEnd` を現在状態として扱う。`cancelAtPeriodEnd = true` は期末解約予定であり、`isPremium = true` かつ有効期限内である間はPremium特典を維持する。期限到来後またはAPIがfalseを返した後はPremiumとして扱わない。
 - Repositoryは手動広告unitおよび空の広告placeholderをrenderしない。AdSense共通scriptはホームルートだけで `afterInteractive` loadし、Privacy、Terms、404等の別ルートではloadしない。Premium entitlementの照会・失敗を広告配信の根拠には使用しない。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsの停止を保証できないため、AdSense管理画面側の設定とProduction配信状態を別途確認する。
 

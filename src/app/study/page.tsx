@@ -5,7 +5,10 @@ import Link from "next/link";
 import { ArrowLeft, CalendarRange, Clock3, RotateCcw } from "lucide-react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { StudyCalendar } from "@/components/StudyCalendar";
+import { PremiumStudyReport } from "@/components/PremiumStudyReport";
 import { StudyReport } from "@/components/StudyReport";
+import { useGoldTomatoes } from "@/hooks/useGoldTomatoes";
+import { usePremiumEntitlement } from "@/hooks/usePremiumEntitlement";
 import { useStudyProgress } from "@/hooks/useStudyProgress";
 import { auth } from "@/lib/firebase";
 import { dateKeyForMonth, shiftMonthKey } from "@/lib/studyCalendar";
@@ -45,6 +48,8 @@ export default function StudyPage() {
   const [monthKey, setMonthKey] = useState("1970-01");
   const [period, setPeriod] = useState<Period>("daily");
   const progress = useStudyProgress({ authUser, authResolved });
+  const goldTomatoes = useGoldTomatoes({ authUser, authResolved });
+  const premiumEntitlement = usePremiumEntitlement(authUser, authResolved);
   const t = translations[language];
 
   useEffect(() => {
@@ -110,8 +115,11 @@ export default function StudyPage() {
   }, [period, progress.daily, selectedDate]);
 
   const locale = language === "ja" ? "ja-JP" : "en-US";
-  const selectedDateLabel = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" })
-    .format(new Date(`${selectedDate}T00:00:00Z`));
+  const formatDateKey = (dateKey: string, dateStyle: "long" | "medium" = "long") => (
+    new Intl.DateTimeFormat(locale, { dateStyle, timeZone: "UTC" })
+      .format(new Date(`${dateKey}T00:00:00Z`))
+  );
+  const selectedDateLabel = formatDateKey(selectedDate);
 
   return (
     <main className="h-[100dvh] overflow-y-auto bg-neutral-100 text-neutral-950 dark:bg-neutral-950 dark:text-white">
@@ -130,10 +138,6 @@ export default function StudyPage() {
               </div>
             </div>
           </div>
-          <div className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-xs shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-            <p className="font-bold text-neutral-500 dark:text-neutral-400">{progress.isAccountData ? t.study.accountTimeZone : t.study.guestTimeZone}</p>
-            <p className="mt-1 font-black text-neutral-950 dark:text-white">{progress.timeZone}</p>
-          </div>
         </header>
 
         {progress.loading ? (
@@ -150,7 +154,7 @@ export default function StudyPage() {
               <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{t.study.guestNotice}</p>
             )}
 
-            <StudyReport summary={progress.summary} language={language} copy={t.study} />
+            <StudyReport summary={progress.summary} goldTomatoes={goldTomatoes.value} language={language} copy={t.study} />
 
             <StudyCalendar
               daily={progress.daily}
@@ -171,7 +175,7 @@ export default function StudyPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 id="period-report-title" className="text-lg font-black">{selectedDateLabel}</h2>
-                  {period !== "daily" && <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{selectedPeriod.start} – {selectedPeriod.end}</p>}
+                  {period !== "daily" && <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{formatDateKey(selectedPeriod.start, "medium")} – {formatDateKey(selectedPeriod.end, "medium")}</p>}
                 </div>
                 <div className="flex rounded-full border border-neutral-200 bg-neutral-100 p-1 dark:border-neutral-700 dark:bg-neutral-950" role="group">
                   {(["daily", "weekly", "monthly"] as const).map((value) => (
@@ -191,6 +195,17 @@ export default function StudyPage() {
               </div>
               {selectedPeriod.sessions === 0 && <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">{t.study.noActivity}</p>}
             </section>
+
+            <PremiumStudyReport
+              daily={progress.daily}
+              selectedDate={selectedDate}
+              todayKey={todayKey}
+              language={language}
+              copy={t.study}
+              authUser={authUser}
+              entitlement={premiumEntitlement.state}
+              onRetryEntitlement={premiumEntitlement.retry}
+            />
           </div>
         )}
       </div>

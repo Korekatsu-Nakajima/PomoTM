@@ -301,6 +301,22 @@ async function hashUserId(uid: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export async function loadCurrentGoldenTomatoes(authUser: User | null): Promise<number> {
+  if (!authUser) return readLocalGameData().goldenTomatoes;
+
+  const ownerHash = await hashUserId(authUser.uid);
+  const cached = readAccountCache(ownerHash);
+  if (cached?.dirty) return cached.data.goldenTomatoes;
+
+  try {
+    const accountData = await fetchAccountGameData(authUser);
+    return accountData?.data.goldenTomatoes ?? cached?.data.goldenTomatoes ?? 0;
+  } catch (error) {
+    if (cached) return cached.data.goldenTomatoes;
+    throw error;
+  }
+}
+
 function normalizeSnapshot(
   counts: TomatoCounts,
   goldenTomatoes: number,

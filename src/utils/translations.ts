@@ -54,6 +54,7 @@ export type TranslationDictionary = {
     backToTimer: string;
     report: string;
     totalFocusTime: string;
+    goldTomatoes: string;
     activeStudyDays: string;
     longestStreak: string;
     sessionsUnit: string;
@@ -67,12 +68,44 @@ export type TranslationDictionary = {
     focusSessions: string;
     focusTime: string;
     noActivity: string;
-    accountTimeZone: string;
-    guestTimeZone: string;
     guestNotice: string;
     loading: string;
     syncError: string;
     retry: string;
+    premiumInsights: string;
+    premiumInsightsDescription: string;
+    premiumWeekly: string;
+    premiumMonthly: string;
+    premiumLockedTitle: string;
+    premiumLockedDescription: string;
+    premiumUpgrade: string;
+    premiumChecking: string;
+    premiumStatusError: string;
+    premiumSummary: string;
+    averageDailyStudyTime: string;
+    previousPeriodComparison: string;
+    comparisonIncrease: string;
+    comparisonDecrease: string;
+    comparisonStable: string;
+    comparisonNew: string;
+    comparisonNone: string;
+    studyTrends: string;
+    dailyTrend: string;
+    weeklyTrend: string;
+    weekdayTendency: string;
+    personalizedInsights: string;
+    mostActiveWeekday: string;
+    frequencyIncrease: string;
+    frequencyDecrease: string;
+    frequencyStable: string;
+    consistencyPositive: string;
+    limitedHistory: string;
+    notEnoughHistory: string;
+    nextPeriodRecommendations: string;
+    recommendationStart: string;
+    recommendationAddDay: string;
+    recommendationBalance: string;
+    recommendationMaintain: string;
   };
   settings: {
     title: string;
@@ -188,6 +221,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       backToTimer: "タイマーへ戻る",
       report: "Study Report",
       totalFocusTime: "累計Focus時間",
+      goldTomatoes: "金トマト",
       activeStudyDays: "学習日数",
       longestStreak: "最長連続記録",
       sessionsUnit: "回",
@@ -201,12 +235,44 @@ export const translations: Record<Language, TranslationDictionary> = {
       focusSessions: "Focus完了回数",
       focusTime: "合計Focus時間",
       noActivity: "この期間のFocus実績はありません。",
-      accountTimeZone: "アカウントのタイムゾーン",
-      guestTimeZone: "ブラウザのタイムゾーン",
       guestNotice: "ゲスト履歴はこの端末に保存され、ログイン時にSession ID単位で統合されます。",
       loading: "学習履歴を読み込んでいます…",
       syncError: "学習履歴を同期できませんでした。端末上の未送信記録は保持されています。",
       retry: "再試行",
+      premiumInsights: "Personalized Study Report",
+      premiumInsightsDescription: "実際のFocus履歴から、学習の傾向と次の期間に向けたヒントを確認できます。",
+      premiumWeekly: "Weekly Report",
+      premiumMonthly: "Monthly Report",
+      premiumLockedTitle: "Premium Study Insights",
+      premiumLockedDescription: "週・月ごとの学習傾向、振り返り、無理のない次の一歩をPremiumで確認できます。",
+      premiumUpgrade: "Premiumにアップグレード",
+      premiumChecking: "Premium状態を確認しています…",
+      premiumStatusError: "Premium状態を確認できませんでした。時間をおいて再試行してください。",
+      premiumSummary: "Study Summary",
+      averageDailyStudyTime: "1日平均学習時間",
+      previousPeriodComparison: "前期間との比較",
+      comparisonIncrease: "前期間より{percent}%増加",
+      comparisonDecrease: "前期間より{percent}%減少",
+      comparisonStable: "前期間と同じ学習時間",
+      comparisonNew: "前期間に記録がなく、今期間に学習を開始しました",
+      comparisonNone: "比較できる学習記録がありません",
+      studyTrends: "Study Trends",
+      dailyTrend: "日別学習時間",
+      weeklyTrend: "週別学習時間",
+      weekdayTendency: "曜日別の傾向",
+      personalizedInsights: "Personalized Insights",
+      mostActiveWeekday: "最も活発だった曜日の一つは{weekday}です。",
+      frequencyIncrease: "学習日は前期間より{days}日増えました。",
+      frequencyDecrease: "学習日は前期間より{days}日少なくなりました。",
+      frequencyStable: "学習日数は前期間と同じです。",
+      consistencyPositive: "今期間は{days}日間の連続記録を作れています。",
+      limitedHistory: "傾向を詳しく判断するには、もう少し学習日の記録が必要です。",
+      notEnoughHistory: "この期間には分析できるFocus履歴がまだありません。記録が増えると傾向を表示します。",
+      nextPeriodRecommendations: "Next Period Recommendation",
+      recommendationStart: "まずは都合のよい日に1回のFocusから始めてみましょう。",
+      recommendationAddDay: "次の期間は、無理のない別の日にFocusを1回追加してみましょう。",
+      recommendationBalance: "今の合計時間を保ちながら、学習日を少し分散すると続けやすくなります。",
+      recommendationMaintain: "今のペースを維持し、続けやすかった曜日を次の期間にも活用しましょう。",
     },
     settings: {
       title: "設定",
@@ -437,6 +503,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       backToTimer: "Back to timer",
       report: "Study Report",
       totalFocusTime: "Total Focus Time",
+      goldTomatoes: "Gold Tomatoes",
       activeStudyDays: "Active Study Days",
       longestStreak: "Longest Streak",
       sessionsUnit: "sessions",
@@ -450,12 +517,44 @@ export const translations: Record<Language, TranslationDictionary> = {
       focusSessions: "Focus Sessions",
       focusTime: "Focus Time",
       noActivity: "No completed Focus sessions in this period.",
-      accountTimeZone: "Account time zone",
-      guestTimeZone: "Browser time zone",
       guestNotice: "Guest history stays on this device and is appended by Session ID when you sign in.",
       loading: "Loading study history…",
       syncError: "Study history could not be synchronized. Unsent device records are still preserved.",
       retry: "Retry",
+      premiumInsights: "Personalized Study Report",
+      premiumInsightsDescription: "Use your actual Focus history to review study patterns and plan a realistic next step.",
+      premiumWeekly: "Weekly Report",
+      premiumMonthly: "Monthly Report",
+      premiumLockedTitle: "Premium Study Insights",
+      premiumLockedDescription: "Premium adds weekly and monthly trends, a grounded review, and gentle next-period suggestions.",
+      premiumUpgrade: "Upgrade to Premium",
+      premiumChecking: "Checking Premium access…",
+      premiumStatusError: "Premium access could not be verified. Please try again later.",
+      premiumSummary: "Study Summary",
+      averageDailyStudyTime: "Average Daily Study Time",
+      previousPeriodComparison: "Previous Period Comparison",
+      comparisonIncrease: "{percent}% more study time than the previous period",
+      comparisonDecrease: "{percent}% less study time than the previous period",
+      comparisonStable: "The same study time as the previous period",
+      comparisonNew: "No study was recorded in the previous period; activity started in this period",
+      comparisonNone: "There is no study activity available to compare",
+      studyTrends: "Study Trends",
+      dailyTrend: "Daily study time",
+      weeklyTrend: "Weekly study time",
+      weekdayTendency: "Weekday tendency",
+      personalizedInsights: "Personalized Insights",
+      mostActiveWeekday: "{weekday} was one of your most active study days.",
+      frequencyIncrease: "You studied on {days} more days than in the previous period.",
+      frequencyDecrease: "You studied on {days} fewer days than in the previous period.",
+      frequencyStable: "Your number of active study days matched the previous period.",
+      consistencyPositive: "You built a {days}-day streak during this period.",
+      limitedHistory: "A few more active study days are needed before detailed trends can be identified.",
+      notEnoughHistory: "There is not enough Focus history in this period to analyze yet. Trends will appear as records grow.",
+      nextPeriodRecommendations: "Next Period Recommendation",
+      recommendationStart: "Start with one Focus session on a day that feels manageable.",
+      recommendationAddDay: "Try adding one Focus session on one other manageable day next period.",
+      recommendationBalance: "Keep a similar total while spreading sessions across another day to make the routine easier to sustain.",
+      recommendationMaintain: "Keep your current pace and reuse the weekday that worked well for you next period.",
     },
     settings: {
       title: "Settings",
