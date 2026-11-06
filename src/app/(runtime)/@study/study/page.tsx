@@ -3,25 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CalendarRange, Clock3, RotateCcw } from "lucide-react";
-import { onAuthStateChanged, type User } from "firebase/auth";
 import { StudyCalendar } from "@/components/StudyCalendar";
 import { PremiumStudyReport } from "@/components/PremiumStudyReport";
 import { StudyReport } from "@/components/StudyReport";
+import { useStudyRuntime } from "@/components/StudyRuntime";
 import { useGoldTomatoes } from "@/hooks/useGoldTomatoes";
 import { usePremiumEntitlement } from "@/hooks/usePremiumEntitlement";
-import { useStudyProgress } from "@/hooks/useStudyProgress";
-import { auth } from "@/lib/firebase";
 import { dateKeyForMonth, shiftMonthKey } from "@/lib/studyCalendar";
 import { dateKeyInTimeZone, shiftDateKey } from "@/lib/studyProgressCore";
 import { isLanguage, LANGUAGE_STORAGE_KEY, translations, type Language } from "@/utils/translations";
 
 type Period = "daily" | "weekly" | "monthly";
-
-function verifiedUser(user: User | null): User | null {
-  if (!user) return null;
-  const usesPassword = user.providerData.some((provider) => provider.providerId === "password");
-  return usesPassword && !user.emailVerified ? null : user;
-}
 
 function initialLanguage(): Language {
   try {
@@ -42,12 +34,14 @@ function formatFocusTime(seconds: number, language: Language): string {
 
 export default function StudyPage() {
   const [language, setLanguage] = useState<Language>("ja");
-  const [authUser, setAuthUser] = useState<User | null>(() => verifiedUser(auth?.currentUser ?? null));
-  const [authResolved, setAuthResolved] = useState(false);
+  const {
+    authResolved,
+    authUser,
+    studyProgress: progress,
+  } = useStudyRuntime();
   const [selectedDate, setSelectedDate] = useState("1970-01-01");
   const [monthKey, setMonthKey] = useState("1970-01");
   const [period, setPeriod] = useState<Period>("daily");
-  const progress = useStudyProgress({ authUser, authResolved });
   const goldTomatoes = useGoldTomatoes({ authUser, authResolved });
   const premiumEntitlement = usePremiumEntitlement(authUser, authResolved);
   const t = translations[language];
@@ -56,18 +50,6 @@ export default function StudyPage() {
     const nextLanguage = initialLanguage();
     setLanguage(nextLanguage);
     document.documentElement.lang = nextLanguage;
-  }, []);
-
-  useEffect(() => {
-    if (!auth) {
-      setAuthUser(null);
-      setAuthResolved(true);
-      return;
-    }
-    return onAuthStateChanged(auth, (user) => {
-      setAuthUser(verifiedUser(user));
-      setAuthResolved(true);
-    });
   }, []);
 
   const todayKey = useMemo(

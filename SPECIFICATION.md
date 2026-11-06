@@ -9,11 +9,11 @@
 ## 0. 仕様保護の原則
 
 - Matter.js の物理ステップ、イベント配列、Body管理Set、描画順、カメラ更新順は相互依存している。`PhysicsCanvas.tsx` を変更する場合は、単独の処理だけを見て順序を変えてはならない。
-- `Matter.Engine.update(engine, safeDelta)` はタイマーの再生・停止とは独立して毎フレーム実行する。ページが非表示の場合も、`Engine.update` 実行後に描画処理をスキップする順序を維持する。
+- `Matter.Engine.update(engine, safeDelta)` はタイマーの再生・停止とは独立して毎フレーム実行する。ページが非表示の場合も、`Engine.update` 実行後に描画処理をスキップする順序を維持する。ただし、Homeからsoft navigationした `/study` の表示中は専用suspensionが `Engine.update` より前でreturnし、Matter Worldを保持したままPhysics／Collision／Renderを停止する。このStudy suspensionとbrowser visibility制御を混同しない。
 - 現在の物理デルタ上限は `16.666ms` である。過去資料にある `33.33ms` へ戻してはならない。
 - タイマー・React Stateの最新値は、長寿命なMatter.js描画クロージャへ `Ref` 経由で渡している。この同期構造を通常のクロージャ参照へ安易に置換しない。
 - 個別トマトの座標は永続化しない。保存・復元対象はカウント、所持金、アイテム所持数、バフ、アンロック、最高標高、カメラ状態である。
-- `src/app/page.tsx` のレイヤー順、モバイル時のCanvas開始位置、共通フッターの左下配置を維持する。
+- `src/app/(runtime)/page.tsx` のレイヤー順、モバイル時のCanvas開始位置、共通フッターの左下配置を維持する。
 
 ## 1. アプリ概要・主要機能
 
@@ -181,6 +181,10 @@
 ### 1.10 供給キャリアと高度イベント
 
 通常供給は、タイマーから `PhysicsCanvasHandle.drop(golden)` を呼び、現在高度に応じたキャリアへ渡す。休憩中は通常供給を止め、ボーナス休憩のみ供給可能。UFOデバッグ中は通常供給を止める。
+
+- Boost Modeは検証済みPremiumユーザーがHomeツールバーで明示的にON/OFFする、永続化しない視覚専用モードである。Focus／Breakを問わずタイマー再生中だけ最大3機の装飾UFO Carrierを表示し、Pause、OFF、Premium entitlement喪失時は即時消去する。
+- Boost Carrierは通常UFO、UFOデバッグ、通常供給、`deferredDeliveries`、Rocket、Octopusの抽選・排他制御へ参加しない。Matter Body、Tomato、Gold、Bonus Tomato、Reward callback、音声を生成せず、通常イベントの発生頻度・獲得量・物理負荷を変更しない。
+- Debug UFOは最大5機かつ投下を行う検証機能、Boost Modeは最大3機かつ投下を行わないPremium向け表示機能として完全に分離する。Boost ModeはUFO永久解放を付与・代替しない。
 
 | 条件 | キャリア／イベント | 現在仕様 |
 | --- | --- | --- |
@@ -367,6 +371,9 @@
 - Current Streakはaccount zoneの当日または前日を末尾とする連続達成日数であり、それ以前で途切れていれば0。Longest Streakは全履歴の最長連続日数。1日に複数Sessionがあってもstreakは1日分である。
 - Homeには公式PomoTM icon、累計Focus完了回数、Current Streak、既存game snapshotの現在所持Goldを1つのコンパクトなStudy Progress表示にまとめ、`/study`へリンクする。Goldの獲得・消費・保存・同期方法は変更せず、`goldenTomatoes` Stateを表示だけに再利用する。`/study`の通常ReportはCurrent Streak、Total Focus Sessions、Total Focus Time、現在所持Goldの4指標を表示する。Guestは既存game localStorage、認証済みユーザーは既存UID別dirty cacheを優先しつつ`game_progress`を読み取り、Goldの新しい保存経路を持たない。
 - `/study`は当月を初期表示する月間red heatmap、前月／翌月移動、日付選択、Daily／Weekly／Monthlyの回数と合計Focus時間を表示する。未来日は実績として選択・集計せず、翌月移動は当月までとする。IANA zone名の技術的なバッジは表示しないが、Calendar、日付ラベル、期間境界、Streakは引き続きaccount／browserのIANA zoneとDST対応の日付keyを使用する。
+- Homeと`/study`はURLへ影響しない`(runtime)` route groupとpure parallel `@study` slotを共有する。Homeからのsoft navigationではHome pageを1 instanceだけmountedのまま保持し、`useTimer`のdeadline、Focus／Break／Bonus Break、Reward state、game hydration、Matter Worldを再生成しない。`/study`への直接アクセスまたはReloadは保存されていないHome runtimeを復元せず、既存どおりStudyだけを初期表示する。
+- Study表示中も既存`useTimer`とFocus完了callbackは継続し、正常な25分Focusは同じ経路でStudy記録とStandard／Premium Reward処理を行う。一方、通常／debug／Bonus供給、HomeのSpaceキー操作、Canvas音声、Physics、Collision、Renderは停止する。復帰時は同じWorldを再開し、suspension中も`previousFrameTime`を更新して大きなdeltaを発生させない。browser background時の既存Physics動作は変更しない。
+- HomeとStudyは共有runtime内の確認済みFirebase Userと単一の`useStudyProgress` instanceを参照する。Study表示中の完了記録は同じStateへ反映され、別のStudy Progress storeや保存形式を追加しない。
 - Premium Personalized Study ReportはWeekly／Monthlyを切り替え、総時間、完了Session、Active Days、期間内Longest Streak、経過日数あたりの平均、同じ経過日数の前期間比較、日別または週別推移、曜日傾向、記録に基づく短いInsightと次期間Recommendationを表示する。履歴がない場合は分析不能を明示し、存在しない傾向を生成しない。Free／Guestには説明と既存Checkout／Auth導線を表示する。
 - 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。
 - `migrations/0003_study_progress.sql`、Study API、`/study` UIはRepository実装であり、2026-11-06時点でProduction migration／deploy未実施である。Productionで利用可能とは扱わない。
@@ -403,7 +410,7 @@
 - `.no-scrollbar` によりFirefox、旧Edge/IE系、WebKitのスクロールバーを非表示にする。
 - ボタンは `shrink-0`。モバイルは小さなpadding・gap・text-xs、sm以上で通常サイズへ戻す。
 - 左グループ: Pencil 25m、Coffee 5m。
-- 右グループ: Play、Pause、Reset、Repeat、Shop、Settings。Gold所持数は重複表示せずStudy Progress表示へ統合する。統合デバッグモード時のみZap、UFOデバッグ、猫デバッグ、10sを追加表示する。
+- 右グループ: Play、Pause、Reset、Repeat、Boost Mode、Shop、Settings。Boost ModeはPremiumのみ操作でき、Free／GuestにはPremium説明を表示する。Gold所持数は重複表示せずStudy Progress表示へ統合する。統合デバッグモード時のみZap、UFOデバッグ、猫デバッグ、10sを追加表示する。
 - インタラクティブUIはCanvasより前面で、Canvasはポインターイベントを受け取らない。
 
 ### 2.4 広告枠
@@ -560,7 +567,7 @@
 | ファイル | 責務 | 変更時の保護事項 |
 | --- | --- | --- |
 | `src/components/PhysicsCanvas.tsx` | Matter Engine/World所有、RAF、Body lifecycle、衝突、感染、Terrain、カメラ、全高度イベント、描画統括 | `Engine.update`の位置、Ref同期、Set間移動、イベント順、描画順を維持。最重要核心ファイル |
-| `src/app/page.tsx` | 全画面UI、React State、タイマー接続、Reward、アイテム付与・使用、永久解放購入、Gold通貨、認証モーダル開閉、Spaceキー、ホーム限定AdSense loader | z-index、モバイルCanvas top 7.75rem、ツールバーの横スクロールとno-scrollbar、標高バッジ、モーダル制御を維持 |
+| `src/app/(runtime)/page.tsx` | 全画面UI、React State、タイマー接続、Reward、アイテム付与・使用、永久解放購入、Gold通貨、認証モーダル開閉、Spaceキー、ホーム限定AdSense loader | z-index、モバイルCanvas top 7.75rem、ツールバーの横スクロールとno-scrollbar、標高バッジ、モーダル制御を維持 |
 | `src/hooks/useTimer.ts` | 25/5分、deadline、通常・デバッグ供給、モード遷移 | Pauseと供給停止の連動、完了時コールバック順を維持 |
 | `src/hooks/useDebugMode.ts` | URL、公開環境変数、NODE_ENVから統合デバッグモードを判定 | 厳密な`debug === "true"`、SSR安全性、localStorage非使用を維持 |
 | `src/constants/assets.ts` | 確率、間隔、物理設定、保存キー、SVG Path、初期State | 数値変更はゲームバランスと永続化互換性へ直結 |
@@ -571,11 +578,13 @@
 | ファイル | 責務 |
 | --- | --- |
 | `src/app/layout.tsx` | SEO Metadata、Open Graph、Twitter Card、環境設定時のGA4共通script、全ページ共通HTML構造 |
+| `src/app/(runtime)/layout.tsx` | Home／Studyのpure parallel routeを構成し、soft navigation中のHome runtimeを保持する共有Layout |
+| `src/components/StudyRuntime.tsx` | `@study` active判定、Homeの非操作化、単一の認証／Study Progress context、Study overlayを管理 |
 | `src/app/manifest.ts` | PWA Manifest Metadata Route、standalone表示、テーマ色、アプリアイコン定義 |
 | `src/app/globals.css` | Tailwind読込、全画面overflow制御、button cursor、no-scrollbar |
 | `src/app/privacy/page.tsx` | AdSense審査向けプライバシーポリシー |
 | `src/app/terms/page.tsx` | OAuth審査・直接参照向けの静的な利用規約ページ |
-| `src/app/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計、Premium Personalized Study Reportを表示する静的export対象のClient page |
+| `src/app/(runtime)/@study/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計、Premium Personalized Study Reportを表示する静的export対象のClient page |
 | `src/components/ShopModal.tsx` | Shopの表示、標高3,000mによるBalloon/Rocket文言切替、消費型アイテムの所持数・使用UI、永久解放購入UI、PremiumPlanCardの配置 |
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
@@ -601,6 +610,7 @@
 | `src/lib/config.ts` | タイマー時間、供給間隔、基本World寸法などのアプリ設定 |
 | `src/lib/firebase.ts` | Firebase Web SDKの単一初期化、reCAPTCHA Enterprise App Checkのbrowser-only初期化、Firebase AuthおよびGoogleAuthProviderのexport、環境変数参照 |
 | `src/lib/premium.ts` | Firebase ID tokenとApp Check tokenを付けたPremium API client、型付き状態取得、Stripe Checkout URL検証 |
+| `src/lib/boostMode.ts` | Boost Carrierの最大同時数・滞在時間・非投下方針と、表示可否の純粋判定 |
 | `src/lib/gameData.ts` | Firebase ID tokenとApp Check tokenを付けたgame-data API client、snapshot検証、claim／revision update |
 | `src/lib/studyProgress.ts` | Firebase ID tokenとApp Check tokenを付けたStudy API client、Session生成、response検証 |
 | `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
@@ -653,6 +663,7 @@ page.tsx
   - `drop(golden: boolean)`: 現在高度の供給キャリアを開始または特殊イベント中のキューへ追加。
   - `removeGolden(count: number)`: World上のGold Bodyを上側から削除し、実削除数を返す。
 - ゲーム状態PropsはMatter.jsのメインEffectを再作成せず、Refへ同期して長寿命RAFから参照する。
+- `boostMode` はHomeで既存Premium entitlementとgame hydrationを通過した場合だけtrueを渡す。Canvas側はタイマー再生・表示中の視覚Carrierだけを制御し、Premiumの独自判定、Storage、API通信を持たない。
 - Matter.js初期化Effectの依存配列は `[hydrated]` のみ。State変化ごとにEngineを再生成しない。
 
 ### 4.5 既知の未使用・限定使用項目
@@ -699,8 +710,10 @@ page.tsx
 - `wrangler.production.json` だけが `pomotm.com` と `www.pomotm.com` のCustom Domainを持ち、D1 bindingを持たないこと。`wrangler.test.json` はTest D1 bindingだけを持ち、Production Custom Domainを持たないこと。
 - Focus/Break/Pause/Reset/Spaceキー、StandardのReward Video完了／スキップ分岐、Premiumの動画なしBonus Break自動取得、Bonus Break終了リセットを確認すること。
 - ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は広告非表示、連続再生権限、Bonus Break自動取得が維持されること。
+- Guest／Free／Premium／Premium照会失敗／アカウント切替でBoost Modeがfail-closedとなり、Premiumだけが有効化できること。ON時もMatter Body、Gold、通常／Bonus Tomato count、Reward付与、通常Carrier queue、Timer／Study Progressが変化せず、OFF・Pause・Premium喪失で装飾Carrierが消えること。
 - `/study`のPersonalized Study Reportは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Weekly／Monthlyの期間境界、前期間の同経過日数比較、曜日集計、履歴ゼロ時の分析抑制を確認すること。
-- Matter.jsがタイマー停止中とページ非表示中にも更新されること。
+- Matter.jsがタイマー停止中とページ非表示中にも更新される一方、Study slot表示中だけは`Engine.update`前で停止し、Home復帰時に同じWorldから再開すること。
+- Home→Study→HomeとBrowser Back／ForwardでTimerが継続し、Canvas instanceが二重化・再生成されず、Study中の通常／debug／Bonus供給とHome keyboard操作が停止すること。
 - 320px程度の狭い画面でツールバーが親幅を押し広げず、横スワイプでき、スクロールバーが見えないこと。
 - `/privacy`、`/terms`、404のstatic outputにAdSense loaderがなく、ホームだけに1件あること。手動広告unit、`data-ad-slot`、`adsbygoogle.push`、空の広告placeholderがないこと。
 - モバイルCanvas開始位置が7.75remのまま維持され、Desktop/Mobileで空の広告領域を確保しないこと。

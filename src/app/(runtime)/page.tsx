@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import type { User } from "firebase/auth";
 import { Cat, Coffee, Disc3, FastForward, Flame, Gem, Pause, Pencil, Play, Repeat, RotateCcw, Settings, Sparkles, Store, X, Zap } from "lucide-react";
 import { PhysicsCanvas, type PhysicsCanvasHandle } from "@/components/PhysicsCanvas";
 import { AuthModal } from "@/components/AuthModal";
@@ -11,11 +11,12 @@ import { GameDataConflictModal } from "@/components/GameDataConflictModal";
 import { RewardModal } from "@/components/RewardModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShopModal } from "@/components/ShopModal";
+import { useStudyRuntime } from "@/components/StudyRuntime";
 import { useDebugMode } from "@/hooks/useDebugMode";
 import { useTimer } from "@/hooks/useTimer";
 import { saveLocalStorage, useGameStorage } from "@/hooks/useGameStorage";
-import { useStudyProgress } from "@/hooks/useStudyProgress";
 import { CONFIG, type TomatoCounts, type TimerMode } from "@/lib/config";
+import { canUseBoostMode as hasBoostModeAccess } from "@/lib/boostMode";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus } from "@/lib/premium";
 import type { ActiveBuffs, BuffKey, BuffRemaining, ItemCounts, UnlockedItems } from "@/types/game";
@@ -35,6 +36,66 @@ const INITIAL_ITEM_COUNTS: ItemCounts = { doubleDrop: 0, balloonBoost: 0, goldBo
 const SOUND_ENABLED_STORAGE_KEY = "pomotm_sound_enabled";
 const IS_DEVELOPMENT = process.env.NODE_ENV === "development";
 type DevPremiumState = "standard" | "premium";
+
+type PremiumFeatureNoticeProps = {
+  description: string;
+  descriptionId: string;
+  isBreak: boolean;
+  language: Language;
+  onClose: () => void;
+  titleId: string;
+};
+
+function PremiumFeatureNotice({
+  description,
+  descriptionId,
+  isBreak,
+  language,
+  onClose,
+  titleId,
+}: PremiumFeatureNoticeProps) {
+  const { close, premiumFeatureTitle } = translations[language].header;
+
+  return (
+    <div
+      className="absolute inset-0 z-[45]"
+      role="presentation"
+      onMouseDown={onClose}
+    >
+      <section
+        className={`absolute left-4 right-4 top-[4.75rem] mx-auto max-w-xs rounded-2xl border p-4 shadow-2xl backdrop-blur-md ${isBreak ? "border-emerald-300 bg-white/95 text-neutral-950" : "border-neutral-700 bg-neutral-900/95 text-white"}`}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start gap-3">
+          <span className={`grid size-9 shrink-0 place-items-center rounded-full border ${isBreak ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"}`}>
+            <Gem size={16} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="text-sm font-black">
+              {premiumFeatureTitle}
+            </h2>
+            <p id={descriptionId} className={`mt-1 text-xs leading-relaxed ${isBreak ? "text-neutral-600" : "text-neutral-300"}`}>
+              {description}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`grid size-8 shrink-0 place-items-center rounded-full transition ${isBreak ? "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900" : "text-neutral-400 hover:bg-neutral-800 hover:text-white"}`}
+            aria-label={close}
+            title={close}
+            onClick={onClose}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
 
 function detectBrowserLanguage(): Language {
   if (typeof navigator === "undefined") return "ja";
@@ -68,6 +129,12 @@ function isVerifiedPremiumUser(user: User | null): user is User {
 
 export default function Home() {
   const isDebugMode = useDebugMode();
+  const {
+    authResolved: premiumAuthResolved,
+    authUser: premiumAuthUser,
+    studyActive,
+    studyProgress,
+  } = useStudyRuntime();
   const physics = useRef<PhysicsCanvasHandle>(null);
   const [counts, setCounts] = useState<TomatoCounts>({ normal: 0, gold: 0 });
   const [goldenTomatoes, setGoldenTomatoes] = useState(0);
@@ -79,6 +146,8 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [autoSwitchPremiumInfoOpen, setAutoSwitchPremiumInfoOpen] = useState(false);
+  const [boostPremiumInfoOpen, setBoostPremiumInfoOpen] = useState(false);
+  const [boostModeEnabled, setBoostModeEnabled] = useState(false);
   const [language, setLanguage] = useState<Language>("ja");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [hydrated, setHydrated] = useState(false);
@@ -94,8 +163,6 @@ export default function Home() {
   const [pendingItemReward, setPendingItemReward] = useState<BuffKey | null>(null);
   const [isBonusBreakMode, setIsBonusBreakMode] = useState(false);
   const [verifiedPremiumAccess, setVerifiedPremiumAccess] = useState(false);
-  const [premiumAuthUser, setPremiumAuthUser] = useState<User | null>(() => auth?.currentUser ?? null);
-  const [premiumAuthResolved, setPremiumAuthResolved] = useState(false);
   const [devPremiumState, setDevPremiumState] = useState<DevPremiumState>("standard");
   const isPremium = IS_DEVELOPMENT
     ? devPremiumState === "premium"
@@ -142,10 +209,7 @@ export default function Home() {
     onOwnerSessionChange: resetOwnerRuntimeState,
   });
   const canMutateGameData = gameDataSync.readyForGameMutations;
-  const studyProgress = useStudyProgress({
-    authUser: isVerifiedPremiumUser(premiumAuthUser) ? premiumAuthUser : null,
-    authResolved: premiumAuthResolved,
-  });
+  const canUseBoostMode = hasBoostModeAccess(isPremium, canMutateGameData);
   gameMutationAllowedRef.current = canMutateGameData;
   useEffect(() => {
     try {
@@ -173,18 +237,8 @@ export default function Home() {
     document.documentElement.lang = language;
   }, [language]);
   useEffect(() => {
-    if (!auth) {
-      setPremiumAuthUser(null);
-      setVerifiedPremiumAccess(false);
-      setPremiumAuthResolved(true);
-      return;
-    }
-    return onAuthStateChanged(auth, (nextUser) => {
-      setPremiumAuthUser(nextUser);
-      setVerifiedPremiumAccess(false);
-      setPremiumAuthResolved(true);
-    });
-  }, []);
+    setVerifiedPremiumAccess(false);
+  }, [premiumAuthUser]);
   useEffect(() => {
     if (!premiumAuthResolved) return;
     if (!isVerifiedPremiumUser(premiumAuthUser)) {
@@ -285,7 +339,7 @@ export default function Home() {
   }, []);
   const awardTomato = useCallback(() => {
     if (!gameMutationAllowedRef.current) return;
-    if (document.hidden) return;
+    if (document.hidden || studyActive) return;
     if (isDebugMode && debugUfoMode) return;
     const baseGoldenChance = isBonusBreakMode ? BONUS_BREAK_GOLDEN_CHANCE : SUPPLY_GOLDEN_CHANCE;
     const goldenChance = activeBuffs.goldBoost ? baseGoldenChance * 2 : baseGoldenChance;
@@ -297,7 +351,7 @@ export default function Home() {
       return next;
     });
     physics.current?.drop(golden);
-  }, [activeBuffs.goldBoost, debugUfoMode, isBonusBreakMode, isDebugMode]);
+  }, [activeBuffs.goldBoost, debugUfoMode, isBonusBreakMode, isDebugMode, studyActive]);
   const recordBonusTomato = useCallback((golden: boolean) => {
     if (!gameMutationAllowedRef.current) return;
     setCounts((current) => {
@@ -430,7 +484,7 @@ export default function Home() {
   }, [timer.start]);
   useEffect(() => {
     const handleSpaceToggle = (event: KeyboardEvent) => {
-      if (!canMutateGameData || event.code !== "Space" || event.repeat || rewardOpen || rewardWatching) return;
+      if (studyActive || !canMutateGameData || event.code !== "Space" || event.repeat || rewardOpen || rewardWatching) return;
       const target = event.target;
       if (target instanceof HTMLElement
         && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName))) return;
@@ -440,7 +494,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleSpaceToggle);
     return () => window.removeEventListener("keydown", handleSpaceToggle);
-  }, [canMutateGameData, pauseTomatoCycle, resumeTomatoCycle, rewardOpen, rewardWatching, timer.running]);
+  }, [canMutateGameData, pauseTomatoCycle, resumeTomatoCycle, rewardOpen, rewardWatching, studyActive, timer.running]);
   const confirmBreakReset = () => timer.mode !== "break" || window.confirm(
     language === "ja"
       ? "現在の休憩時間（ボーナス）がリセットされますが、よろしいですか？"
@@ -469,7 +523,12 @@ export default function Home() {
     }
   }, [isDebugMode]);
   useEffect(() => {
-    if (isPremium) setAutoSwitchPremiumInfoOpen(false);
+    if (isPremium) {
+      setAutoSwitchPremiumInfoOpen(false);
+      setBoostPremiumInfoOpen(false);
+      return;
+    }
+    setBoostModeEnabled(false);
   }, [isPremium]);
   useEffect(() => {
     if (timer.mode === "break" && timer.remaining === 0) clearBonusBreakState();
@@ -492,7 +551,7 @@ export default function Home() {
   useEffect(() => {
     if (!canMutateGameData || !isBonusBreakMode || timer.mode !== "break" || !timer.running) return;
     const bonusSupplyTimer = window.setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || studyActive) return;
       const goldenChance = activeBuffs.goldBoost
         ? BONUS_BREAK_GOLDEN_CHANCE * 2
         : BONUS_BREAK_GOLDEN_CHANCE;
@@ -506,7 +565,7 @@ export default function Home() {
       physics.current?.drop(golden);
     }, 1_500);
     return () => window.clearInterval(bonusSupplyTimer);
-  }, [activeBuffs.goldBoost, canMutateGameData, isBonusBreakMode, timer.mode, timer.running]);
+  }, [activeBuffs.goldBoost, canMutateGameData, isBonusBreakMode, studyActive, timer.mode, timer.running]);
   useEffect(() => {
     if (!canMutateGameData || (timer.mode === "break" && !isBonusBreakMode)) return;
     let previousBuffTickAt = Date.now();
@@ -570,12 +629,14 @@ export default function Home() {
               isUfoUnlocked={unlockedItems.ufo}
               isOctopusUnlocked={unlockedItems.octopus}
               isDebugMode={isDebugMode}
+              boostMode={canUseBoostMode && boostModeEnabled}
               debugUfoMode={isDebugMode && debugUfoMode}
               debugCatMode={isDebugMode && debugCatMode}
               soundEnabled={soundEnabled}
               isBonusBreakMode={isBonusBreakMode}
               timerMode={timer.mode}
               isTimerRunning={timer.running}
+              suspended={studyActive}
               initialMaxAltitude={maxAltitude}
               onAltitudeChange={recordAltitude}
             />
@@ -653,6 +714,42 @@ export default function Home() {
                   />
                 )}
               </span>
+              <span className="relative inline-flex shrink-0">
+                <button
+                  className={`${button} relative overflow-visible border ${boostModeEnabled && canUseBoostMode
+                    ? isBreak
+                      ? "border-violet-500/70 bg-violet-100 text-violet-800"
+                      : "border-violet-400/70 bg-violet-400/15 text-violet-200"
+                    : isBreak
+                      ? "border-neutral-300 bg-white/80 text-neutral-700"
+                      : "border-neutral-700 bg-neutral-900 text-neutral-300"}`}
+                  aria-label={`${t.header.boostMode} ${boostModeEnabled && canUseBoostMode ? t.header.on : t.header.off}`}
+                  title={t.header.boostMode}
+                  aria-pressed={boostModeEnabled && canUseBoostMode}
+                  disabled={!canUseBoostMode}
+                  onClick={() => {
+                    if (!canUseBoostMode) return;
+                    setBoostModeEnabled((current) => !current);
+                  }}
+                >
+                  <Zap size={18} fill={boostModeEnabled && canUseBoostMode ? "currentColor" : "none"} aria-hidden="true" />
+                  {!isPremium && (
+                    <span className="pointer-events-none absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full border border-emerald-300/80 bg-white text-emerald-700 shadow-sm" aria-label={t.shop.premiumExclusive}>
+                      <Gem size={9} aria-hidden="true" />
+                    </span>
+                  )}
+                </button>
+                {!isPremium && (
+                  <button
+                    type="button"
+                    className="absolute inset-0 z-10 rounded-full bg-transparent"
+                    aria-label={`${t.header.premiumFeatureTitle}: ${t.header.boostModeDescription}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={boostPremiumInfoOpen}
+                    onClick={() => setBoostPremiumInfoOpen(true)}
+                  />
+                )}
+              </span>
               {isDebugMode && (
                 <button className={`${button} border ${isBreak ? "border-emerald-500/60" : "border-red-500/60"} ${timer.debugEnabled ? isBreak ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950" : isBreak ? "bg-white/80 text-neutral-900" : "bg-neutral-900"}`} aria-label={`${t.header.debug} ${timer.debugEnabled ? t.header.on : t.header.off}`} title={t.header.debug} aria-pressed={timer.debugEnabled} onClick={timer.toggleDebug}><Zap size={18} fill={timer.debugEnabled ? "currentColor" : "none"} /></button>
               )}
@@ -716,43 +813,25 @@ export default function Home() {
           </div>
 
           {autoSwitchPremiumInfoOpen && !isPremium && (
-            <div
-              className="absolute inset-0 z-[45]"
-              role="presentation"
-              onMouseDown={() => setAutoSwitchPremiumInfoOpen(false)}
-            >
-              <section
-                className={`absolute left-4 right-4 top-[4.75rem] mx-auto max-w-xs rounded-2xl border p-4 shadow-2xl backdrop-blur-md ${isBreak ? "border-emerald-300 bg-white/95 text-neutral-950" : "border-neutral-700 bg-neutral-900/95 text-white"}`}
-                role="dialog"
-                aria-modal="false"
-                aria-labelledby="auto-switch-premium-info-title"
-                aria-describedby="auto-switch-premium-info-description"
-                onMouseDown={(event) => event.stopPropagation()}
-              >
-                <div className="flex items-start gap-3">
-                  <span className={`grid size-9 shrink-0 place-items-center rounded-full border ${isBreak ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"}`}>
-                    <Gem size={16} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h2 id="auto-switch-premium-info-title" className="text-sm font-black">
-                      {t.header.premiumFeatureTitle}
-                    </h2>
-                    <p id="auto-switch-premium-info-description" className={`mt-1 text-xs leading-relaxed ${isBreak ? "text-neutral-600" : "text-neutral-300"}`}>
-                      {t.header.autoSwitchPremiumDescription}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className={`grid size-8 shrink-0 place-items-center rounded-full transition ${isBreak ? "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900" : "text-neutral-400 hover:bg-neutral-800 hover:text-white"}`}
-                    aria-label={t.header.close}
-                    title={t.header.close}
-                    onClick={() => setAutoSwitchPremiumInfoOpen(false)}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              </section>
-            </div>
+            <PremiumFeatureNotice
+              description={t.header.autoSwitchPremiumDescription}
+              descriptionId="auto-switch-premium-info-description"
+              isBreak={isBreak}
+              language={language}
+              onClose={() => setAutoSwitchPremiumInfoOpen(false)}
+              titleId="auto-switch-premium-info-title"
+            />
+          )}
+
+          {boostPremiumInfoOpen && !isPremium && (
+            <PremiumFeatureNotice
+              description={t.header.boostModeDescription}
+              descriptionId="boost-premium-info-description"
+              isBreak={isBreak}
+              language={language}
+              onClose={() => setBoostPremiumInfoOpen(false)}
+              titleId="boost-premium-info-title"
+            />
           )}
 
           <ShopModal

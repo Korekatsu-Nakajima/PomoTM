@@ -6,7 +6,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 
 ## Current feature overview
 
-- 25分Focus／5分Break、Pause、Reset、モード切替、Premium限定の連続再生
+- 25分Focus／5分Break、Pause、Reset、モード切替、Premium限定の連続再生と視覚専用Boost Mode
 - Matter.js 0.20によるトマトの衝突、完熟、感染、破裂、Deep Core、Terrain
 - Bird、Balloon、Plane、Rocket、Satellite、UFO、Space Alien、Space Octopus、猫などの高度・ランダムイベント
 - Gold、消費アイテム、30分buff、UFO／Space Octopus永久解放
@@ -16,6 +16,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Standardの疑似Reward Video経路と、Premiumの広告なしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
 - 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計／検証済みPremium向けWeekly・Monthly分析（Repository実装。認証済みD1経路と画面はProduction未適用・未配備）
+- Homeから`/study`へのsoft navigationではparallel routeがTimer／Reward／Study Progress／Matter Worldを保持し、Timerと既存完了処理だけを継続します。Study表示中はTomato供給、Home keyboard、Canvas音声、Physics／Collision／Renderを停止し、Homeへ戻ると同じWorldから再開します。直接`/study`を開く場合やReload時に未保存Timerを復元する永続化は追加していません。
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
 
@@ -57,13 +58,13 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでStudyの日付・DST・重複排除・Current／Longest Streak・未来日除外、月間Calendar、Premium Weekly／Monthly分析の期間比較・履歴不足時の抑制と、Migrationの列・index・外部キー・制約を検証します。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでStudyの日付・DST・重複排除・Current／Longest Streak・未来日除外、月間Calendar、Premium Weekly／Monthly分析の期間比較・履歴不足時の抑制、Boost Carrierのfail-closed表示条件・同時数上限・非投下方針と、Migrationの列・index・外部キー・制約を検証します。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 
 | Path | Responsibility |
 |---|---|
-| src/app/ | static-export対象のHome、Study、layout、manifest、Privacy／Terms |
+| src/app/ | static-export対象のHome、Study、pure parallel route layout、manifest、Privacy／Terms |
 | src/components/ | Matter.js Canvas、モーダル、Shop、Premium、Study Report／Calendar、Reward |
 | src/hooks/ | timer、Guest／認証済みgame-data同期、Study履歴同期、debug mode |
 | src/lib/ | Firebase、Premium／game-data／Study API client、IANA日付集計、設定 |

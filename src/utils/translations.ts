@@ -31,6 +31,8 @@ export type TranslationDictionary = {
     autoSwitch: string;
     premiumFeatureTitle: string;
     autoSwitchPremiumDescription: string;
+    boostMode: string;
+    boostModeDescription: string;
     close: string;
     debug: string;
     shop: string;
@@ -197,7 +199,9 @@ export const translations: Record<Language, TranslationDictionary> = {
       reset: "リセット",
       autoSwitch: "自動切り替え",
       premiumFeatureTitle: "プレミアム限定機能",
-      autoSwitchPremiumDescription: "連続再生はPremiumプラン限定の機能です。",
+      autoSwitchPremiumDescription: "連続再生モードはPremiumプラン限定の機能です。",
+      boostMode: "Boost Mode",
+      boostModeDescription: " BoostモードはPremiumプラン限定の機能です。",
       close: "閉じる",
       debug: "デバッグ",
       shop: "アイテム管理",
@@ -480,6 +484,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       autoSwitch: "Auto Switch",
       premiumFeatureTitle: "Premium feature",
       autoSwitchPremiumDescription: "Continuous playback is available with the Premium plan.",
+      boostMode: "Boost Mode",
+      boostModeDescription: "Boost Mode is a Premium plan feature. It makes Tomato Carriers more lively while the timer runs. It does not change Tomato or Reward earnings.",
       close: "Close",
       debug: "Debug",
       shop: "Item Shop",
