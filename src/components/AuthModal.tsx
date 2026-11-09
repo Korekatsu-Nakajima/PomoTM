@@ -3,16 +3,20 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FirebaseError } from "firebase/app";
 import {
+  GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  linkWithCredential,
   reload,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updateProfile,
+  type AuthCredential,
 } from "firebase/auth";
 import { Eye, EyeOff, LockKeyhole, Mail, UserPlus, UserRound, X } from "lucide-react";
 import { auth, googleProvider } from "@/lib/firebase";
+import { linkCredentialWithoutChangingUid } from "@/lib/authLinking";
 import type { Language } from "@/utils/translations";
 
 export type EmailAuthMode = "signIn" | "signUp";
@@ -56,6 +60,8 @@ const copy = {
     popupBlocked: "ログイン画面を開けませんでした。ポップアップを許可してもう一度お試しください。",
     tooManyRequests: "試行回数が多すぎます。時間をおいてもう一度お試しください。",
     networkError: "ネットワークに接続できません。通信状態を確認してください。",
+    providerCollision: "Google と同じメールアドレスの既存アカウントがあります。既存のメールとパスワードでログインすると、Firebase UID を変えずに Google を連携します。",
+    linkingFailed: "Google アカウントを安全に連携できませんでした。既存データは統合・変更されていません。",
     genericError: "認証に失敗しました。時間をおいてもう一度お試しください。",
     processing: "処理中…",
   },
@@ -88,6 +94,8 @@ const copy = {
     popupBlocked: "The sign-in window was blocked. Allow pop-ups and try again.",
     tooManyRequests: "Too many attempts. Please wait and try again.",
     networkError: "Could not connect. Check your network and try again.",
+    providerCollision: "An existing account uses the same email. Sign in with its email and password to link Google while preserving the existing Firebase UID.",
+    linkingFailed: "Google could not be linked safely. Existing account data was not merged or changed.",
     genericError: "Authentication failed. Please try again later.",
     processing: "Working…",
   },
@@ -105,6 +113,7 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
   const [showVerificationResend, setShowVerificationResend] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [awaitingVerificationInSession, setAwaitingVerificationInSession] = useState(false);
+  const [pendingGoogleLink, setPendingGoogleLink] = useState<{ credential: AuthCredential; email: string } | null>(null);
   const onCloseRef = useRef(onClose);
   const t = copy[language];
 
@@ -114,15 +123,19 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
 
   useEffect(() => {
     if (!isOpen) return;
-    setPending(false);
-    setError(null);
-    setVerificationMessage(null);
-    setShowVerificationResend(false);
-    setResendCooldown(0);
-    setAwaitingVerificationInSession(false);
-    setName("");
-    setPassword("");
-    setShowPassword(false);
+    const timeout = window.setTimeout(() => {
+      setPending(false);
+      setError(null);
+      setVerificationMessage(null);
+      setShowVerificationResend(false);
+      setResendCooldown(0);
+      setAwaitingVerificationInSession(false);
+      setName("");
+      setPassword("");
+      setShowPassword(false);
+      setPendingGoogleLink(null);
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [isOpen]);
 
   useEffect(() => {
@@ -202,6 +215,10 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
         return t.tooManyRequests;
       case "auth/network-request-failed":
         return t.networkError;
+      case "auth/credential-already-in-use":
+      case "auth/provider-already-linked":
+      case "auth/account-exists-with-different-credential":
+        return t.linkingFailed;
       default:
         return t.genericError;
     }
@@ -219,7 +236,20 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
       await signInWithPopup(auth, googleProvider);
       onClose();
     } catch (reason) {
-      setError(getAuthenticationError(reason));
+      if (reason instanceof FirebaseError && reason.code === "auth/account-exists-with-different-credential") {
+        const credential = GoogleAuthProvider.credentialFromError(reason);
+        const collisionEmail = typeof reason.customData?.email === "string" ? reason.customData.email.trim().toLowerCase() : "";
+        if (credential && collisionEmail) {
+          setPendingGoogleLink({ credential, email: collisionEmail });
+          setMode("signIn");
+          if (collisionEmail) setEmail(collisionEmail);
+          setError(t.providerCollision);
+        } else {
+          setError(t.linkingFailed);
+        }
+      } else {
+        setError(getAuthenticationError(reason));
+      }
     } finally {
       setPending(false);
     }
@@ -284,6 +314,21 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
           setVerificationMessage(t.emailNotVerified);
           await signOut(auth);
           return;
+        }
+        if (pendingGoogleLink) {
+          try {
+            await linkCredentialWithoutChangingUid({
+              authenticatedUid: credential.user.uid,
+              authenticatedEmail: credential.user.email,
+              credentialEmail: pendingGoogleLink.email,
+              credential: pendingGoogleLink.credential,
+              link: (googleCredential) => linkWithCredential(credential.user, googleCredential),
+            });
+          } catch (reason) {
+            await signOut(auth).catch(() => undefined);
+            throw reason;
+          }
+          setPendingGoogleLink(null);
         }
         onClose();
       }

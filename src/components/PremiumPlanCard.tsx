@@ -57,9 +57,11 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
 
   useEffect(() => {
     if (!auth) {
-      setUser(null);
-      onPremiumStatusChange(false);
-      return;
+      const timeout = window.setTimeout(() => {
+        setUser(null);
+        onPremiumStatusChange(false);
+      }, 0);
+      return () => window.clearTimeout(timeout);
     }
     return onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);

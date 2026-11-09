@@ -283,6 +283,10 @@
 | `pomo_unlocked_events` | JSONの `UnlockedItems` | 各booleanをprogress側とORマージ | unlock変更時に保存。不正JSONは削除 |
 | `pomotm:game-data-owner:v1` | SHA-256で不可逆化したFirebase UIDのhex文字列 | 認証済みアカウントの端末キャッシュかを識別する。生のUIDは保存しない | アカウントデータ採用またはclaim成功時に保存し、ログアウト時にactive game keysとともに削除 |
 | `pomotm:game-data-cache:v1:<owner hash>` | JSON `{ version, revision, dirty, data }` | `data`はサーバーと同じversion 1 snapshotとして全fieldを検証 | 認証済み利用中の端末キャッシュ。未送信変更は`dirty=true`で保持し、別UIDのactive stateには流用しない |
+| `pomotm:game-data-guest-backup:v1:<owner hash>` | JSON `{ version: 1, createdAt, data }` | `data`はversion 1 game snapshotとして全fieldを読込後に再検証 | GuestとD1の競合でAccount Dataを採用する直前に書込み・読戻し検証する復旧用コピー。明示的な復旧または削除まで保持し、Device DataをD1へ正常保存した場合は削除 |
+| `pomotm:study-sessions:v1` | JSON `{ version: 1, sessions }` | UUID v4、UTC日時、1,500秒、`completed`を検証しSession IDで重複排除 | Guest Focus完了をappend-only保存。認証成功だけでは削除・移行しない |
+| `pomotm:study-session-outbox:v1:<owner hash>` | JSON `{ version: 1, sessions }` | Guest履歴と同じSession検証。keyに生UIDを含めない | 認証済み利用中の未送信SessionをUID別に保持し、成功したSession IDだけを除去 |
+| `pomotm:study-import:v1` | JSON `{ version, targetOwnerHash, timeZone, createdAt, updatedAt, nextSessionIndex, sessions }` | owner hash、IANA zone、固定Session snapshot、再開cursorを検証し、書込み直後に読戻し確認 | 明示確認後かつ最初のPOST前に作る単一の復旧transaction。別UIDへretargetせず、全POSTと最終GET成功後だけGuest元データとtransactionを除去 |
 | `pomo_saved_camera` | JSON `{ scale, offsetY }` | 有限数。scaleは0.2〜1、offsetYは0以上へclamp。無効値は復元しない | 10秒ごと、Pause、`beforeunload`、unmountで保存。無効値を自動削除はしない |
 | `pomotm_lang` | plain text `ja` または `en` | 有効値を優先。欠損・不正時はbrowser language、未知言語は英語、言語取得不能時は日本語 | 言語変更時に保存。不正値を自動削除はしない |
 | `pomotm_sound_enabled` | plain text `true` または `false` | 既定true | 変更時に保存。不正な非null値は削除してtrueへ戻す |
@@ -299,6 +303,8 @@
 - D1取得失敗時にUID別cacheを画面へ復元する場合も、active game keysへ同じowner hashを付けてアカウント所有cacheとして維持する。D1上の所有確認が完了するまでは書込み可能なaccount stateへ昇格させず、ログアウト後のGuest dataや別UIDのclaim候補として扱わない。
 - Guest／UIDのowner sessionが変わるたびにCanvasを新しいsession generationで再生成し、前sessionのMatter.js Worldとsnapshot外の現在標高を破棄する。物理パラメータやゲーム計算は変更せず、runtime stateの所有境界だけを切り替える。
 - 競合画面で端末Guestデータを選択した処理は、選択時のUID、auth generation、snapshotを固定し、D1再取得後とmutation直前に同じsessionであることを確認する。ログアウトまたはUID切替後は旧sessionの処理を中止し、切替後のStateを旧UIDへ送らない。
+- GuestとD1が併存して「アカウントのデータを使用」を選ぶ場合、active keysを上書きする前に全game snapshotをowner hash別backupへ保存して読戻し検証する。backup保存が失敗した場合はD1 snapshotを適用しない。復旧操作はbackupをDevice Data候補として既存の二択へ戻すだけで、自動mergeやD1自動上書きを行わない。
+- 複数タブではWeb Locks APIのexclusive lockを優先し、利用不能なbrowserではownerと期限を持つlocalStorage leaseを使用する。game mutationはwriter lockを保持する1タブだけに許可し、待機タブはstorage eventから表示を更新する。StudyのGuest append、UID outbox、import cleanupもexclusive lock内でread-modify-writeする。fallback leaseはtab crash後に期限切れで引継げるが、Web Locksと同等の原子的保証がないため、server側revision／Session ID冪等性を最終防御として維持する。
 
 ### 1.14 PWA・インストール誘導
 
@@ -365,7 +371,9 @@
 - 25分Focusの正常完了だけを実績として記録する。既存 `useTimer` のFocus完了コールバックへ接続し、独立したタイマーや別の完了判定は持たない。途中停止、Reset、Cancel、手動モード切替、Break／Bonus Break完了、10秒デバッグ短縮は記録対象外である。
 - 1回の完了はclientで生成したUUID Session ID、UTC ISO-8601 `completedAt`、1,500秒、`completed`状態として表す。同じSession IDはGuest localStorage、認証済み送信outbox、API再試行で維持する。
 - Guest履歴は新規key `pomotm:study-sessions:v1` にappend-onlyで保存し、既存game keyを変更しない。認証済み送信失敗はSHA-256 owner hash別の `pomotm:study-session-outbox:v1:<owner hash>` に保持し、生UIDを保存しない。
-- ログイン時はGuest履歴を100件以下のbatchで `/study-sessions` へappend-only importする。成功確認前に端末履歴を削除せず、部分失敗時は全Sessionを再送可能に保つ。D1の複合primary keyにより再送を二重計上しない。元のUTC timestampは変更しない。
+- ログイン後にGuest履歴がある場合は、認証済みAccount表示、mask済みFirebase UID、Session件数、合計Focus時間を確認画面に表示し、ユーザーの明示確認後だけ100件以下のbatchで `/study-sessions` へappend-only importする。認証成功とimport成功を同一視せず、確認前の削除・UID確定・送信を行わない。キャンセルまたは別Account選択ではGuest履歴を保持する。
+- Import確認時はGuest履歴の固定snapshotを `pomotm:study-import:v1` へ保存・読戻し検証してから送信する。各chunk成功後にcursorを保存し、network／途中chunk／最終GET失敗では元Guest履歴とtransactionを残す。Retryは未完了chunkから再開し、D1の複合primary keyにより同一Session IDを二重計上しない。全POSTとGET検証後だけimport対象IDをGuest keyから除去するため、import中に別tabで追加されたSessionは残る。元のUTC timestamp、Session ID、IANA timezone再集計を変更しない。
+- Transactionは確認したowner hashに固定し、ログアウトまたはUID切替を各chunk前後と最終確認前後で検出して停止する。別UIDのtransactionが残る場合は新Accountへのimportをblockし、同一emailを理由にretargetまたは自動mergeしない。
 - 認証済みユーザーのIANA time zoneは `users.study_time_zone` に保持する。Workerは有効なbrowser IANA zoneを受け取り、`study_time_zone IS NULL` の場合だけatomicなconditional updateで初期化する。競合端末は保存済み値を再取得し、browser zoneで上書きしない。変更UI／変更APIは今回持たない。
 - Calendarの日付、Daily／Weekly／Monthly、Current／Longest Streakは同じIANA zoneを `Intl.DateTimeFormat` へ渡してUTC timestampから算出する。固定UTC offsetは使用せずDSTを反映する。週は日曜日開始とする。
 - Current Streakはaccount zoneの当日または前日を末尾とする連続達成日数であり、それ以前で途切れていれば0。Longest Streakは全履歴の最長連続日数。1日に複数Sessionがあってもstreakは1日分である。
@@ -691,6 +699,8 @@ page.tsx
 - Firebase Web App設定は `NEXT_PUBLIC_FIREBASE_API_KEY`、`NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`、`NEXT_PUBLIC_FIREBASE_PROJECT_ID`、`NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`、`NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`、`NEXT_PUBLIC_FIREBASE_APP_ID` から読み込む。Analyticsを将来有効化する場合だけ `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` を設定する。
 - `src/lib/firebase.ts` はブラウザ上かつ必須の公開設定値が揃った場合だけFirebase Appを初期化し、既存Appがあれば再利用する。App Check公開site keyがある場合はreCAPTCHA Enterprise providerをAuthより先に一度だけ初期化する。設定済み環境では `appCheck`、`auth` と選択画面を毎回表示する `googleProvider` を共有し、環境変数未設定の静的buildでは各値をnullとしてプリレンダーを継続する。
 - Google認証は `signInWithPopup()`、メールログインは `signInWithEmailAndPassword()`、新規登録は `createUserWithEmailAndPassword()` を使用する。新規登録後は `updateProfile()` で表示名を設定する。
+- Google popupが `account-exists-with-different-credential` を返した場合だけ、Google credentialと衝突emailをAuth Modalのメモリ内に一時保持し、同じemailの既存メール／パスワードAccountへの再認証後にFirebase公式の `linkWithCredential()` でlinkする。再認証emailの完全一致とlink後のFirebase UID一致を検証し、既存UID、D1 `users.id`、Premium、Game Data、Study Historyのownerを維持する。pending credentialをlocalStorageへ保存せず、link失敗時は途中で成立したメールsessionをsign outする。
+- `credential-already-in-use`、`provider-already-linked`、link失敗では別UIDへsign-inし直したりAccount Dataをmergeしたりせず、安全な失敗を表示する。同一emailだけを根拠に異なるFirebase UIDまたはD1 rowを自動統合しない。Google／メールprovider有効状態、One-account-per-email policy、Authorized DomainsはFirebase Consoleで別途確認する。
 - メール新規登録後は `sendEmailVerification()` を実行し、送信成功時は作成直後のセッションを維持する。送信失敗時だけ安全のためサインアウトする。メールログイン後は `emailVerified` がtrueの場合だけモーダルを閉じる。
 - 未確認ユーザーの再送操作は、登録直後の同一セッションが残っていればそのUserを使用する。セッションがない場合だけメール／パスワードで一時再認証し、`sendEmailVerification()` 後にサインアウトする。成功後60秒のcooldown中は再送ボタンを無効化する。
 - Settings Modalは既存の `onAuthStateChanged()` 購読を一つだけ維持し、フォーカス・表示復帰時に未確認password userを `reload()` して最新状態へ同期する。Effect cleanupで購読とDOMイベントを解除し、未確認Userはログイン済み表示から除外する。ログアウトは `signOut(auth)` を使用する。

@@ -5,6 +5,7 @@ import { useSelectedLayoutSegment } from "next/navigation";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useStudyProgress } from "@/hooks/useStudyProgress";
 import { auth } from "@/lib/firebase";
+import { GuestStudyImportModal } from "@/components/GuestStudyImportModal";
 
 type StudyRuntimeContextValue = {
   authResolved: boolean;
@@ -38,9 +39,11 @@ export function StudyRuntimeProvider({
 
   useEffect(() => {
     if (!auth) {
-      setAuthUser(null);
-      setAuthResolved(true);
-      return;
+      const timeout = window.setTimeout(() => {
+        setAuthUser(null);
+        setAuthResolved(true);
+      }, 0);
+      return () => window.clearTimeout(timeout);
     }
     return onAuthStateChanged(auth, (user) => {
       setAuthUser(verifiedUser(user));
@@ -67,6 +70,7 @@ export function StudyRuntimeProvider({
       <div className={studyActive ? "fixed inset-0 z-[70]" : undefined}>
         {study}
       </div>
+      <GuestStudyImportModal progress={studyProgress} />
     </StudyRuntimeContext.Provider>
   );
 }

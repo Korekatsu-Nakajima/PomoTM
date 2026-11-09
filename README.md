@@ -11,7 +11,10 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Bird、Balloon、Plane、Rocket、Satellite、UFO、Space Alien、Space Octopus、猫などの高度・ランダムイベント
 - Gold、消費アイテム、30分buff、UFO／Space Octopus永久解放
 - Firebase Google／メール・パスワード認証と確認メール
-- GuestはlocalStorageを継続利用し、ログイン時にFirebase UIDへD1 game dataをclaimするリポジトリ実装（双方にデータがある場合は明示的二択）
+- GuestはlocalStorageを継続利用し、ログイン時にFirebase UIDへD1 game dataをclaimするリポジトリ実装（双方にデータがある場合は明示的二択）。Account Data選択前のGuest snapshotは検証付きbackupへ保護し、復旧または明示削除できる
+- Guest Study履歴はAccount、mask済みUID、件数、合計時間を確認してから明示importし、固定backup、100件chunk cursor、Retry、UID切替停止、Session ID冪等性で保護する
+- Google provider collisionは既存メールAccountへの本人確認後に同じFirebase UIDへlinkし、同一emailだけでUID／D1／Premium dataを自動統合しない
+- Game／Studyの複数タブ更新はWeb Locksを優先し、非対応browserでは期限付きleaseとserver revision／Session冪等性で保護する
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
 - Standardの疑似Reward Video経路と、Premiumの広告なしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
@@ -58,7 +61,7 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでStudyの日付・DST・重複排除・Current／Longest Streak・未来日除外、月間Calendar、Premium Weekly／Monthly分析の期間比較・履歴不足時の抑制、Boost Carrierのfail-closed表示条件・同時数上限・非投下方針と、Migrationの列・index・外部キー・制約を検証します。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでGuest Study確認／chunk失敗／Retry／UID切替、Game／Gold snapshot backup、Web Locks fallback lease、Firebase UIDを維持するprovider link、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak、Calendar、Premium分析、Boost Carrier、Migration schema／制約／重複・部分適用を検証します。複数tab testのlease部分は共有storage mockであり、実browser E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 

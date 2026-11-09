@@ -52,3 +52,26 @@ test("Study migration constraints reject invalid duration, status, owner, and du
   assert.throws(() => insert.run("user-b", "session-d", "2026-11-06T00:00:00.000Z", 1500, "completed"));
   database.close();
 });
+
+test("Study migration is ledger-dependent and rejects duplicate application before changing session data", () => {
+  const database = migratedDatabase();
+  assert.throws(() => database.exec(migration), /duplicate column name: study_time_zone/);
+  const sessionColumns = database.prepare("PRAGMA table_info(focus_sessions)").all();
+  assert.equal(sessionColumns.length, 6);
+  database.close();
+});
+
+test("partial application with the users column already present stops before table creation", () => {
+  const database = new DatabaseSync(":memory:");
+  database.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY NOT NULL,
+      email TEXT,
+      study_time_zone TEXT
+    );
+  `);
+  assert.throws(() => database.exec(migration), /duplicate column name: study_time_zone/);
+  const table = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'focus_sessions'").get();
+  assert.equal(table, undefined);
+  database.close();
+});

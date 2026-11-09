@@ -50,11 +50,14 @@ export function PremiumCancellationModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setStep("details");
     submittingRef.current = false;
-    setSubmitting(false);
-    setErrorMessage(null);
-    setConfirmedPremiumUntil(null);
+    const timeout = window.setTimeout(() => {
+      setStep("details");
+      setSubmitting(false);
+      setErrorMessage(null);
+      setConfirmedPremiumUntil(null);
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [isOpen]);
 
   if (!isOpen) return null;

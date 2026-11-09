@@ -64,11 +64,10 @@ export function RewardModal({
 
   useEffect(() => {
     if (!itemRewardOpen || !itemReward) {
-      setItemToastVisible(false);
-      return;
+      const timeout = window.setTimeout(() => setItemToastVisible(false), 0);
+      return () => window.clearTimeout(timeout);
     }
 
-    setItemToastVisible(false);
     const enterFrame = window.requestAnimationFrame(() => setItemToastVisible(true));
     const fadeTimer = window.setTimeout(() => setItemToastVisible(false), 1_500);
     const dismissTimer = window.setTimeout(onItemRewardDismiss, 2_000);

@@ -134,6 +134,10 @@ Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジト�
 - `users.study_time_zone`は有効なIANA zoneだけをWorkerが初回設定する。`UPDATE ... WHERE study_time_zone IS NULL RETURNING`により競合端末の一方だけが初期化し、以後browser headerで自動上書きしない。固定offsetは保存・使用しない。
 - 日付集計はUTC `completed_at`と保存済みIANA zoneから`Intl.DateTimeFormat`で算出し、DSTを反映する。Guest importでもtimestampを変更せず、account zoneで再集計する。
 - Guest履歴は端末localStorage、認証済み未送信履歴はSHA-256 owner hash別outboxへ保存する。生UID、Firebase ID token、App Check tokenはStudy storageへ保存しない。UID切替時は前所有者の表示集計を消去し、outbox hashはメモリ上のUIDが一致する場合だけ再利用する。import成功確認前にGuest／outbox記録を削除しない。
+- Guest importは、表示Account、mask済みUID、件数、合計時間への明示確認を認可境界とする。確認時にowner hash固定の復旧transactionをlocalStorageへ書込み・読戻し検証し、100件単位の各POST前後と最終GET前後で現在のFirebase UID一致を確認する。失敗、offline、logout、UID切替ではGuest元データとtransactionを保持し、別UIDへretargetしない。cleanupは全送信とGET確認後に対象Session IDだけへ限定する。
+- Google provider collisionではpending credentialと衝突emailをメモリ内だけに保持し、同じemailの既存メール／パスワードAccountの本人確認後に `linkWithCredential()` を行う。再認証emailとlink前後のFirebase UID一致を必須とし、同一emailだけによるUID／D1／Premium／Game／Studyの自動mergeを禁止する。`credential-already-in-use`等では別credentialへ自動sign-inせず、link失敗時の途中sessionはsign outする。
+- Game DataをAccount snapshotで置換する前に、Gold balance、累計Gold、tomato counts、buffs、items、unlocks、max altitudeを含むGuest snapshot全体をowner hash別backupへ保存・検証する。backup失敗時は置換を中止し、復旧は既存revision付き競合選択を再利用する。自動mergeは追加しない。
+- 複数タブのclient read-modify-writeはWeb Locks、非対応時は期限付きlocalStorage leaseで直列化する。Game mutationは単一writer tabだけへ許可し、serverのrevision／409とStudyの複合primary keyをfallback競合の最終防御とする。lease取得不能時に保護対象dataを無条件更新しない。
 - Migration `0003_study_progress.sql`はProduction未適用であり、Study Worker／frontendも未配備である。Migration適用前にStudy endpointをProductionへ公開してはならない。
 
 - Reactの通常のtext renderingを使用し、現在の `src` に `dangerouslySetInnerHTML` はない。将来HTMLを挿入する場合は信頼境界とsanitizationを別途設計する。

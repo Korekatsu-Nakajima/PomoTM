@@ -16,12 +16,12 @@ export function usePremiumEntitlement(authUser: User | null, authResolved: boole
     if (!authResolved) return;
     const generation = ++generationRef.current;
     if (!authUser) {
-      setState("standard");
-      return;
+      const timeout = window.setTimeout(() => setState("standard"), 0);
+      return () => window.clearTimeout(timeout);
     }
 
     const currentUser = authUser;
-    setState("loading");
+    const timeout = window.setTimeout(() => setState("loading"), 0);
     void fetchPremiumStatus(currentUser)
       .then((status) => {
         if (generation !== generationRef.current) return;
@@ -33,6 +33,7 @@ export function usePremiumEntitlement(authUser: User | null, authResolved: boole
       });
 
     return () => {
+      window.clearTimeout(timeout);
       generationRef.current += 1;
     };
   }, [authResolved, authUser, retryVersion]);

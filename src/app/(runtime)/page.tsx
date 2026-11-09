@@ -8,6 +8,7 @@ import { Cat, Coffee, Disc3, FastForward, Flame, Gem, Pause, Pencil, Play, Repea
 import { PhysicsCanvas, type PhysicsCanvasHandle } from "@/components/PhysicsCanvas";
 import { AuthModal } from "@/components/AuthModal";
 import { GameDataConflictModal } from "@/components/GameDataConflictModal";
+import { GameDataBackupNotice } from "@/components/GameDataBackupNotice";
 import { RewardModal } from "@/components/RewardModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShopModal } from "@/components/ShopModal";
@@ -210,34 +211,39 @@ export default function Home() {
   });
   const canMutateGameData = gameDataSync.readyForGameMutations;
   const canUseBoostMode = hasBoostModeAccess(isPremium, canMutateGameData);
-  gameMutationAllowedRef.current = canMutateGameData;
   useEffect(() => {
+    gameMutationAllowedRef.current = canMutateGameData;
+  }, [canMutateGameData]);
+  useEffect(() => {
+    let nextLanguage = detectBrowserLanguage();
     try {
       const savedLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
-      if (isLanguage(savedLanguage)) {
-        setLanguage(savedLanguage);
-        return;
-      }
+      if (isLanguage(savedLanguage)) nextLanguage = savedLanguage;
     } catch {
       // localStorageが利用できない場合もブラウザ言語の判定を続行する。
     }
-    setLanguage(detectBrowserLanguage());
+    const timeout = window.setTimeout(() => setLanguage(nextLanguage), 0);
+    return () => window.clearTimeout(timeout);
   }, []);
   useEffect(() => {
+    let nextSoundEnabled = true;
     try {
       const savedSoundEnabled = window.localStorage.getItem(SOUND_ENABLED_STORAGE_KEY);
-      if (savedSoundEnabled === "true") setSoundEnabled(true);
-      else if (savedSoundEnabled === "false") setSoundEnabled(false);
+      if (savedSoundEnabled === "true") nextSoundEnabled = true;
+      else if (savedSoundEnabled === "false") nextSoundEnabled = false;
       else if (savedSoundEnabled !== null) window.localStorage.removeItem(SOUND_ENABLED_STORAGE_KEY);
     } catch {
       // localStorageが利用できない環境では既定のONを維持する。
     }
+    const timeout = window.setTimeout(() => setSoundEnabled(nextSoundEnabled), 0);
+    return () => window.clearTimeout(timeout);
   }, []);
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
   useEffect(() => {
-    setVerifiedPremiumAccess(false);
+    const timeout = window.setTimeout(() => setVerifiedPremiumAccess(false), 0);
+    return () => window.clearTimeout(timeout);
   }, [premiumAuthUser]);
   useEffect(() => {
     if (!premiumAuthResolved) return;
@@ -468,9 +474,11 @@ export default function Home() {
     }
   }, [clearBonusBreakState, drawRandomItem, isPremium, openPendingItemReward, studyProgress.recordFocusCompletion]);
   const timer = useTimer(awardTomato, handleSessionComplete, isDebugMode, canUseAutoSwitch, !canMutateGameData);
-  timerStartRef.current = () => {
-    if (gameMutationAllowedRef.current) timer.start();
-  };
+  useEffect(() => {
+    timerStartRef.current = () => {
+      if (gameMutationAllowedRef.current) timer.start();
+    };
+  }, [timer.start]);
   useEffect(() => {
     if (!canMutateGameData || !isPremium || !rewardOpen) return;
     openPendingItemReward(true);
@@ -514,24 +522,33 @@ export default function Home() {
   };
   useEffect(() => {
     timerModeRef.current = timer.mode;
-    if (timer.mode !== "break") clearBonusBreakState();
+    if (timer.mode === "break") return;
+    const timeout = window.setTimeout(clearBonusBreakState, 0);
+    return () => window.clearTimeout(timeout);
   }, [clearBonusBreakState, timer.mode]);
   useEffect(() => {
-    if (!isDebugMode) {
+    if (isDebugMode) return;
+    const timeout = window.setTimeout(() => {
       setDebugUfoMode(false);
       setDebugCatMode(false);
-    }
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [isDebugMode]);
   useEffect(() => {
-    if (isPremium) {
-      setAutoSwitchPremiumInfoOpen(false);
-      setBoostPremiumInfoOpen(false);
-      return;
-    }
-    setBoostModeEnabled(false);
+    const timeout = window.setTimeout(() => {
+      if (isPremium) {
+        setAutoSwitchPremiumInfoOpen(false);
+        setBoostPremiumInfoOpen(false);
+      } else {
+        setBoostModeEnabled(false);
+      }
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [isPremium]);
   useEffect(() => {
-    if (timer.mode === "break" && timer.remaining === 0) clearBonusBreakState();
+    if (timer.mode !== "break" || timer.remaining !== 0) return;
+    const timeout = window.setTimeout(clearBonusBreakState, 0);
+    return () => window.clearTimeout(timeout);
   }, [clearBonusBreakState, timer.mode, timer.remaining]);
   useEffect(() => {
     if (!rewardOpen || timer.mode !== "break" || !timer.running) return;
@@ -881,6 +898,15 @@ export default function Home() {
             onUseAccount={() => void gameDataSync.useAccountData()}
             onUseDevice={() => void gameDataSync.useDeviceData()}
           />
+          {gameDataSync.backupAvailable && !gameDataSync.conflict && (
+            <GameDataBackupNotice
+              language={language}
+              isBreak={isBreak}
+              busy={gameDataSync.resolvingConflict}
+              onRestore={() => void gameDataSync.restoreGuestBackup()}
+              onDiscard={gameDataSync.discardGuestBackup}
+            />
+          )}
           {gameDataSync.syncError && !gameDataSync.conflict && (
             <button
               type="button"

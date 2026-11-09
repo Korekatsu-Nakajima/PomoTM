@@ -77,8 +77,8 @@ export function SettingsModal({
 
   useEffect(() => {
     if (!auth) {
-      setUser(null);
-      return;
+      const timeout = window.setTimeout(() => setUser(null), 0);
+      return () => window.clearTimeout(timeout);
     }
     const firebaseAuth = auth;
     let disposed = false;
@@ -120,23 +120,28 @@ export function SettingsModal({
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      setSignOutError(null);
-      return;
-    }
-    setTermsOpen(false);
-    setPrivacyOpen(false);
-    setPremiumCancellationOpen(false);
+    const timeout = window.setTimeout(() => {
+      if (isOpen) {
+        setSignOutError(null);
+      } else {
+        setTermsOpen(false);
+        setPrivacyOpen(false);
+        setPremiumCancellationOpen(false);
+      }
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !user) {
-      setPremiumStatus(null);
-      setPremiumCancellationOpen(false);
-      return;
+      const timeout = window.setTimeout(() => {
+        setPremiumStatus(null);
+        setPremiumCancellationOpen(false);
+      }, 0);
+      return () => window.clearTimeout(timeout);
     }
     let disposed = false;
-    setPremiumStatus(null);
+    const timeout = window.setTimeout(() => setPremiumStatus(null), 0);
     void fetchPremiumStatus(user)
       .then((status) => {
         if (!disposed) {
@@ -147,7 +152,10 @@ export function SettingsModal({
       .catch(() => {
         if (!disposed) setPremiumStatus(null);
       });
-    return () => { disposed = true; };
+    return () => {
+      disposed = true;
+      window.clearTimeout(timeout);
+    };
   }, [isOpen, onPremiumStatusChange, user]);
 
   if (!isOpen) return null;

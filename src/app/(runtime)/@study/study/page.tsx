@@ -48,8 +48,9 @@ export default function StudyPage() {
 
   useEffect(() => {
     const nextLanguage = initialLanguage();
-    setLanguage(nextLanguage);
     document.documentElement.lang = nextLanguage;
+    const timeout = window.setTimeout(() => setLanguage(nextLanguage), 0);
+    return () => window.clearTimeout(timeout);
   }, []);
 
   const todayKey = useMemo(
@@ -59,8 +60,11 @@ export default function StudyPage() {
 
   useEffect(() => {
     if (progress.loading) return;
-    setSelectedDate((current) => current === "1970-01-01" ? todayKey : current);
-    setMonthKey((current) => current === "1970-01" ? todayKey.slice(0, 7) : current);
+    const timeout = window.setTimeout(() => {
+      setSelectedDate((current) => current === "1970-01-01" ? todayKey : current);
+      setMonthKey((current) => current === "1970-01" ? todayKey.slice(0, 7) : current);
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [progress.loading, todayKey]);
 
   const moveMonth = (offset: -1 | 1) => {

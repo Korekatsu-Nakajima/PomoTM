@@ -45,8 +45,11 @@ export function useGoldTomatoes({ authUser, authResolved }: UseGoldTomatoesOptio
   useEffect(() => {
     if (!authResolved) return;
     const generation = ++generationRef.current;
-    setLoading(true);
-    setError(false);
+    const timeout = window.setTimeout(() => {
+      if (generation !== generationRef.current) return;
+      setLoading(true);
+      setError(false);
+    }, 0);
 
     void loadCurrentGoldenTomatoes(authUser)
       .then((nextValue) => {
@@ -62,6 +65,7 @@ export function useGoldTomatoes({ authUser, authResolved }: UseGoldTomatoesOptio
       });
 
     return () => {
+      window.clearTimeout(timeout);
       generationRef.current += 1;
     };
   }, [authResolved, authUser, retryVersion]);
