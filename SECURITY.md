@@ -1,6 +1,6 @@
 # PomoTM セキュリティ運用方針
 
-最終コード・設定確認日: 2026-11-06
+最終コード・設定確認日: 2026-11-17
 
 本書は5つの正本ドキュメント群のうちセキュリティ境界を担当する。アプリケーション挙動は `SPECIFICATION.md`、Production実態は `docs/PRODUCTION_INFRASTRUCTURE.md`、導入は `README.md`、変更手順は `AGENTS.md` を正とする。
 
@@ -12,7 +12,7 @@
 - 認証通信はFirebase Web SDKによるFirebase Authenticationへの直接通信である。Google popup、メール／パスワードログイン、登録、確認メール送信、ユーザー再読込を利用する。
 - Premium購入・状態確認・期末解約予約時だけ、静的クライアントは公開設定 `NEXT_PUBLIC_PREMIUM_API_BASE_URL` の `/checkout` / `/premium` / `/premium/cancel` を `fetch` する。Firebase ID tokenとApp Check tokenはAuthorization用に送るが、localStorageへ独自保存しない。
 - 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesは2026-10-22 JSTにProduction Version 6へ配備済みである。
-- Study Progressのリポジトリ実装は同じAPI originの `/study-progress` / `/study-sessions` を使用する。clientはUIDを送らず、Workerが検証済みFirebase ID tokenから所有者を確定する。Study routes、`users.study_time_zone`、`focus_sessions`はProduction未配備・未適用であり、CURRENT VERIFIEDではない。
+- Study Progressのリポジトリ実装は同じAPI originの `/study-progress` / `/study-sessions` を使用する。clientはUIDを送らず、Workerが検証済みFirebase ID tokenから所有者を確定する。`users.study_time_zone`と`focus_sessions`のProduction schemaは2026-11-17 JSTに適用・read-only検証済みだが、Study routesとfrontendは未配備であり、Productionで利用可能とは扱わない。
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID` に有効な公開Measurement IDが設定されたbuildは、Root LayoutからGoogle Analytics 4のGoogle tagを一度だけ読み込み、標準アクセス解析データをGoogleへ送信する。Measurement IDは公開識別子でありsecretではないが、PomoTM独自イベント、Firebase ID token、App Check token、Firebase UID、メールアドレス、ゲームデータをGA4へ送信しない。
 - 現在、Cloudflare DashboardのRate Limiting設定済みとは判定しない。UIのボタン無効化、確認メール再送の60秒cooldown、localStorage値はセキュリティ上のRate Limitとして扱わない。
 - `GET /premium` はHTTP methodだけを理由にREAD-ONLY監査へ使用しない。現在のWorker実装はユーザー行のupsertと、期限切れ時のPremium状態クリアを行い得る。Repositoryの `GET /study-progress` も、Production配備後はユーザー行のupsertと未設定タイムゾーンの初回設定を行い得る。`POST /checkout`、`POST /premium/cancel`、`POST /study-sessions`、`POST /webhook` もD1または外部サービスを変更し得る。
@@ -139,7 +139,7 @@ Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジト�
 - Game DataをAccount snapshotで置換する前に、Gold balance、累計Gold、tomato counts、buffs、items、unlocks、max altitudeを含むGuest snapshot全体をowner hash別backupへ保存・検証する。backup失敗時は置換を中止し、復旧は既存revision付き競合選択を再利用する。自動mergeは追加しない。
 - Active Game Dataはowner hashとgenerationを含む単一のcanonical localStorage snapshotへatomic commit・読戻し検証してから既存keyへ互換mirrorする。待機tabは現在の認証ownerに一致したcanonical storage eventだけを採用し、途中write、破損、別UID、古いevent payloadをStateへ反映しない。canonical commit失敗時は直前の正常generationとGuest backupを保持する。
 - 複数タブのclient read-modify-writeはWeb Locksで直列化する。localStorage leaseは原子的fencingを保証できないため実行経路から除外し、Web Locks非対応／取得失敗時はGame mutationとStudy journal移送／import／cleanupをfail-closedにする。serverのrevision／409とStudyの複合primary keyは維持するが、client single-writer保証の代替とは扱わない。
-- Migration `0003_study_progress.sql`はProduction未適用であり、Study Worker／frontendも未配備である。Migration適用前にStudy endpointをProductionへ公開してはならない。
+- Migration `0003_study_progress.sql`は2026-11-17 JSTにProduction適用・read-only検証済みである。Study Worker／frontendは未配備であり、schema適用済みだけを理由にendpointがProductionで利用可能とは扱わない。APIを先に配備し、認証境界とbindingを再確認してからfrontendを配備する。
 
 - Reactの通常のtext renderingを使用し、現在の `src` に `dangerouslySetInnerHTML` はない。将来HTMLを挿入する場合は信頼境界とsanitizationを別途設計する。
 - アプリ独自のCookie認証やsession Cookieは使用せず、Premium APIはBearer形式のFirebase ID tokenとApp Check tokenを必須とする。このため通常のCookie自動送信型CSRFを主要な認証モデルとはしないが、完全一致Origin検証を外したり、tokenをURLへ移したりしてはならない。

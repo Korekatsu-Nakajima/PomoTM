@@ -18,7 +18,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
 - Standardの疑似Reward Video経路と、Premiumの広告なしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
-- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計／検証済みPremium向けWeekly・Monthly分析（Repository実装。認証済みD1経路と画面はProduction未適用・未配備）
+- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計／検証済みPremium向けWeekly・Monthly分析（Repository実装。Production D1 schemaは適用済み、認証済みAPI経路と画面は未配備）
 - Homeから`/study`へのsoft navigationではparallel routeがTimer／Reward／Study Progress／Matter Worldを保持し、Timerと既存完了処理だけを継続します。Study表示中はTomato供給、Home keyboard、Canvas音声、Physics／Collision／Renderを停止し、Homeへ戻ると同じWorldから再開します。直接`/study`を開く場合やReload時に未保存Timerを復元する永続化は追加していません。
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
@@ -93,13 +93,13 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
         ↓ D1 binding: DB
     Account B / pomo-db
 
-FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで既存7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）を確認し、2026-10-22 JSTに承認済みの`migrations/0002_game_progress.sql`だけを適用して`game_progress`を追加しました。Production D1の8 application tablesと、`game_progress`を含むschema／index／foreign keyはCURRENT VERIFIEDです。2026-10-04 JSTの既存table集計row countは監査時点の観測値であり、永続的な仕様値ではありません。Production regionとD1内の恒久的なmigration履歴は引き続き未確認です。
+FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで既存7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）を確認し、2026-10-22 JSTに`migrations/0002_game_progress.sql`を適用して`game_progress`を追加しました。2026-11-17 JSTには`migrations/0003_study_progress.sql`を適用し、`users.study_time_zone`、9番目の`focus_sessions`、PK／FK／CHECK／indexをread-onlyで再確認しました。Production D1の9 application tablesはCURRENT VERIFIEDです。row countは各監査時点の観測値であり、永続的な仕様値ではありません。D1内の恒久的なmigration履歴は引き続き未確認です。
 
 2026-09-28にリポジトリへ追加した`game_progress` migrationは、2026-10-22 JSTにAccount BのProduction `pomo-db`へ適用し、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認しました。同日にAPI Worker Version 6を先行配備し、`DB` binding、Secret bindingの存在、100% traffic、未認証`/game-data`の401を確認した後、Frontend Version 28を配備しました。公開assetsにProduction API、game-data、App Check、GA4のmarkerがあり、Test D1 markerがないことを確認しています。認証済みの保存・復元E2EはProductionユーザーデータを変更し得るため未実施です。
 
 リポジトリ設定とlive状態を混同しないでください。2026-10-06のrepository変更でfrontend configを `wrangler.production.json` と `wrangler.test.json` へ分離し、Production deploy入口からtest D1 bindingを除外しました。2026-10-22 JSTのFrontend Version 28は`wrangler.production.json`だけを使用し、100% traffic、両Custom DomainのHTTP 200、D1その他のbindingなしを確認しました。Production API Version 6は`/premium/cancel`に加えて`/game-data`と`/game-data/claim`を公開します。実契約を使う購入・解約E2E、認証済みgame-data E2E、現VersionでのGA4 Realtime受信は未実施です。次回deploy前にも [Production infrastructure record](docs/PRODUCTION_INFRASTRUCTURE.md) の差分と許可条件を確認してください。
 
-2026-11-06のStudy Progress変更はRepositoryのみです。`migrations/0003_study_progress.sql`、`users.study_time_zone`、`focus_sessions`、Study API routes、`/study` frontendはProduction未適用・未配備であり、上記CURRENT VERIFIED Version 6／28と8-table inventoryは変わりません。
+2026-11-06に追加したStudy Progressのうち、`migrations/0003_study_progress.sql`は2026-11-17 JSTにAccount BのProduction `pomo-db`へ適用・read-only postflight検証済みです。`users.study_time_zone`と`focus_sessions`を含む9-table inventoryはCURRENT VERIFIEDですが、Study API routesと`/study` frontendは未配備で、Production WorkerはVersion 6／28のままです。
 
 2026-11-09のdata integrity remediationもRepositoryのみです。Focus pending journal、Account Linking hydration gate、Web Locks非対応時のfail-closed、Study POSTのexact D1 receipt、owner付きatomic Game snapshotはProduction未配備です。Migration／schemaは変更せず、ProductionのWorker／Frontend versionとruntime behaviorはNOT VERIFIEDのままです。
 
