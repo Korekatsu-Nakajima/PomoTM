@@ -342,12 +342,12 @@
 - `subscriptions` はStripe provider、決済status、customer／price ID、期間、期末解約、キャンセル日時、最後に反映したStripe event時刻を保持する。古いWebhookが遅れて到着した場合は新しい状態を上書きしない。ユーザー削除時は関連行も削除する。
 - `stripe_webhook_events` は処理済みStripe event IDを保持し、Webhook再送を冪等に処理する。処理失敗時はevent IDを削除し、Stripeの再送で再実行できるようにする。
 - `game_progress` はFirebase UIDをprimary key兼`users.id`への外部キーとし、version 1の検証済みgame snapshot JSON、1以上のrevision、作成・更新日時を1ユーザー1行で保持する。revisionは楽観的排他制御に使用する。`migrations/0002_game_progress.sql` は2026-10-22 JSTにProductionへ適用され、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認した。同日のProduction API Version 6とFrontend Version 28への配備により利用可能となったが、認証済み保存・復元E2EはNOT VERIFIEDである。
-- `focus_sessions` は認証済みFirebase UID、client生成Session ID、UTC ISO-8601完了日時、1,500秒のFocus時間、`completed`状態、作成日時を保持する。複合primary key `(user_id, session_id)` と `users(id)` への `ON DELETE CASCADE` によりユーザー分離とappend-only冪等性を保証する。`migrations/0003_study_progress.sql` は2026-11-17 JSTにProductionへ適用され、`users.study_time_zone`、同table、CHECK／PK／FK、indexをread-onlyで再確認した。Study API Workerとfrontendは未配備である。
+- `focus_sessions` は認証済みFirebase UID、client生成Session ID、UTC ISO-8601完了日時、1,500秒のFocus時間、`completed`状態、作成日時を保持する。複合primary key `(user_id, session_id)` と `users(id)` への `ON DELETE CASCADE` によりユーザー分離とappend-only冪等性を保証する。`migrations/0003_study_progress.sql` は2026-11-17 JSTにProductionへ適用され、`users.study_time_zone`、同table、CHECK／PK／FK、indexをread-onlyで再確認した。同日にStudy API Workerとfrontendをbackend-firstで配備したが、認証済みE2EはNOT VERIFIEDである。
 - `src/types/db.ts` は各テーブルの行型、Insert/Update型、Subscription status unionを提供する。`isUserPremium()` はフラグに加えて期限切れも検査し、期限NULLの有効フラグは無期限として扱う。
 - `schema.sql` は新規DB構築用の正規定義であり、既存の本番D1へ推測で適用しない。既存テーブルへ反映する場合は、本番schemaを取得して差分マイグレーションを別途作成・レビューしてから実行する。
 - `migrations/0001_stripe_webhook_events.sql` が意図する`subscriptions.stripe_event_created`、`stripe_webhook_events`、関連indexは2026-10-04 JSTのlive schemaでCURRENT VERIFIEDである。ただしProductionに`d1_migrations`履歴がないため、その実ファイルが適用経路だったかはNOT VERIFIEDである。
 - `migrations/0002_game_progress.sql` は`game_progress`追加の差分であり、SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089` のファイルだけを2026-10-22 JSTにProductionへ適用し、READ-ONLY再検証済みである。Productionに`d1_migrations` tableがないため、D1内の恒久的なmigration履歴はNOT VERIFIEDである。
-- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`、`game_progress`、`focus_sessions` の9 application tablesと、`users.study_time_zone`がCURRENT VERIFIEDである。Migration 0003のschema適用と、Study API／frontendの配備・利用可能性は別状態であり、API Version 6とfrontend Version 28にはStudy機能が未配備である。正確な列と分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
+- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`、`game_progress`、`focus_sessions` の9 application tablesと、`users.study_time_zone`がCURRENT VERIFIEDである。2026-11-17 JSTにStudy API／frontendも配備し、未認証Study routeが認証前に401となることを確認した。認証済み同期E2EはNOT VERIFIEDであり、正確なVersion IDと状態分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
 
 ### 1.17 Cloudflare静的Assetsデプロイ
 
@@ -363,7 +363,7 @@
 - 2026-10-06のrepository変更で、Production Worker名・Custom Domainとtest D1 bindingを同居させていたルート `wrangler.json` は廃止し、上記2configへ分離した。2026-10-08 JSTに `wrangler.production.json` を使ったfrontend deployを実施し、Version ID `8f1029bf-674d-4822-921a-3e7edf7059d2`が100% traffic、両Production Custom Domain、D1その他のbindingなしであることをread-onlyで確認した。Test config、Test D1、Stripe API Worker、Production D1は変更していない。Stripe Secretはfrontend設定へ置かない。
 - Stripe連携は `workers/stripe-api/wrangler.jsonc` の別Worker `pomo-tm-stripe-api`へ分離する。同設定はProductionをAccount B、`env.test`をAccount Aへ明示的に固定し、Productionの `DB` → `pomo-db` bindingとtest environmentの `DB` → `pomo-db-test` bindingを記載する。secret値は設定ファイルへ含めない。`npm run stripe-worker:dry-run` は `--env=""` でtop-level Production dry-runへ委譲し、Testは `npm run stripe-worker:dry-run:test` で `--env test` を明示する。
 - 現在のクライアントアプリは静的export可能な構成を維持する。Server Actions、リクエスト依存の動的Route Handler、SSR必須APIを追加する場合は、静的配備との互換性を事前に再評価する。
-- リポジトリのAPI Workerは `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/study-progress`、`/study-sessions`、`/webhook` を実装する。Webhook以外は完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とする。Study routesはリポジトリ実装のみでProduction未配備である。
+- リポジトリのAPI Workerは `/checkout`、`/premium`、`/premium/cancel`、`/game-data`、`/game-data/claim`、`/study-progress`、`/study-sessions`、`/webhook` を実装する。Webhook以外は完全一致CORS origin、Firebase ID token、Firebase App Check tokenを必須とする。Study routesは2026-11-17 JSTにProduction配備済みで、未認証GET／POSTは401で拒否することを確認した。
 - `GET /game-data`は認証済みUID自身のsnapshotまたは`data=null`を返す。`POST /game-data/claim`は既存行を上書きしないinsert-only処理、`PUT /game-data`は`expectedRevision`一致時だけrevisionを増加し、同じatomicな`UPDATE ... RETURNING`が返した今回のsnapshot/revisionを応答する。いずれもclientからUIDを受け取らず、payloadは8KiB以下、version、非負の安全な整数count、buff、unlock、標高等をWorker側でも検証する。
 - `/checkout` はサーバー設定済みPriceだけを使用し、実際にactive・JPY・240円・月額であることをStripe APIで再検証する。クライアントからPrice IDや金額を受け取らない。
 - Firebase UIDはStripe CustomerおよびSubscription metadataの `firebase_uid` に保存する。D1の `users.id` と `subscriptions.user_id` も同じUIDとし、クライアント指定user IDは使用しない。
@@ -388,7 +388,7 @@
 - HomeとStudyは共有runtime内の確認済みFirebase Userと単一の`useStudyProgress` instanceを参照する。Study表示中の完了記録は同じStateへ反映され、別のStudy Progress storeや保存形式を追加しない。
 - Premium Personalized Study ReportはWeekly／Monthlyを切り替え、総時間、完了Session、Active Days、期間内Longest Streak、経過日数あたりの平均、同じ経過日数の前期間比較、日別または週別推移、曜日傾向、記録に基づく短いInsightと次期間Recommendationを表示する。履歴がない場合は分析不能を明示し、存在しない傾向を生成しない。Free／Guestには説明と既存Checkout／Auth導線を表示する。
 - 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。POST成功応答は同じ認証UIDのD1 rowを再照合した`verifiedSessionIds`を含み、全件一致しなければ409を返す。
-- `migrations/0003_study_progress.sql`は2026-11-17 JSTにProduction適用・read-only postflight検証済みである。Study APIと`/study` UIはRepository実装のまま未配備であり、Productionで利用可能とは扱わない。
+- `migrations/0003_study_progress.sql`は2026-11-17 JSTにProduction適用・read-only postflight検証済みである。同日にStudy APIと`/study` UIをProduction配備し、公開artifactと未認証境界を確認した。実ユーザーによる認証済み同期・Focus完了E2EはNOT VERIFIEDである。
 
 ## 2. UI / レイアウト仕様（崩してはいけない要素）
 

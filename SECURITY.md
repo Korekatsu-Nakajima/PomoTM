@@ -12,7 +12,7 @@
 - 認証通信はFirebase Web SDKによるFirebase Authenticationへの直接通信である。Google popup、メール／パスワードログイン、登録、確認メール送信、ユーザー再読込を利用する。
 - Premium購入・状態確認・期末解約予約時だけ、静的クライアントは公開設定 `NEXT_PUBLIC_PREMIUM_API_BASE_URL` の `/checkout` / `/premium` / `/premium/cancel` を `fetch` する。Firebase ID tokenとApp Check tokenはAuthorization用に送るが、localStorageへ独自保存しない。
 - 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesは2026-10-22 JSTにProduction Version 6へ配備済みである。
-- Study Progressのリポジトリ実装は同じAPI originの `/study-progress` / `/study-sessions` を使用する。clientはUIDを送らず、Workerが検証済みFirebase ID tokenから所有者を確定する。`users.study_time_zone`と`focus_sessions`のProduction schemaは2026-11-17 JSTに適用・read-only検証済みだが、Study routesとfrontendは未配備であり、Productionで利用可能とは扱わない。
+- Study Progressは同じAPI originの `/study-progress` / `/study-sessions` を使用する。clientはUIDを送らず、Workerが検証済みFirebase ID tokenから所有者を確定する。`users.study_time_zone`と`focus_sessions`のProduction schema、Study routes、frontendは2026-11-17 JSTに配備・read-only検証済みである。未認証Study GET／POSTはD1処理前に401で拒否することを確認したが、認証済みE2EはNOT VERIFIEDである。
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID` に有効な公開Measurement IDが設定されたbuildは、Root LayoutからGoogle Analytics 4のGoogle tagを一度だけ読み込み、標準アクセス解析データをGoogleへ送信する。Measurement IDは公開識別子でありsecretではないが、PomoTM独自イベント、Firebase ID token、App Check token、Firebase UID、メールアドレス、ゲームデータをGA4へ送信しない。
 - 現在、Cloudflare DashboardのRate Limiting設定済みとは判定しない。UIのボタン無効化、確認メール再送の60秒cooldown、localStorage値はセキュリティ上のRate Limitとして扱わない。
 - `GET /premium` はHTTP methodだけを理由にREAD-ONLY監査へ使用しない。現在のWorker実装はユーザー行のupsertと、期限切れ時のPremium状態クリアを行い得る。Repositoryの `GET /study-progress` も、Production配備後はユーザー行のupsertと未設定タイムゾーンの初回設定を行い得る。`POST /checkout`、`POST /premium/cancel`、`POST /study-sessions`、`POST /webhook` もD1または外部サービスを変更し得る。
@@ -64,7 +64,7 @@ Identity PlatformのApp Check連携は公式資料上Pre-GA条件が示される
 
 ## 3. Cloudflare側の防御
 
-静的Assets Worker `pomo-tm` は `./out` を配信する。Production Version 6のAPI Workerが現在公開するendpointは従来のPremium、game-data、Webhook経路だけであり、Repositoryに追加したStudy routesはProduction未配備である。ProductionのVersion、endpoint、bindingは `docs/PRODUCTION_INFRASTRUCTURE.md` の状態分類に従う。
+静的Assets Worker `pomo-tm` は `./out` を配信する。Production API WorkerはPremium、game-data、Study、Webhook経路を公開する。Studyを含むWebhook以外の認証対象routeは完全一致Origin、Firebase ID token、App Check tokenを要求する。ProductionのVersion、endpoint、bindingは `docs/PRODUCTION_INFRASTRUCTURE.md` の状態分類に従う。
 
 - `/checkout`、`/premium`、`/premium/cancel` は完全一致CORS origin、Firebase Authentication、Firebase App Checkをすべて検証する。
 - `/checkout` はクライアントから金額・Price ID・UIDを受け取らず、Worker環境のPriceをStripe APIでJPY 240円・月額として再検証する。
@@ -139,7 +139,7 @@ Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジト�
 - Game DataをAccount snapshotで置換する前に、Gold balance、累計Gold、tomato counts、buffs、items、unlocks、max altitudeを含むGuest snapshot全体をowner hash別backupへ保存・検証する。backup失敗時は置換を中止し、復旧は既存revision付き競合選択を再利用する。自動mergeは追加しない。
 - Active Game Dataはowner hashとgenerationを含む単一のcanonical localStorage snapshotへatomic commit・読戻し検証してから既存keyへ互換mirrorする。待機tabは現在の認証ownerに一致したcanonical storage eventだけを採用し、途中write、破損、別UID、古いevent payloadをStateへ反映しない。canonical commit失敗時は直前の正常generationとGuest backupを保持する。
 - 複数タブのclient read-modify-writeはWeb Locksで直列化する。localStorage leaseは原子的fencingを保証できないため実行経路から除外し、Web Locks非対応／取得失敗時はGame mutationとStudy journal移送／import／cleanupをfail-closedにする。serverのrevision／409とStudyの複合primary keyは維持するが、client single-writer保証の代替とは扱わない。
-- Migration `0003_study_progress.sql`は2026-11-17 JSTにProduction適用・read-only検証済みである。Study Worker／frontendは未配備であり、schema適用済みだけを理由にendpointがProductionで利用可能とは扱わない。APIを先に配備し、認証境界とbindingを再確認してからfrontendを配備する。
+- Migration `0003_study_progress.sql`、Study Worker、frontendは2026-11-17 JSTにbackend-firstでProduction適用・配備済みである。API Version、D1 binding、Secret binding名、未認証401境界を確認してからfrontendを配備した。認証済みStudy E2Eは未実施であり、実ユーザーデータを監査目的で変更しない。
 
 - Reactの通常のtext renderingを使用し、現在の `src` に `dangerouslySetInnerHTML` はない。将来HTMLを挿入する場合は信頼境界とsanitizationを別途設計する。
 - アプリ独自のCookie認証やsession Cookieは使用せず、Premium APIはBearer形式のFirebase ID tokenとApp Check tokenを必須とする。このため通常のCookie自動送信型CSRFを主要な認証モデルとはしないが、完全一致Origin検証を外したり、tokenをURLへ移したりしてはならない。
