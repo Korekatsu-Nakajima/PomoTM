@@ -15,6 +15,7 @@ import {
   type AuthCredential,
 } from "firebase/auth";
 import { Eye, EyeOff, LockKeyhole, Mail, UserPlus, UserRound, X } from "lucide-react";
+import { beginAccountLinking, finishAccountLinking } from "@/lib/authLifecycle";
 import { auth, googleProvider } from "@/lib/firebase";
 import { linkCredentialWithoutChangingUid } from "@/lib/authLinking";
 import type { Language } from "@/utils/translations";
@@ -116,6 +117,10 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
   const [pendingGoogleLink, setPendingGoogleLink] = useState<{ credential: AuthCredential; email: string } | null>(null);
   const onCloseRef = useRef(onClose);
   const t = copy[language];
+  const closeModal = () => {
+    setPendingGoogleLink(null);
+    onClose();
+  };
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -234,7 +239,7 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
     setError(null);
     try {
       await signInWithPopup(auth, googleProvider);
-      onClose();
+      closeModal();
     } catch (reason) {
       if (reason instanceof FirebaseError && reason.code === "auth/account-exists-with-different-credential") {
         const credential = GoogleAuthProvider.credentialFromError(reason);
@@ -307,30 +312,45 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
           throw reason;
         }
       } else {
-        const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
-        if (!credential.user.emailVerified) {
-          setAwaitingVerificationInSession(false);
-          setShowVerificationResend(true);
-          setVerificationMessage(t.emailNotVerified);
-          await signOut(auth);
-          return;
-        }
-        if (pendingGoogleLink) {
-          try {
-            await linkCredentialWithoutChangingUid({
-              authenticatedUid: credential.user.uid,
-              authenticatedEmail: credential.user.email,
-              credentialEmail: pendingGoogleLink.email,
-              credential: pendingGoogleLink.credential,
-              link: (googleCredential) => linkWithCredential(credential.user, googleCredential),
-            });
-          } catch (reason) {
-            await signOut(auth).catch(() => undefined);
-            throw reason;
+        const linkingToken = pendingGoogleLink ? beginAccountLinking() : null;
+        let linkingCanFinish = true;
+        try {
+          const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+          if (!credential.user.emailVerified) {
+            setAwaitingVerificationInSession(false);
+            setShowVerificationResend(true);
+            setVerificationMessage(t.emailNotVerified);
+            try {
+              await signOut(auth);
+            } catch (reason) {
+              linkingCanFinish = false;
+              throw reason;
+            }
+            return;
           }
-          setPendingGoogleLink(null);
+          if (pendingGoogleLink) {
+            try {
+              await linkCredentialWithoutChangingUid({
+                authenticatedUid: credential.user.uid,
+                authenticatedEmail: credential.user.email,
+                credentialEmail: pendingGoogleLink.email,
+                credential: pendingGoogleLink.credential,
+                link: (googleCredential) => linkWithCredential(credential.user, googleCredential),
+              });
+            } catch (reason) {
+              try {
+                await signOut(auth);
+              } catch {
+                linkingCanFinish = false;
+              }
+              throw reason;
+            }
+            setPendingGoogleLink(null);
+          }
+          closeModal();
+        } finally {
+          if (linkingToken && linkingCanFinish) finishAccountLinking(linkingToken);
         }
-        onClose();
       }
     } catch (reason) {
       setError(getAuthenticationError(reason));
@@ -366,7 +386,7 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
       }
       await reload(verificationUser);
       if (verificationUser.emailVerified) {
-        onClose();
+        closeModal();
         return;
       }
       try {
@@ -401,7 +421,7 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
     <div
       className={`absolute inset-0 z-[80] grid place-items-center overflow-y-auto p-4 backdrop-blur-md ${isBreak ? "bg-neutral-200/85" : "bg-neutral-950/85"}`}
       role="presentation"
-      onMouseDown={onClose}
+      onMouseDown={closeModal}
     >
       <section
         className={`my-auto w-full max-w-md rounded-3xl border p-6 shadow-2xl ${cardClass}`}
@@ -424,7 +444,7 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
             aria-label={t.closeLabel}
             title={t.closeLabel}
             disabled={pending}
-            onClick={onClose}
+            onClick={closeModal}
           >
             <X size={18} />
           </button>
@@ -577,7 +597,7 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
           type="button"
           className={`mt-5 w-full rounded-2xl border px-4 py-3 text-sm font-bold transition ${secondaryButtonClass}`}
           disabled={pending}
-          onClick={onClose}
+          onClick={closeModal}
         >
           {t.close}
         </button>

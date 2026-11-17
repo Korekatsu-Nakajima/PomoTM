@@ -16,6 +16,13 @@ import {
   type GameDataSnapshot,
 } from "@/lib/gameData";
 import { preserveGuestGameData, readGameDataBackup, removeGameDataBackup } from "@/lib/gameDataBackup";
+import {
+  ACTIVE_GAME_SNAPSHOT_STORAGE_KEY,
+  commitGameSnapshot,
+  readCommittedGameSnapshot,
+  readCommittedGameSnapshotForOwner,
+} from "@/lib/gameSnapshotStorage";
+import { hashUserId } from "@/lib/ownerHash";
 import type { ActiveBuffs, BuffRemaining, ItemCounts, SavedCameraState, UnlockedItems } from "@/types/game";
 import {
   BUFF_DURATION_SECONDS,
@@ -142,7 +149,7 @@ const readStoredCounts = (): TomatoCounts => {
   return { normal: 0, gold: 0 };
 };
 
-function readLocalGameData(): GameDataSnapshot {
+function readLegacyLocalGameData(): GameDataSnapshot {
   const counts = readStoredCounts();
   let progress: StoredProgress | null = null;
   try {
@@ -226,7 +233,12 @@ function hasMeaningfulGameData(data: GameDataSnapshot): boolean {
   return !gameDataSnapshotsEqual(data, EMPTY_GAME_DATA);
 }
 
-function writeLocalGameData(data: GameDataSnapshot) {
+function writeLocalGameData(data: GameDataSnapshot, ownerHash: string | null): boolean {
+  try {
+    commitGameSnapshot(localStorage, ownerHash, data, isGameDataSnapshot);
+  } catch {
+    return false;
+  }
   saveLocalStorage(CONFIG.storageKey, data.counts);
   saveLocalStorage(PROGRESS_STORAGE_KEY, {
     goldenTomatoes: data.goldenTomatoes,
@@ -242,9 +254,15 @@ function writeLocalGameData(data: GameDataSnapshot) {
   saveLocalStorage(MAX_ALTITUDE_STORAGE_KEY, data.maxAltitude);
   saveLocalStorage(TOTAL_GOLD_TOMATOES_STORAGE_KEY, data.totalGoldTomatoes);
   saveLocalStorage(UNLOCKED_EVENTS_STORAGE_KEY, data.unlockedItems);
+  return true;
 }
 
 function clearActiveGameData() {
+  try {
+    commitGameSnapshot(localStorage, null, EMPTY_GAME_DATA, isGameDataSnapshot);
+  } catch {
+    return;
+  }
   for (const key of GAME_STORAGE_KEYS) {
     try {
       localStorage.removeItem(key);
@@ -300,14 +318,12 @@ function writeAccountCache(ownerHash: string, data: GameDataSnapshot, revision: 
   saveLocalStorage(cacheKey(ownerHash), { version: 1, revision, dirty, data } satisfies AccountCache);
 }
 
-async function hashUserId(uid: string): Promise<string> {
-  const bytes = new TextEncoder().encode(uid);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 export async function loadCurrentGoldenTomatoes(authUser: User | null): Promise<number> {
-  if (!authUser) return readLocalGameData().goldenTomatoes;
+  if (!authUser) {
+    const committed = readCommittedGameSnapshot(localStorage, isGameDataSnapshot);
+    if (committed) return readCommittedGameSnapshotForOwner(localStorage, null, isGameDataSnapshot)?.data.goldenTomatoes ?? 0;
+    return readLegacyLocalGameData().goldenTomatoes;
+  }
 
   const ownerHash = await hashUserId(authUser.uid);
   const cached = readAccountCache(ownerHash);
@@ -430,6 +446,7 @@ export function useGameStorage({
   const currentSnapshotRef = useRef<GameDataSnapshot>(EMPTY_GAME_DATA);
   const accountOwnedRef = useRef(false);
   const ownerHashRef = useRef<string | null>(null);
+  const expectedActiveOwnerRef = useRef<string | null | undefined>(undefined);
   const revisionRef = useRef<number | null>(null);
   const lastSyncedRef = useRef<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -454,17 +471,21 @@ export function useGameStorage({
     setUnlockedItems(data.unlockedItems);
     setMaxAltitude(data.maxAltitude);
     setTotalGoldTomatoes(data.totalGoldTomatoes);
-    if (persist) writeLocalGameData(data);
+    if (persist && !writeLocalGameData(data, ownerHashRef.current)) setSyncError(true);
   }, [setActiveBuffs, setBuffRemaining, setCounts, setGoldenTomatoes, setItemCounts, setMaxAltitude, setTotalGoldTomatoes, setUnlockedItems]);
 
   const establishOwnership = useCallback((ownerHash: string, accountData: AccountGameData) => {
+    if (!writeLocalGameData(accountData.data, ownerHash)) {
+      throw new Error("Account game snapshot could not be committed locally.");
+    }
     ownerHashRef.current = ownerHash;
+    expectedActiveOwnerRef.current = ownerHash;
     revisionRef.current = accountData.revision;
     accountOwnedRef.current = true;
     lastSyncedRef.current = JSON.stringify(accountData.data);
     writeOwnerHash(ownerHash);
     writeAccountCache(ownerHash, accountData.data, accountData.revision, false);
-    applySnapshot(accountData.data);
+    applySnapshot(accountData.data, false);
     setConflict(null);
     setConflictOpen(false);
     setSyncError(false);
@@ -494,16 +515,22 @@ export function useGameStorage({
     });
     accountOwnedRef.current = false;
     ownerHashRef.current = null;
+    expectedActiveOwnerRef.current = undefined;
     revisionRef.current = null;
     lastSyncedRef.current = null;
 
     const initialize = async () => {
-      const storedOwnerHash = readOwnerHash();
-      let localData = readLocalGameData();
+      const committed = readCommittedGameSnapshot(localStorage, isGameDataSnapshot);
+      const storedOwnerHash = committed?.ownerHash ?? readOwnerHash();
+      let localData = committed?.data ?? readLegacyLocalGameData();
       let localDataExists = hasMeaningfulGameData(localData);
 
+      const targetOwnerHash = authUser ? await hashUserId(authUser.uid) : null;
+      if (generation !== generationRef.current) return;
+      expectedActiveOwnerRef.current = targetOwnerHash;
+
       if (!writer) {
-        applySnapshot(localData, false);
+        applySnapshot(storedOwnerHash === targetOwnerHash ? localData : EMPTY_GAME_DATA, false);
         setHydrated(true);
         setReadyIdentity(sessionIdentity);
         return;
@@ -521,8 +548,8 @@ export function useGameStorage({
         return;
       }
 
-      const ownerHash = await hashUserId(authUser.uid);
-      if (generation !== generationRef.current) return;
+      const ownerHash = targetOwnerHash;
+      if (!ownerHash) return;
       setBackupAvailable(Boolean(readGameDataBackup(localStorage, ownerHash, isGameDataSnapshot)));
       const targetCache = readAccountCache(ownerHash);
       const activeBelongsToTarget = storedOwnerHash === ownerHash;
@@ -638,8 +665,12 @@ export function useGameStorage({
   useEffect(() => {
     if (writer) return;
     const mirrorLatest = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage || !event.key || !GAME_STORAGE_KEYS.includes(event.key as (typeof GAME_STORAGE_KEYS)[number])) return;
-      applySnapshot(readLocalGameData(), false);
+      if (event.storageArea !== localStorage || event.key !== ACTIVE_GAME_SNAPSHOT_STORAGE_KEY) return;
+      const expectedOwner = expectedActiveOwnerRef.current;
+      if (expectedOwner === undefined) return;
+      const committed = readCommittedGameSnapshotForOwner(localStorage, expectedOwner, isGameDataSnapshot);
+      if (!committed) return;
+      applySnapshot(committed.data, false);
       setHydrated(true);
     };
     window.addEventListener("storage", mirrorLatest);
@@ -721,7 +752,7 @@ export function useGameStorage({
       totalGoldTomatoes,
     );
     currentSnapshotRef.current = snapshot;
-    writeLocalGameData(snapshot);
+    if (!writeLocalGameData(snapshot, ownerHashRef.current)) setSyncError(true);
     const ownerHash = ownerHashRef.current;
     const revision = revisionRef.current;
     if (!authUser || !ownerHash || !revision || conflict) return;
@@ -736,7 +767,7 @@ export function useGameStorage({
   }, [activeBuffs, authUser, buffRemaining, conflict, counts, goldenTomatoes, hydrated, itemCounts, maxAltitude, totalGoldTomatoes, unlockedItems, writer]);
 
   const useAccountData = useCallback(async () => {
-    if (!authUser || !conflict || resolvingConflict) return;
+    if (!authUser || !conflict || resolvingConflict || !writer) return;
     const operationUser = authUser;
     const operationUid = operationUser.uid;
     const generation = generationRef.current;
@@ -756,10 +787,10 @@ export function useGameStorage({
     } finally {
       if (isOperationCurrent(operationUid, generation)) setResolvingConflict(false);
     }
-  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict]);
+  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict, writer]);
 
   const useDeviceData = useCallback(async () => {
-    if (!authUser || !conflict || resolvingConflict) return;
+    if (!authUser || !conflict || resolvingConflict || !writer) return;
     const operationUser = authUser;
     const operationUid = operationUser.uid;
     const generation = generationRef.current;
@@ -794,7 +825,7 @@ export function useGameStorage({
     } finally {
       if (isOperationCurrent(operationUid, generation)) setResolvingConflict(false);
     }
-  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict]);
+  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict, writer]);
 
   const restoreGuestBackup = useCallback(async () => {
     if (!authUser || resolvingConflict || !writer) return;

@@ -3,17 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import { withExclusiveBrowserLock } from "@/lib/browserLock";
+import { hashUserId, hashUserIdSync } from "@/lib/ownerHash";
 import { appendAccountFocusSessions, createFocusSessionRecord, fetchAccountStudyProgress } from "@/lib/studyProgress";
 import { createStudyImportTransaction, executeStudyImport, retainUnimportedSessions, STUDY_IMPORT_STORAGE_KEY, type StudyImportTransaction } from "@/lib/studyImport";
-import { aggregateStudySessions, FOCUS_SESSION_DURATION_SECONDS, isValidIanaTimeZone, summarizeStudyDaily, type FocusSessionRecord, type StudyProgressData } from "@/lib/studyProgressCore";
+import { ACCOUNT_OUTBOX_PREFIX, drainPendingFocusSessions, GUEST_STUDY_STORAGE_KEY, isFocusSessionRecord, readStoredStudySessions, stagePendingFocusSession, uniqueStudySessions, writeStoredStudySessions } from "@/lib/studyPersistence";
+import { aggregateStudySessions, isValidIanaTimeZone, summarizeStudyDaily, type FocusSessionRecord, type StudyProgressData } from "@/lib/studyProgressCore";
 
-export const GUEST_STUDY_STORAGE_KEY = "pomotm:study-sessions:v1";
-const ACCOUNT_OUTBOX_PREFIX = "pomotm:study-session-outbox:v1:";
 const STUDY_STORAGE_LOCK = "study-storage";
-const MAX_STORED_SESSIONS = 50_000;
 const EMPTY_PROGRESS: StudyProgressData = { timeZone: "UTC", daily: [], summary: { totalFocusSessions: 0, totalFocusSeconds: 0, activeStudyDays: 0, currentStreak: 0, longestStreak: 0 } };
 
-type StoredSessions = { version: 1; sessions: FocusSessionRecord[] };
 type UseStudyProgressOptions = { authUser: User | null; authResolved: boolean };
 
 export type GuestStudyImportRequest = {
@@ -45,40 +43,9 @@ function browserTimeZone(): string {
   return "UTC";
 }
 
-function isFocusSessionRecord(value: unknown): value is FocusSessionRecord {
-  if (!value || typeof value !== "object") return false;
-  const session = value as Partial<FocusSessionRecord>;
-  return typeof session.sessionId === "string"
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(session.sessionId)
-    && typeof session.completedAt === "string"
-    && Number.isFinite(Date.parse(session.completedAt))
-    && session.focusDurationSeconds === FOCUS_SESSION_DURATION_SECONDS
-    && session.completionStatus === "completed";
-}
-
-function uniqueSessions(sessions: readonly FocusSessionRecord[]): FocusSessionRecord[] {
-  return [...new Map(sessions.map((session) => [session.sessionId, session])).values()].slice(-MAX_STORED_SESSIONS);
-}
-
-export function readStoredStudySessions(storage: Storage, key: string): FocusSessionRecord[] {
-  try {
-    const value: unknown = JSON.parse(storage.getItem(key) ?? "null");
-    if (!value || typeof value !== "object") return [];
-    const stored = value as Partial<StoredSessions>;
-    if (stored.version !== 1 || !Array.isArray(stored.sessions)) return [];
-    return uniqueSessions(stored.sessions.filter(isFocusSessionRecord));
-  } catch {
-    return [];
-  }
-}
-
-function writeStoredSessions(storage: Storage, key: string, sessions: readonly FocusSessionRecord[]): void {
-  storage.setItem(key, JSON.stringify({ version: 1, sessions: uniqueSessions(sessions) } satisfies StoredSessions));
-}
-
 function removeStoredSessionIds(storage: Storage, key: string, importedIds: ReadonlySet<string>): void {
   const remaining = retainUnimportedSessions(readStoredStudySessions(storage, key), importedIds);
-  if (remaining.length > 0) writeStoredSessions(storage, key, remaining);
+  if (remaining.length > 0) writeStoredStudySessions(storage, key, remaining);
   else storage.removeItem(key);
 }
 
@@ -91,7 +58,7 @@ function readImportTransaction(storage: Storage): StudyImportTransaction | null 
       || !isValidIanaTimeZone(value.timeZone) || typeof value.createdAt !== "string" || typeof value.updatedAt !== "string"
       || !Number.isSafeInteger(value.nextSessionIndex) || Number(value.nextSessionIndex) < 0 || !Array.isArray(value.sessions)
       || !value.sessions.every(isFocusSessionRecord) || Number(value.nextSessionIndex) > value.sessions.length) return null;
-    return { ...value, sessions: uniqueSessions(value.sessions) } as StudyImportTransaction;
+    return { ...value, sessions: uniqueStudySessions(value.sessions) } as StudyImportTransaction;
   } catch {
     return null;
   }
@@ -104,11 +71,6 @@ function writeImportTransaction(storage: Storage, transaction: StudyImportTransa
     || verified.sessions.some((session, index) => session.sessionId !== transaction.sessions[index]?.sessionId)) {
     throw new Error("Guest study backup could not be verified.");
   }
-}
-
-async function hashUserId(uid: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(uid));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function makeImportRequest(user: User, sessions: readonly FocusSessionRecord[], status: GuestStudyImportRequest["status"]): GuestStudyImportRequest {
@@ -165,10 +127,16 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
       progressOwnerUidRef.current = null;
       ownerHashRef.current = null;
       dismissedUidRef.current = null;
-      queueMicrotask(() => {
-        if (generation !== generationRef.current) return;
+      void withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => (
+        drainPendingFocusSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY)
+      )).then((guestSessions) => {
+        if (generation !== generationRef.current || authUserRef.current) return;
         setGuestImport(null);
-        setProgress(aggregateStudySessions(readStoredStudySessions(localStorage, GUEST_STUDY_STORAGE_KEY), currentBrowserTimeZone));
+        setProgress(aggregateStudySessions(guestSessions, currentBrowserTimeZone));
+        setLoading(false);
+      }).catch(() => {
+        if (generation !== generationRef.current || authUserRef.current) return;
+        setSyncError(true);
         setLoading(false);
       });
       return;
@@ -190,14 +158,18 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
       const ownerHash = await hashUserId(currentUser.uid);
       if (generation !== generationRef.current || authUserRef.current?.uid !== currentUser.uid) return;
       ownerHashRef.current = { uid: currentUser.uid, hash: ownerHash };
+      const guestSessions = await withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => (
+        drainPendingFocusSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY)
+      ));
+      if (generation !== generationRef.current || authUserRef.current?.uid !== currentUser.uid) return;
       const transaction = readImportTransaction(localStorage);
-      const importSessions = transaction?.targetOwnerHash === ownerHash ? transaction.sessions : readStoredStudySessions(localStorage, GUEST_STUDY_STORAGE_KEY);
+      const importSessions = transaction?.targetOwnerHash === ownerHash ? transaction.sessions : guestSessions;
       if (transaction && transaction.targetOwnerHash !== ownerHash) setGuestImport(makeImportRequest(currentUser, transaction.sessions, "blocked-by-another-account"));
       else if (importSessions.length > 0 && dismissedUidRef.current !== currentUser.uid) setGuestImport(makeImportRequest(currentUser, importSessions, "awaiting-confirmation"));
 
       const outboxKey = `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`;
       await withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => {
-        const pendingSessions = readStoredStudySessions(localStorage, outboxKey);
+        const pendingSessions = drainPendingFocusSessions(localStorage, ownerHash, outboxKey);
         for (let index = 0; index < pendingSessions.length; index += 100) {
           if (authUserRef.current?.uid !== currentUser.uid) return;
           await appendAccountFocusSessions(currentUser, currentBrowserTimeZone, pendingSessions.slice(index, index + 100));
@@ -240,7 +212,7 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
         const verifiedProgress = await executeStudyImport(transaction, {
           targetOwnerHash: currentOwnerHash,
           isTargetCurrent: () => authUserRef.current?.uid === currentUser.uid,
-          upload: (sessions) => appendAccountFocusSessions(currentUser, transaction.timeZone, sessions).then(() => undefined),
+          upload: (sessions) => appendAccountFocusSessions(currentUser, transaction.timeZone, sessions),
           verify: () => fetchAccountStudyProgress(currentUser, transaction.timeZone),
           persist: (updated) => writeImportTransaction(localStorage, updated),
         });
@@ -264,24 +236,30 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
   const recordFocusCompletion = useCallback(() => {
     const session = createFocusSessionRecord();
     const operationUser = authUserRef.current;
+    const ownerHash = operationUser
+      ? ownerHashRef.current?.uid === operationUser.uid
+        ? ownerHashRef.current.hash
+        : hashUserIdSync(operationUser.uid)
+      : null;
+    try {
+      stagePendingFocusSession(localStorage, ownerHash, session);
+    } catch {
+      setSyncError(true);
+    }
     void withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => {
       if (!operationUser) {
-        const sessions = [...readStoredStudySessions(localStorage, GUEST_STUDY_STORAGE_KEY), session];
-        writeStoredSessions(localStorage, GUEST_STUDY_STORAGE_KEY, sessions);
+        const sessions = drainPendingFocusSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY);
         if (authUserRef.current) return;
         const zone = browserTimeZone();
         timeZoneRef.current = zone;
         setProgress(aggregateStudySessions(sessions, zone));
         return;
       }
-      if (authUserRef.current?.uid !== operationUser.uid) return;
-      const currentOwnerHash = ownerHashRef.current;
-      const ownerHash = currentOwnerHash?.uid === operationUser.uid ? currentOwnerHash.hash : await hashUserId(operationUser.uid);
-      if (authUserRef.current?.uid !== operationUser.uid) return;
+      if (!ownerHash) throw new Error("Authenticated study session owner is unavailable.");
       const outboxKey = `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`;
-      writeStoredSessions(localStorage, outboxKey, [...readStoredStudySessions(localStorage, outboxKey), session]);
+      drainPendingFocusSessions(localStorage, ownerHash, outboxKey);
       ownerHashRef.current = { uid: operationUser.uid, hash: ownerHash };
-      setRetryVersion((value) => value + 1);
+      if (authUserRef.current?.uid === operationUser.uid) setRetryVersion((value) => value + 1);
     }).catch(() => setSyncError(true));
   }, []);
 

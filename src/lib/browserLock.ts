@@ -11,26 +11,10 @@ type BrowserLocks = {
 };
 
 export type BrowserLockOptions = {
-  storage?: LockStorage;
   locks?: BrowserLocks | null;
-  now?: () => number;
-  sleep?: (milliseconds: number) => Promise<void>;
-  leaseMilliseconds?: number;
-  timeoutMilliseconds?: number;
-  owner?: string;
 };
 
-const LEASE_PREFIX = "pomotm:lock:v1:";
 const DEFAULT_LEASE_MILLISECONDS = 15_000;
-const DEFAULT_TIMEOUT_MILLISECONDS = 10_000;
-
-function randomOwner(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  }
-}
 
 function parseLease(value: string | null): LeaseRecord | null {
   if (!value) return null;
@@ -89,39 +73,5 @@ export async function withExclusiveBrowserLock<T>(
     ? ((globalThis.navigator as Navigator & { locks?: BrowserLocks }).locks ?? null)
     : options.locks;
   if (runtimeLocks) return runtimeLocks.request(name, task);
-
-  const storage = options.storage ?? globalThis.localStorage;
-  const now = options.now ?? Date.now;
-  const sleep = options.sleep ?? ((milliseconds: number) => new Promise((resolve) => {
-    setTimeout(resolve, milliseconds);
-  }));
-  const leaseMilliseconds = options.leaseMilliseconds ?? DEFAULT_LEASE_MILLISECONDS;
-  const timeoutMilliseconds = options.timeoutMilliseconds ?? DEFAULT_TIMEOUT_MILLISECONDS;
-  const owner = options.owner ?? randomOwner();
-  const key = `${LEASE_PREFIX}${name}`;
-  const deadline = now() + timeoutMilliseconds;
-
-  while (!tryAcquireStorageLease(storage, key, owner, now(), leaseMilliseconds)) {
-    if (now() >= deadline) throw new Error(`Timed out waiting for browser lock: ${name}`);
-    await sleep(50);
-  }
-
-  const heartbeat = setInterval(() => {
-    try {
-      renewStorageLease(storage, key, owner, now(), leaseMilliseconds);
-    } catch {
-      // The task performs its own ownership checks before destructive cleanup.
-    }
-  }, Math.max(250, Math.floor(leaseMilliseconds / 3)));
-
-  try {
-    return await task();
-  } finally {
-    clearInterval(heartbeat);
-    try {
-      releaseStorageLease(storage, key, owner);
-    } catch {
-      // An expired or replaced lease must never be removed by its former owner.
-    }
-  }
+  throw new Error(`Web Locks API is required for protected browser mutation: ${name}`);
 }

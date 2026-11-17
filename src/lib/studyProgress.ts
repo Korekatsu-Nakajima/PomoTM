@@ -116,7 +116,7 @@ export async function appendAccountFocusSessions(
   user: User,
   browserTimeZone: string,
   sessions: readonly FocusSessionRecord[],
-): Promise<{ timeZone: string; accepted: number }> {
+): Promise<{ timeZone: string; accepted: number; verifiedSessionIds: string[] }> {
   if (sessions.length < 1 || sessions.length > 100) {
     throw new StudyProgressApiError("invalid_study_sessions", "Study session batch size is invalid.");
   }
@@ -131,8 +131,16 @@ export async function appendAccountFocusSessions(
   if (!isRecord(payload)
     || !isValidIanaTimeZone(payload.timeZone)
     || !Number.isSafeInteger(payload.accepted)
-    || Number(payload.accepted) < 0) {
+    || Number(payload.accepted) < 0
+    || !Array.isArray(payload.verifiedSessionIds)
+    || payload.verifiedSessionIds.some((sessionId) => typeof sessionId !== "string")) {
     throw new StudyProgressApiError("invalid_study_progress_response", "Study progress API returned an invalid response.");
   }
-  return { timeZone: payload.timeZone, accepted: Number(payload.accepted) };
+  const verifiedSessionIds = payload.verifiedSessionIds as string[];
+  const expectedSessionIds = sessions.map((session) => session.sessionId);
+  if (verifiedSessionIds.length !== expectedSessionIds.length
+    || expectedSessionIds.some((sessionId) => !verifiedSessionIds.includes(sessionId))) {
+    throw new StudyProgressApiError("study_session_verification_failed", "Stored study sessions could not be verified.");
+  }
+  return { timeZone: payload.timeZone, accepted: Number(payload.accepted), verifiedSessionIds };
 }

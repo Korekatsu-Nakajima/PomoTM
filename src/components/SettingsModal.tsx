@@ -6,6 +6,7 @@ import { Languages, LogIn, LogOut, Settings, UserRound, Volume2, VolumeX, X } fr
 import { PrivacyModal } from "@/components/PrivacyModal";
 import { PremiumCancellationModal } from "@/components/PremiumCancellationModal";
 import { TermsModal } from "@/components/TermsModal";
+import { finishAccountLinkingAfterSignOut, isAccountLinkingActive, useAccountLinkingActive } from "@/lib/authLifecycle";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus, type PremiumStatus } from "@/lib/premium";
 import { translations, type Language } from "@/utils/translations";
@@ -67,6 +68,7 @@ export function SettingsModal({
   onOpenAuth,
   onPremiumStatusChange,
 }: SettingsModalProps) {
+  const accountLinking = useAccountLinkingActive();
   const [user, setUser] = useState<User | null>(() => getVerifiedDisplayUser(auth?.currentUser ?? null));
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -76,6 +78,10 @@ export function SettingsModal({
   const [premiumStatus, setPremiumStatus] = useState<PremiumStatus | null>(null);
 
   useEffect(() => {
+    if (accountLinking) {
+      const timeout = window.setTimeout(() => setUser(null), 0);
+      return () => window.clearTimeout(timeout);
+    }
     if (!auth) {
       const timeout = window.setTimeout(() => setUser(null), 0);
       return () => window.clearTimeout(timeout);
@@ -85,6 +91,10 @@ export function SettingsModal({
     let syncVersion = 0;
 
     const syncUser = async (nextUser: User | null) => {
+      if (isAccountLinkingActive()) {
+        if (nextUser) return;
+        finishAccountLinkingAfterSignOut();
+      }
       const version = ++syncVersion;
       if (nextUser) {
         const usesPasswordProvider = nextUser.providerData.some(
@@ -117,7 +127,7 @@ export function SettingsModal({
       window.removeEventListener("focus", syncCurrentUser);
       document.removeEventListener("visibilitychange", syncCurrentUserWhenVisible);
     };
-  }, []);
+  }, [accountLinking]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -144,7 +154,7 @@ export function SettingsModal({
     const timeout = window.setTimeout(() => setPremiumStatus(null), 0);
     void fetchPremiumStatus(user)
       .then((status) => {
-        if (!disposed) {
+        if (!disposed && !isAccountLinkingActive()) {
           setPremiumStatus(status);
           onPremiumStatusChange(status.isPremium);
         }
@@ -379,7 +389,7 @@ export function SettingsModal({
         onClose={() => setPremiumCancellationOpen(false)}
         isBreak={isBreak}
         language={language}
-        user={user}
+        user={accountLinking ? null : user}
         premiumUntil={premiumStatus?.premiumUntil ?? null}
         onCanceled={(status) => {
           setPremiumStatus(status);

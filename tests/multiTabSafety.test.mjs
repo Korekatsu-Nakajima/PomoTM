@@ -9,7 +9,7 @@ class MemoryStorage {
   removeItem(key) { this.values.delete(key); }
 }
 
-test("fallback lease permits only one tab owner", () => {
+test("legacy lease helper rejects a second owner in sequential storage access", () => {
   const storage = new MemoryStorage();
   assert.equal(tryAcquireStorageLease(storage, "lock", "tab-a", 0, 1000), true);
   assert.equal(tryAcquireStorageLease(storage, "lock", "tab-b", 1, 1000), false);
@@ -30,17 +30,47 @@ test("former owner cannot release a replacement lease", () => {
 });
 
 test("Web Locks path avoids the fallback storage", async () => {
-  const storage = { getItem() { throw new Error("must not read"); }, setItem() { throw new Error("must not write"); }, removeItem() {} };
   let calls = 0;
-  const result = await withExclusiveBrowserLock("test", async () => 42, { storage, locks: { async request(_name, callback) { calls += 1; return callback(); } } });
+  const result = await withExclusiveBrowserLock("test", async () => 42, { locks: { async request(_name, callback) { calls += 1; return callback(); } } });
   assert.equal(result, 42);
   assert.equal(calls, 1);
 });
 
-test("unsupported Web Locks uses and releases the fallback lease", async () => {
-  const storage = new MemoryStorage();
-  const result = await withExclusiveBrowserLock("test", async () => "done", { storage, locks: null, owner: "tab-a" });
-  assert.equal(result, "done");
-  assert.equal(storage.values.size, 0);
+test("unsupported Web Locks fails closed before protected mutation", async () => {
+  let executed = false;
+  await assert.rejects(withExclusiveBrowserLock("test", async () => {
+    executed = true;
+    return "done";
+  }, { locks: null }), /Web Locks API is required/);
+  assert.equal(executed, false);
 });
 
+test("Web Locks serialization prevents an old writer from overlapping a replacement", async () => {
+  let tail = Promise.resolve();
+  const locks = {
+    request(_name, callback) {
+      const result = tail.then(callback);
+      tail = result.then(() => undefined, () => undefined);
+      return result;
+    },
+  };
+  let active = 0;
+  let maxActive = 0;
+  let releaseFirst;
+  const first = withExclusiveBrowserLock("test", async () => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => { releaseFirst = resolve; });
+    active -= 1;
+  }, { locks });
+  const second = withExclusiveBrowserLock("test", async () => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    active -= 1;
+  }, { locks });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(active, 1);
+  releaseFirst();
+  await Promise.all([first, second]);
+  assert.equal(maxActive, 1);
+});

@@ -16,7 +16,7 @@ export type StudyImportTransaction = {
 export type StudyImportDependencies = {
   targetOwnerHash: string;
   isTargetCurrent: () => boolean;
-  upload: (sessions: readonly FocusSessionRecord[]) => Promise<void>;
+  upload: (sessions: readonly FocusSessionRecord[]) => Promise<{ verifiedSessionIds: string[] }>;
   verify: () => Promise<StudyProgressData>;
   persist: (transaction: StudyImportTransaction) => void;
   now?: () => string;
@@ -70,8 +70,13 @@ export async function executeStudyImport(
   for (let index = transaction.nextSessionIndex; index < transaction.sessions.length; index += STUDY_IMPORT_CHUNK_SIZE) {
     assertCurrent(dependencies);
     const chunk = transaction.sessions.slice(index, index + STUDY_IMPORT_CHUNK_SIZE);
-    await dependencies.upload(chunk);
+    const receipt = await dependencies.upload(chunk);
     assertCurrent(dependencies);
+    const expectedIds = chunk.map((session) => session.sessionId);
+    if (receipt.verifiedSessionIds.length !== expectedIds.length
+      || expectedIds.some((sessionId) => !receipt.verifiedSessionIds.includes(sessionId))) {
+      throw new Error("Stored study sessions could not be verified.");
+    }
     transaction.nextSessionIndex = index + chunk.length;
     transaction.updatedAt = now();
     dependencies.persist(transaction);

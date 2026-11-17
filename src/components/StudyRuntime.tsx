@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { useSelectedLayoutSegment } from "next/navigation";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useStudyProgress } from "@/hooks/useStudyProgress";
+import { finishAccountLinkingAfterSignOut, isAccountLinkingActive, useAccountLinkingActive } from "@/lib/authLifecycle";
 import { auth } from "@/lib/firebase";
 import { GuestStudyImportModal } from "@/components/GuestStudyImportModal";
 
@@ -33,11 +34,16 @@ export function StudyRuntimeProvider({
 }) {
   const studySegment = useSelectedLayoutSegment("study");
   const studyActive = studySegment === "study";
+  const accountLinking = useAccountLinkingActive();
   const [authUser, setAuthUser] = useState<User | null>(() => verifiedUser(auth?.currentUser ?? null));
   const [authResolved, setAuthResolved] = useState(false);
   const studyProgress = useStudyProgress({ authUser, authResolved });
 
   useEffect(() => {
+    if (accountLinking) {
+      queueMicrotask(() => setAuthResolved(false));
+      return;
+    }
     if (!auth) {
       const timeout = window.setTimeout(() => {
         setAuthUser(null);
@@ -46,10 +52,14 @@ export function StudyRuntimeProvider({
       return () => window.clearTimeout(timeout);
     }
     return onAuthStateChanged(auth, (user) => {
+      if (isAccountLinkingActive()) {
+        if (user) return;
+        finishAccountLinkingAfterSignOut();
+      }
       setAuthUser(verifiedUser(user));
       setAuthResolved(true);
     });
-  }, []);
+  }, [accountLinking]);
 
   const value = useMemo<StudyRuntimeContextValue>(() => ({
     authResolved,

@@ -5,6 +5,7 @@ import {
   type FocusSessionRecord,
 } from "../../../src/lib/studyProgressCore";
 import { verifyStripeSignature } from "./stripeSignature";
+import { verifyStoredStudySessions } from "./studyVerification";
 
 type DatabaseValue = string | number | null | ArrayBuffer;
 
@@ -666,7 +667,11 @@ async function handleStudySessionAppend(request: Request, env: Env, origin: stri
     session.focusDurationSeconds,
   )));
   const accepted = results.reduce((total, result) => total + (result.meta?.changes ?? 0), 0);
-  return jsonResponse({ timeZone, accepted }, 200, origin);
+  const verifiedSessionIds = await verifyStoredStudySessions(database, user.uid, sessions);
+  if (verifiedSessionIds.length !== sessions.length) {
+    throw new HttpError(409, "study_session_verification_failed", "Stored study sessions do not match the submitted batch.");
+  }
+  return jsonResponse({ timeZone, accepted, verifiedSessionIds }, 200, origin);
 }
 
 async function findStripeCustomerId(database: D1Database, env: Env, user: VerifiedUser): Promise<string> {

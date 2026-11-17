@@ -12,9 +12,9 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Gold、消費アイテム、30分buff、UFO／Space Octopus永久解放
 - Firebase Google／メール・パスワード認証と確認メール
 - GuestはlocalStorageを継続利用し、ログイン時にFirebase UIDへD1 game dataをclaimするリポジトリ実装（双方にデータがある場合は明示的二択）。Account Data選択前のGuest snapshotは検証付きbackupへ保護し、復旧または明示削除できる
-- Guest Study履歴はAccount、mask済みUID、件数、合計時間を確認してから明示importし、固定backup、100件chunk cursor、Retry、UID切替停止、Session ID冪等性で保護する
-- Google provider collisionは既存メールAccountへの本人確認後に同じFirebase UIDへlinkし、同一emailだけでUID／D1／Premium dataを自動統合しない
-- Game／Studyの複数タブ更新はWeb Locksを優先し、非対応browserでは期限付きleaseとserver revision／Session冪等性で保護する
+- Guest Study履歴はFocus完了直後のowner別pending journal、明示import確認、固定backup、100件chunk cursor、D1のSession ID／内容receipt、Retry、UID切替停止、Session ID冪等性で保護する
+- Google provider collisionは既存メールAccountへの本人確認後に同じFirebase UIDへlinkし、link完了まではGame／Study／Premium hydrationをapplication-wideに停止する。同一emailだけでUID／D1／Premium dataを自動統合しない
+- Game／Studyの複数タブ更新はWeb Locksで直列化し、非対応browserでは保護対象mutationをfail-closedにする。Gameはowner付き単一canonical snapshotをatomic commitし、従来localStorage keyを互換mirrorとして維持する
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
 - Standardの疑似Reward Video経路と、Premiumの広告なしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
@@ -61,7 +61,7 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでGuest Study確認／chunk失敗／Retry／UID切替、Game／Gold snapshot backup、Web Locks fallback lease、Firebase UIDを維持するprovider link、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak、Calendar、Premium分析、Boost Carrier、Migration schema／制約／重複・部分適用を検証します。複数tab testのlease部分は共有storage mockであり、実browser E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでFocus pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak、Calendar、Premium分析、Boost Carrier、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 
@@ -100,6 +100,8 @@ FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続�
 リポジトリ設定とlive状態を混同しないでください。2026-10-06のrepository変更でfrontend configを `wrangler.production.json` と `wrangler.test.json` へ分離し、Production deploy入口からtest D1 bindingを除外しました。2026-10-22 JSTのFrontend Version 28は`wrangler.production.json`だけを使用し、100% traffic、両Custom DomainのHTTP 200、D1その他のbindingなしを確認しました。Production API Version 6は`/premium/cancel`に加えて`/game-data`と`/game-data/claim`を公開します。実契約を使う購入・解約E2E、認証済みgame-data E2E、現VersionでのGA4 Realtime受信は未実施です。次回deploy前にも [Production infrastructure record](docs/PRODUCTION_INFRASTRUCTURE.md) の差分と許可条件を確認してください。
 
 2026-11-06のStudy Progress変更はRepositoryのみです。`migrations/0003_study_progress.sql`、`users.study_time_zone`、`focus_sessions`、Study API routes、`/study` frontendはProduction未適用・未配備であり、上記CURRENT VERIFIED Version 6／28と8-table inventoryは変わりません。
+
+2026-11-09のdata integrity remediationもRepositoryのみです。Focus pending journal、Account Linking hydration gate、Web Locks非対応時のfail-closed、Study POSTのexact D1 receipt、owner付きatomic Game snapshotはProduction未配備です。Migration／schemaは変更せず、ProductionのWorker／Frontend versionとruntime behaviorはNOT VERIFIEDのままです。
 
 ## Canonical documentation
 

@@ -282,11 +282,13 @@
 | `pomo_total_gold_tomatoes` | JSON数値 | 非負の安全な整数、その他は0 | 累計Gold State変更時に保存 |
 | `pomo_unlocked_events` | JSONの `UnlockedItems` | 各booleanをprogress側とORマージ | unlock変更時に保存。不正JSONは削除 |
 | `pomotm:game-data-owner:v1` | SHA-256で不可逆化したFirebase UIDのhex文字列 | 認証済みアカウントの端末キャッシュかを識別する。生のUIDは保存しない | アカウントデータ採用またはclaim成功時に保存し、ログアウト時にactive game keysとともに削除 |
+| `pomotm:game-data-active-snapshot:v1` | JSON `{ version: 1, generation, ownerHash, data }` | ownerはGuestの`null`またはSHA-256 UID hash。`data`は全Game／Gold fieldをversion 1 snapshotとして検証 | 一つの`setItem`でcanonical snapshotをcommitして読戻し検証してから既存game keysへ互換mirrorする。失敗時は直前のcanonical generationを維持し、別ownerのsnapshotを採用しない |
 | `pomotm:game-data-cache:v1:<owner hash>` | JSON `{ version, revision, dirty, data }` | `data`はサーバーと同じversion 1 snapshotとして全fieldを検証 | 認証済み利用中の端末キャッシュ。未送信変更は`dirty=true`で保持し、別UIDのactive stateには流用しない |
 | `pomotm:game-data-guest-backup:v1:<owner hash>` | JSON `{ version: 1, createdAt, data }` | `data`はversion 1 game snapshotとして全fieldを読込後に再検証 | GuestとD1の競合でAccount Dataを採用する直前に書込み・読戻し検証する復旧用コピー。明示的な復旧または削除まで保持し、Device DataをD1へ正常保存した場合は削除 |
 | `pomotm:study-sessions:v1` | JSON `{ version: 1, sessions }` | UUID v4、UTC日時、1,500秒、`completed`を検証しSession IDで重複排除 | Guest Focus完了をappend-only保存。認証成功だけでは削除・移行しない |
+| `pomotm:study-session-pending:v1:<guest or owner hash>:<session ID>` | JSON `{ version: 1, owner, session }` | Focus完了時に同期的に保存・読戻し検証し、生UIDを含めない | Session生成直後かつlock待機前のdurable journal。owner別Guest履歴／outboxへの保存確認後だけ削除し、lock失敗・UID切替・再読込後も同じSession IDで回収する |
 | `pomotm:study-session-outbox:v1:<owner hash>` | JSON `{ version: 1, sessions }` | Guest履歴と同じSession検証。keyに生UIDを含めない | 認証済み利用中の未送信SessionをUID別に保持し、成功したSession IDだけを除去 |
-| `pomotm:study-import:v1` | JSON `{ version, targetOwnerHash, timeZone, createdAt, updatedAt, nextSessionIndex, sessions }` | owner hash、IANA zone、固定Session snapshot、再開cursorを検証し、書込み直後に読戻し確認 | 明示確認後かつ最初のPOST前に作る単一の復旧transaction。別UIDへretargetせず、全POSTと最終GET成功後だけGuest元データとtransactionを除去 |
+| `pomotm:study-import:v1` | JSON `{ version, targetOwnerHash, timeZone, createdAt, updatedAt, nextSessionIndex, sessions }` | owner hash、IANA zone、固定Session snapshot、再開cursorを検証し、書込み直後に読戻し確認 | 明示確認後かつ最初のPOST前に作る単一の復旧transaction。別UIDへretargetせず、全chunkの対象Session ID／内容を同UIDのD1から再照合したreceiptと最終集計取得の成功後だけGuest元データとtransactionを除去 |
 | `pomo_saved_camera` | JSON `{ scale, offsetY }` | 有限数。scaleは0.2〜1、offsetYは0以上へclamp。無効値は復元しない | 10秒ごと、Pause、`beforeunload`、unmountで保存。無効値を自動削除はしない |
 | `pomotm_lang` | plain text `ja` または `en` | 有効値を優先。欠損・不正時はbrowser language、未知言語は英語、言語取得不能時は日本語 | 言語変更時に保存。不正値を自動削除はしない |
 | `pomotm_sound_enabled` | plain text `true` または `false` | 既定true | 変更時に保存。不正な非null値は削除してtrueへ戻す |
@@ -295,6 +297,7 @@
 - localStorage利用不能時は例外をUIやゲームループへ伝播させず、安全な初期値で継続する。Premium entitlement、Firebase ID token、App Check token、パスワードはアプリ独自のlocalStorageへ保存しない。
 - `counts` は親Stateと保存には使用され、`PhysicsCanvas` にPropsとして渡されるが、現在はBody復元には使用されていない。`CONFIG.maxRestoredBodies = 80` も現在参照されていない。
 - Guestは従来どおり上表のgame keysをlocalStorageへ保存する。認証済みユーザーはD1の`game_progress`を正本とし、同じkeysを画面State復元用の端末キャッシュとして使う。カメラ、言語、音、PWA promptは端末固有でありD1 snapshotへ含めない。StandardとPremiumで保存基盤を分けない。
+- Game Stateはowner付きcanonical snapshotを単一localStorage valueとして先にcommit・読戻し検証し、従来の複数keyはBackward Compatibility用mirrorとして削除せず維持する。読込と待機tabのstorage eventは有効なcanonical snapshotを優先し、owner不一致または未完了／破損snapshotを採用しない。legacy形式しかない既存利用者は従来形式を読み、writer取得後にcanonical形式へ非破壊で保存する。
 - 認証状態が確定するまでgame hydrationを開始しない。全fieldが初期値のsnapshotは、旧実装が空のkeysを自動保存していた場合もGuest進行ありとはみなさない。ログイン時に初期値ではないGuestデータだけがあれば`POST /game-data/claim`でinsert-only claimし、D1データだけがあれば`GET /game-data`のsnapshotをloadする。双方ともなければ初期snapshotをclaimする。
 - 認証ownerとsession generationが一致してgame hydrationが完了するまで、game-dataを変更するタイマー進行、供給、Reward進行、Shop消費、unlock、buff tick、Physics World更新を開始しない。実行中に再hydrateが必要になった場合、タイマーは残時間を保持して一時停止し、同じowner/sessionのhydration完了後にのみ再開する。
 - GuestデータとD1データが双方にある場合は同期を停止し、自動merge、自動上書き、自動破棄を行わない。「アカウントのデータを使用」は最新D1 snapshotを採用し、「この端末のGuestデータを使用」は最新revisionを再取得した後、明示的な`user_confirmed_replace`としてD1を更新する。Modalを閉じても双方を保持し、再度開いて選択できる。
@@ -304,7 +307,7 @@
 - Guest／UIDのowner sessionが変わるたびにCanvasを新しいsession generationで再生成し、前sessionのMatter.js Worldとsnapshot外の現在標高を破棄する。物理パラメータやゲーム計算は変更せず、runtime stateの所有境界だけを切り替える。
 - 競合画面で端末Guestデータを選択した処理は、選択時のUID、auth generation、snapshotを固定し、D1再取得後とmutation直前に同じsessionであることを確認する。ログアウトまたはUID切替後は旧sessionの処理を中止し、切替後のStateを旧UIDへ送らない。
 - GuestとD1が併存して「アカウントのデータを使用」を選ぶ場合、active keysを上書きする前に全game snapshotをowner hash別backupへ保存して読戻し検証する。backup保存が失敗した場合はD1 snapshotを適用しない。復旧操作はbackupをDevice Data候補として既存の二択へ戻すだけで、自動mergeやD1自動上書きを行わない。
-- 複数タブではWeb Locks APIのexclusive lockを優先し、利用不能なbrowserではownerと期限を持つlocalStorage leaseを使用する。game mutationはwriter lockを保持する1タブだけに許可し、待機タブはstorage eventから表示を更新する。StudyのGuest append、UID outbox、import cleanupもexclusive lock内でread-modify-writeする。fallback leaseはtab crash後に期限切れで引継げるが、Web Locksと同等の原子的保証がないため、server側revision／Session ID冪等性を最終防御として維持する。
+- 複数タブの保護対象read-modify-writeはWeb Locks APIのexclusive lockで直列化する。localStorage leaseは原子的なsingle-writer／fencingを保証できないため実行経路には使用せず、Web Locks非対応またはlock取得失敗時はGame mutation、Study journal移送／import／cleanupをfail-closedにして永続journal／backupを保持する。game mutationはwriter lockを保持する1タブだけに許可し、待機タブはowner一致したcanonical snapshotのstorage eventだけを採用する。server側revision／409とSession ID冪等性も維持するが、client排他の代替とは扱わない。
 
 ### 1.14 PWA・インストール誘導
 
@@ -372,7 +375,8 @@
 - 1回の完了はclientで生成したUUID Session ID、UTC ISO-8601 `completedAt`、1,500秒、`completed`状態として表す。同じSession IDはGuest localStorage、認証済み送信outbox、API再試行で維持する。
 - Guest履歴は新規key `pomotm:study-sessions:v1` にappend-onlyで保存し、既存game keyを変更しない。認証済み送信失敗はSHA-256 owner hash別の `pomotm:study-session-outbox:v1:<owner hash>` に保持し、生UIDを保存しない。
 - ログイン後にGuest履歴がある場合は、認証済みAccount表示、mask済みFirebase UID、Session件数、合計Focus時間を確認画面に表示し、ユーザーの明示確認後だけ100件以下のbatchで `/study-sessions` へappend-only importする。認証成功とimport成功を同一視せず、確認前の削除・UID確定・送信を行わない。キャンセルまたは別Account選択ではGuest履歴を保持する。
-- Import確認時はGuest履歴の固定snapshotを `pomotm:study-import:v1` へ保存・読戻し検証してから送信する。各chunk成功後にcursorを保存し、network／途中chunk／最終GET失敗では元Guest履歴とtransactionを残す。Retryは未完了chunkから再開し、D1の複合primary keyにより同一Session IDを二重計上しない。全POSTとGET検証後だけimport対象IDをGuest keyから除去するため、import中に別tabで追加されたSessionは残る。元のUTC timestamp、Session ID、IANA timezone再集計を変更しない。
+- Focus Session生成直後にGuestまたは同期SHA-256 owner hashへ固定した個別pending journalを最初の非同期lock待機より前に保存する。journalは対応するGuest履歴／UID outboxへの読戻し確認後だけ削除し、lock失敗、UID切替、browser再読込、送信Retryでも同じSession IDを維持する。localStorage自体の一時write失敗時はruntime内のvolatile copyから再試行するが、永続化不能のままbrowser processが終了した場合の回復は保証しない。
+- Import確認時はGuest履歴の固定snapshotを `pomotm:study-import:v1` へ保存・読戻し検証してから送信する。Workerは各POST後に検証済みFirebase UIDと対象Session IDでD1を再照合し、UTC timestamp、duration、statusまで一致したIDだけをreceiptとして返す。clientはchunk全件のexact receiptを確認した場合だけcursorを進め、Aggregate GETだけを保存証明に使用しない。network／途中chunk／receipt不一致／最終GET失敗では元Guest履歴とtransactionを残す。Retryは未完了chunkから再開し、D1の複合primary keyにより同一Session IDを二重計上しない。全receiptと最終GET成功後だけimport対象IDをGuest keyから除去するため、import中に別tabで追加されたSessionは残る。元のUTC timestamp、Session ID、IANA timezone再集計を変更しない。
 - Transactionは確認したowner hashに固定し、ログアウトまたはUID切替を各chunk前後と最終確認前後で検出して停止する。別UIDのtransactionが残る場合は新Accountへのimportをblockし、同一emailを理由にretargetまたは自動mergeしない。
 - 認証済みユーザーのIANA time zoneは `users.study_time_zone` に保持する。Workerは有効なbrowser IANA zoneを受け取り、`study_time_zone IS NULL` の場合だけatomicなconditional updateで初期化する。競合端末は保存済み値を再取得し、browser zoneで上書きしない。変更UI／変更APIは今回持たない。
 - Calendarの日付、Daily／Weekly／Monthly、Current／Longest Streakは同じIANA zoneを `Intl.DateTimeFormat` へ渡してUTC timestampから算出する。固定UTC offsetは使用せずDSTを反映する。週は日曜日開始とする。
@@ -383,7 +387,7 @@
 - Study表示中も既存`useTimer`とFocus完了callbackは継続し、正常な25分Focusは同じ経路でStudy記録とStandard／Premium Reward処理を行う。一方、通常／debug／Bonus供給、HomeのSpaceキー操作、Canvas音声、Physics、Collision、Renderは停止する。復帰時は同じWorldを再開し、suspension中も`previousFrameTime`を更新して大きなdeltaを発生させない。browser background時の既存Physics動作は変更しない。
 - HomeとStudyは共有runtime内の確認済みFirebase Userと単一の`useStudyProgress` instanceを参照する。Study表示中の完了記録は同じStateへ反映され、別のStudy Progress storeや保存形式を追加しない。
 - Premium Personalized Study ReportはWeekly／Monthlyを切り替え、総時間、完了Session、Active Days、期間内Longest Streak、経過日数あたりの平均、同じ経過日数の前期間比較、日別または週別推移、曜日傾向、記録に基づく短いInsightと次期間Recommendationを表示する。履歴がない場合は分析不能を明示し、存在しない傾向を生成しない。Free／Guestには説明と既存Checkout／Auth導線を表示する。
-- 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。
+- 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。POST成功応答は同じ認証UIDのD1 rowを再照合した`verifiedSessionIds`を含み、全件一致しなければ409を返す。
 - `migrations/0003_study_progress.sql`、Study API、`/study` UIはRepository実装であり、2026-11-06時点でProduction migration／deploy未実施である。Productionで利用可能とは扱わない。
 
 ## 2. UI / レイアウト仕様（崩してはいけない要素）
@@ -700,6 +704,7 @@ page.tsx
 - `src/lib/firebase.ts` はブラウザ上かつ必須の公開設定値が揃った場合だけFirebase Appを初期化し、既存Appがあれば再利用する。App Check公開site keyがある場合はreCAPTCHA Enterprise providerをAuthより先に一度だけ初期化する。設定済み環境では `appCheck`、`auth` と選択画面を毎回表示する `googleProvider` を共有し、環境変数未設定の静的buildでは各値をnullとしてプリレンダーを継続する。
 - Google認証は `signInWithPopup()`、メールログインは `signInWithEmailAndPassword()`、新規登録は `createUserWithEmailAndPassword()` を使用する。新規登録後は `updateProfile()` で表示名を設定する。
 - Google popupが `account-exists-with-different-credential` を返した場合だけ、Google credentialと衝突emailをAuth Modalのメモリ内に一時保持し、同じemailの既存メール／パスワードAccountへの再認証後にFirebase公式の `linkWithCredential()` でlinkする。再認証emailの完全一致とlink後のFirebase UID一致を検証し、既存UID、D1 `users.id`、Premium、Game Data、Study Historyのownerを維持する。pending credentialをlocalStorageへ保存せず、link失敗時は途中で成立したメールsessionをsign outする。
+- Provider collisionのメール再認証開始前からlink成功または確認済みsign-outまでapplication-wide linking gateを有効にする。Firebase Auth observerが途中のメールUIDを通知しても、Game claim／同期、Study import／同期、Premium hydrationは開始せず、link成功後の同一UIDを再購読してから通常hydrationを開始する。link失敗後にsign-out確認できない場合はgateをfail-closedのまま維持する。
 - `credential-already-in-use`、`provider-already-linked`、link失敗では別UIDへsign-inし直したりAccount Dataをmergeしたりせず、安全な失敗を表示する。同一emailだけを根拠に異なるFirebase UIDまたはD1 rowを自動統合しない。Google／メールprovider有効状態、One-account-per-email policy、Authorized DomainsはFirebase Consoleで別途確認する。
 - メール新規登録後は `sendEmailVerification()` を実行し、送信成功時は作成直後のセッションを維持する。送信失敗時だけ安全のためサインアウトする。メールログイン後は `emailVerified` がtrueの場合だけモーダルを閉じる。
 - 未確認ユーザーの再送操作は、登録直後の同一セッションが残っていればそのUserを使用する。セッションがない場合だけメール／パスワードで一時再認証し、`sendEmailVerification()` 後にサインアウトする。成功後60秒のcooldown中は再送ボタンを無効化する。

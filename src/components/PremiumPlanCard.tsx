@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { Check, Gem, LockKeyhole } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
+import { finishAccountLinkingAfterSignOut, isAccountLinkingActive, useAccountLinkingActive } from "@/lib/authLifecycle";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus, PremiumApiError, startPremiumCheckout } from "@/lib/premium";
 import { translations, type Language } from "@/utils/translations";
@@ -26,6 +27,7 @@ function isVerifiedUser(user: User | null): user is User {
 
 export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: PremiumPlanCardProps) {
   const t = translations[language];
+  const accountLinking = useAccountLinkingActive();
   const [user, setUser] = useState<User | null>(() => auth?.currentUser ?? null);
   const [authOpen, setAuthOpen] = useState(false);
   const [startingCheckout, setStartingCheckout] = useState(false);
@@ -35,9 +37,11 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadPremiumStatus = useCallback(async (currentUser: User) => {
+    if (isAccountLinkingActive()) return false;
     setPremiumState("checking");
     try {
       const status = await fetchPremiumStatus(currentUser);
+      if (isAccountLinkingActive()) return false;
       setPremiumState(status.isPremium ? "premium" : "standard");
       setPremiumUntil(status.premiumUntil);
       setCancelAtPeriodEnd(status.cancelAtPeriodEnd);
@@ -56,6 +60,13 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
   }, [onPremiumStatusChange, t.shop.premiumConfigurationMissing, t.shop.premiumStatusFailed]);
 
   useEffect(() => {
+    if (accountLinking) {
+      const timeout = window.setTimeout(() => {
+        setUser(null);
+        onPremiumStatusChange(false);
+      }, 0);
+      return () => window.clearTimeout(timeout);
+    }
     if (!auth) {
       const timeout = window.setTimeout(() => {
         setUser(null);
@@ -64,6 +75,10 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
       return () => window.clearTimeout(timeout);
     }
     return onAuthStateChanged(auth, (nextUser) => {
+      if (isAccountLinkingActive()) {
+        if (nextUser) return;
+        finishAccountLinkingAfterSignOut();
+      }
       setUser(nextUser);
       if (!isVerifiedUser(nextUser)) {
         onPremiumStatusChange(false);
@@ -78,7 +93,7 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
         setNotice(null);
       }
     });
-  }, [onPremiumStatusChange]);
+  }, [accountLinking, onPremiumStatusChange]);
 
   useEffect(() => {
     if (!isVerifiedUser(user)) return;
@@ -101,6 +116,7 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
   }, [loadPremiumStatus, t.shop.premiumCheckoutCanceled, user]);
 
   const handleUpgrade = async () => {
+    if (isAccountLinkingActive()) return;
     if (!isVerifiedUser(user)) {
       setNotice(t.shop.premiumLoginRequired);
       setAuthOpen(true);
