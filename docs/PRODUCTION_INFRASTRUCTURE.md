@@ -19,18 +19,20 @@ Status labels used throughout this document:
 
 | Field | Value |
 |---|---|
-| Latest Production re-verification | `2026-11-17 JST` for Migration 0003, API Worker deployment, frontend deployment, and read-only postflight verification |
+| Latest Production re-verification | `2026-11-17 JST` for the Boost Mode frontend deployment and read-only postflight verification |
 | Base Account A/B inventory audit | `2026-10-04 JST` |
 | Cloudflare timestamps | UTC |
-| Audit mode | Clean-HEAD validation, authorized D1 migration, Account B API deployment and auth-boundary verification, then Account A frontend build/deployment and public read-only smoke testing |
-| Successful Cloudflare write operations during latest audit | 1 authorized D1 schema migration, 1 API Worker deployment, and 2 frontend deployments; the second immediately corrected the public post-release Privacy wording |
-| D1 write operations | 1 schema migration; no DML or data repair |
+| Audit mode | Clean committed HEAD validation, Account A frontend build/dry-run/deployment, then live Version, artifact, route, and headless DOM verification |
+| Successful Cloudflare write operations during latest audit | 1 Account A frontend deployment |
+| D1 write operations | 0 |
 | DNS, Custom Domain, Stripe, Firebase, or Secret changes | 0 |
-| Overall result | `PASS`: Migration, API, D1 binding, auth boundary, final frontend deployment, public disclosure, build-artifact equality, and non-mutating Production smoke checks passed. Authenticated user-data E2E remains NOT VERIFIED. |
+| Overall result | `PASS` within frontend deployment scope: Version traffic, public routes, Boost artifact markers, Production API reference, Test-marker absence, and non-mutating headless smoke checks passed. Authenticated Premium Boost interaction remains NOT VERIFIED. |
 
 On 2026-11-17 JST, the `account-b` profile, Account B config pin, Production D1 name and ID, eight-table preflight inventory, `users(id)` parent key, and complete absence of `users.study_time_zone`, `focus_sessions`, the Study index, and `d1_migrations` were verified before the authorized write. Migration 0003 added only the nullable column, table, and index. Postflight read-only queries verified the complete nine-table inventory, table SQL, all columns, composite primary key, both CHECK constraints, cascade foreign key, and index column order. Aggregate counts for existing users and Premium-related data matched before and after; no row-level values, personal identifiers, or secret values were retrieved.
 
-The current Account B API deployment is Version ID `ded5ed8d-b72e-42e8-a4a0-8de47998ac1c` at 100% traffic. The current Account A frontend deployment is Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b` at 100% traffic. No additional D1 write, Stripe or Firebase operation, DNS or Custom Domain change, secret change, or persistent environment-variable change accompanied these Worker deployments.
+The current Account B API deployment is Version ID `ded5ed8d-b72e-42e8-a4a0-8de47998ac1c` at 100% traffic. The current Account A frontend deployment is Version ID `538541d6-a351-4ee4-968b-b505010ee136` at 100% traffic. No D1 write, API Worker deployment, Stripe or Firebase operation, DNS or Custom Domain change, binding change, secret change, or persistent environment-variable change accompanied the Boost Mode frontend deployment.
+
+The 2026-11-17 Boost Mode frontend release used clean committed HEAD `845d132ba614aa7e5a0c5051dbbb32ed7f874136`, Wrangler 4.135.0, `wrangler.production.json`, and profile `account-a`. Typecheck, ESLint with the existing 16 warnings and no errors, six targeted Boost tests, all 80 tests, static Production build, and explicit Production dry-run passed. Postflight confirmed the new Version at 100% traffic, HTTP 200 for both Custom Domains and public routes, the new one-second Boost supply marker, absence of the superseded decorative-carrier marker and Test marker, the Production API reference, Premium OPTIONS 204, and error-free headless Home/Study DOM loads. A byte comparison found only Cloudflare Browser Insights beacon injection plus one line break at the edge; after excluding those edge additions, the Home artifact matched the local build. Authenticated Premium entitlement, hydration, tomato supply, Boost OFF, and UFO interaction remain NOT VERIFIED because no Production Premium account operation was performed.
 
 The 2026-10-22 migration used Wrangler 4.135.0 with active profile `account-b`, the Account B-pinned API config, and SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089`. Wrangler processed one query successfully and reported `changes=1` and `num_tables=8`. The later Worker deployments retained the verified D1 and Secret binding names and made no additional D1, DNS, Custom Domain, Stripe, Firebase, secret, or environment-variable value change.
 
@@ -56,7 +58,7 @@ pomotm.com / www.pomotm.com
     | Workers Custom Domain (Account A)
     v
 Account A / Worker: pomo-tm
-Version ID 5a94d98f-784c-4d8f-b021-8fbaa912f64b / 100% traffic / Static Assets
+Version ID 538541d6-a351-4ee4-968b-b505010ee136 / 100% traffic / Static Assets
     |
     | The deployed JavaScript references the Production API hostname
     v
@@ -144,9 +146,9 @@ Account B's `pomo-tm` was last verified at Version 4 (`039aaa96-3082-4e43-92af-0
 | Account | Account A |
 | Worker | `pomo-tm` |
 | Current version sequence | NOT VERIFIED; Version ID below is authoritative |
-| Version ID | `5a94d98f-784c-4d8f-b021-8fbaa912f64b` |
+| Version ID | `538541d6-a351-4ee4-968b-b505010ee136` |
 | Current Deployment ID | NOT VERIFIED; Wrangler status confirmed this Version ID at 100% |
-| Deployment timestamp | `2026-11-17T07:28:14.009Z` |
+| Deployment timestamp | `2026-11-17T09:01:23.176Z` |
 | Traffic | 100% |
 | Environment | `production` |
 | Compatibility date | `2026-09-21` |
@@ -163,7 +165,9 @@ Account B's `pomo-tm` was last verified at Version 4 (`039aaa96-3082-4e43-92af-0
 | Variables | None reported by Worker settings |
 | Secrets | None reported by Worker settings |
 
-The final 2026-11-17 frontend returned HTTP 200 on both Custom Domains and on `/study`, `/privacy`, `/terms`, and the manifest. Public Home, Study, Privacy, and Terms HTML matched the final local build byte-for-byte by SHA-256. Assets contained the Production API, Study routes, Study Report/Calendar, Auth, Premium, language, and post-release Privacy markers and no Test target marker. Desktop, Study, and mobile-width headless DOM smoke completed without browser error pages. The immediately preceding Version ID `514e87c5-a434-42d6-8c9c-2c57e7e47738` is HISTORICAL because it retained the accurate pre-deploy Privacy wording and was superseded after postflight detected that the statement had become stale.
+The current 2026-11-17 Boost Mode frontend returned HTTP 200 on both Custom Domains and on `/study`, `/privacy`, `/terms`, and the manifest. Assets contained the new Debug-equivalent one-second Boost supply marker and Production API reference, omitted the former decorative-carrier marker and Test target marker, and retained the existing Study/Auth/Premium paths. Home and Study headless DOM smoke completed with exit code 0, application DOM present, no browser error page, and no captured error marker. Cloudflare Browser Insights injected one beacon script and a line break into Home HTML at the edge; excluding those additions, the served Home matched the local build. Authenticated Premium Boost behavior remains NOT VERIFIED.
+
+The immediately preceding Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b` is HISTORICAL and remains the verified Study Progress release artifact. Version ID `514e87c5-a434-42d6-8c9c-2c57e7e47738` is also HISTORICAL because it was superseded after its first post-release Privacy wording became stale.
 
 After the 2026-10-08 deployment, the user opened `https://pomotm.com` in a real browser and observed `1 user` in Google Analytics Realtime. That remains HISTORICAL evidence for the superseded frontend artifact. The current artifact contains the configured Measurement ID, but GA4 Realtime receipt for this version is NOT VERIFIED.
 
@@ -481,7 +485,8 @@ Firebase identifiers or keys that are intentionally public in a client architect
 
 | Item | Classification | Record |
 |---|---|---|
-| Account A frontend current deployment and 100% traffic | CURRENT VERIFIED | Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b` |
+| Account A frontend current deployment and 100% traffic | CURRENT VERIFIED | Version ID `538541d6-a351-4ee4-968b-b505010ee136` |
+| Account A frontend Study Progress release artifact | HISTORICAL | Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b`; superseded by the Boost Mode frontend release |
 | Account A frontend first 2026-11-17 release artifact | HISTORICAL | Version ID `514e87c5-a434-42d6-8c9c-2c57e7e47738`; immediately superseded because its pre-deploy Privacy wording became stale after release |
 | Account A frontend Version 27 | HISTORICAL | Version ID `2819352f-8142-4271-9055-baf83878bf93`; Deployment `62dc9933-7192-439f-94a2-b63f41b0eee0`; immediately superseded after postflight found stale Privacy/Terms deployment claims |
 | Account A frontend Version 25 | HISTORICAL | Version ID `26a959d4-dd67-4dcd-ae09-6954ef08a9b6`; superseded by the authorized 2026-10-08 frontend deployment |
@@ -499,7 +504,7 @@ Firebase identifiers or keys that are intentionally public in a client architect
 | Aggregate period-end cancellation state | CURRENT VERIFIED point-in-time observation | 0 subscriptions with `cancel_at_period_end = 1` on `2026-09-28 JST` |
 | Production `GET /premium` route | CURRENT VERIFIED | Unauthenticated allowed-Origin probe returned `401 login_required` on `2026-09-28 JST` |
 | Production `POST /premium/cancel` route | CURRENT VERIFIED | Unauthenticated allowed-Origin probe reached the authentication boundary and returned `401` on `2026-09-28 JST`; no subscription or D1 mutation occurred |
-| Production GA4 browser delivery and Realtime | HISTORICAL for the 2026-10-08 artifact / current marker verified | The user confirmed Realtime receipt on 2026-10-08; Version 28 contains the same configured Measurement ID, but current-version Realtime receipt was not tested |
+| Production GA4 browser delivery and Realtime | HISTORICAL for the 2026-10-08 artifact / current marker verified | The user confirmed Realtime receipt on 2026-10-08; the current artifact contains the configured Measurement ID, but current-version Realtime receipt was not tested |
 | Production `/game-data` and `/game-data/claim` routes | CURRENT VERIFIED deployed / authenticated E2E NOT VERIFIED | Version 6 is at 100%; unauthenticated allowed-Origin `GET /game-data` reached the authentication boundary and returned `401 login_required`; no user row was read or written |
 | Production `game_progress` table | CURRENT VERIFIED present | Authorized migration applied on `2026-10-22 JST`; full table SQL, columns, PK autoindex, CHECK constraints, and `users(id)` cascade foreign key reverified read-only |
 | Production `focus_sessions` table and `users.study_time_zone` | CURRENT VERIFIED present | Authorized Migration 0003 applied on `2026-11-17 JST`; columns, composite PK, CHECK constraints, cascade FK, and index order reverified read-only |
@@ -704,3 +709,4 @@ git diff --check
 | `2026-11-09 JST` | F-01–F-05 critical data-integrity remediation | Repository implementation only; not deployed | Added Focus pending journal recovery, linking-time hydration gating, fail-closed Web Locks enforcement, per-batch Study D1 receipt verification, and owner-bound atomic Game snapshots while retaining legacy storage mirrors and the existing D1 schema. No Production query/write/migration/deploy, Stripe/Firebase/Cloudflare/DNS/secret change, or authenticated Production E2E was performed. Local validation results are recorded in the task report; repository validation does not establish live state. |
 | `2026-11-17 JST` | Production D1 Study Progress Migration 0003 | PASS within authorized migration scope | Verified clean HEAD `54e112898413003219ddf2cfdc6fb2aee6201773`, typecheck, ESLint with 16 warnings and no errors, 77 tests, Production build, and explicit Account A/B dry-runs. With `account-b` and the Account B-pinned top-level Production config, verified `pomo-db` ID `6a87c217-8355-48d8-972e-32410952df34`, eight-table preflight schema, integrity checks, complete absence of the target column/table/index, no partial application, and SHA-256 `93D6B130DCC3FE37F66E60EF738DD82714F7AB1118EF9FA34429002F78739C3F`. Retrieved a current Time Travel bookmark, then applied only Migration 0003 once. Postflight verified the ninth table, nullable users column, all focus-session columns, composite PK, both CHECK constraints, cascade FK, index order, `quick_check=ok`, no foreign-key violations, and unchanged existing-data aggregates. No Worker/frontend deploy, DML, repair, other migration, binding, DNS, Custom Domain, Stripe, Firebase, secret, token, or persistent environment-variable change occurred. |
 | `2026-11-17 JST` | Study Progress API and frontend Production release | PASS with authenticated E2E gap | From clean release commit `dd5decb4159509c87524959c6b48ace0484b1b64`, deployed Account B API Version ID `ded5ed8d-b72e-42e8-a4a0-8de47998ac1c`, verified 100% traffic, `DB` -> Production D1 ID, both Secret binding names without values, 401 unauthenticated Study/Premium/Game boundaries, 204 Study preflight, and auditor-IP/version-scoped `Ok` tail outcomes. Built and deployed Account A frontend, found that its pre-deploy Privacy statement had become stale, updated and committed the five affected canonical/public-disclosure files as `9ad3ef6`, rebuilt, and immediately superseded the first artifact with final Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b` at 100%. Both Custom Domains and Home/Study/Privacy/Terms returned 200; final public HTML matched the final build exactly, contained Production Study/Auth/Premium/language/privacy markers, and had no Test marker. No D1 write, migration rerun, schema change, Stripe/Firebase/DNS/Custom Domain/secret change, authenticated user-data operation, purchase, cancellation, or 25-minute Focus completion occurred during deployment. |
+| `2026-11-17 JST` | Boost Mode frontend Production release | PASS with authenticated Premium E2E gap | From clean committed HEAD `845d132ba614aa7e5a0c5051dbbb32ed7f874136`, passed typecheck, ESLint with the existing 16 warnings and no errors, 6 targeted Boost tests, all 80 tests, static Production build, and explicit Account A dry-run with no bindings. Deployed only Account A frontend Version ID `538541d6-a351-4ee4-968b-b505010ee136` and verified 100% traffic, both Custom Domains and public routes at HTTP 200, the new Boost supply marker, removal of the decorative-carrier marker, Production API reference, no Test marker, Premium OPTIONS 204, and Home/Study headless DOM load without captured error markers. Served Home differed from local bytes only by Cloudflare Browser Insights beacon injection and one line break. No API Worker deploy, D1 write/migration/schema change, binding, Stripe/Firebase/DNS/Custom Domain/secret change, authenticated operation, or Production user-data change occurred. Premium entitlement, game hydration, actual tomato supply, Boost OFF, and UFO runtime interaction remain NOT VERIFIED. |

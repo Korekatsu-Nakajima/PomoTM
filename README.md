@@ -86,7 +86,7 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
 2026-10-22 JSTのProduction release後にCURRENT VERIFIEDとなった主要経路は次のとおりです。
 
     pomotm.com / www.pomotm.com
-        ↓ Account A / pomo-tm / Version 28 / Static Assets
+        ↓ Account A / pomo-tm / Version ID 538541d6-a351-4ee4-968b-b505010ee136 / Static Assets
     browser JavaScript
         ↓
     Account B / pomo-tm-stripe-api / Version 6
@@ -102,6 +102,8 @@ FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続�
 2026-11-06に追加したStudy Progressは、2026-11-17 JSTにAccount BのProduction `pomo-db`へMigration 0003を適用・read-only postflight検証し、同日にAccount B API、続いてAccount A frontendを配備しました。`users.study_time_zone`と`focus_sessions`を含む9-table inventory、D1 binding、未認証Study routeの401境界、公開`/study` artifactはCURRENT VERIFIEDです。認証済み同期と25分Focus完了のProduction E2Eは未確認です。
 
 2026-11-09のdata integrity remediationを含むAPI／frontend sourceは2026-11-17 JSTにProduction配備済みです。Focus pending journal、Account Linking hydration gate、Web Locks非対応時のfail-closed、Study POSTのexact D1 receipt、owner付きatomic Game snapshotは公開artifactに含まれますが、認証済みruntime E2EはNOT VERIFIEDです。
+
+Boost Mode修正は2026-11-17 JSTにAccount A frontendだけへ配備され、現在のVersion IDは`538541d6-a351-4ee4-968b-b505010ee136`です。Debugと共有する1秒供給の公開marker、旧装飾Carrier markerの消失、Production API参照、Test marker不在、公開routeとheadless DOMをread-only確認しました。Account B API Worker、D1、binding、DNS、Secretは変更していません。認証済みPremiumアカウントでのBoost実操作はNOT VERIFIEDです。
 
 ## Canonical documentation
 
