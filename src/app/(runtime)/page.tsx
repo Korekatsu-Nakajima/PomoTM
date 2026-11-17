@@ -211,6 +211,7 @@ export default function Home() {
   });
   const canMutateGameData = gameDataSync.readyForGameMutations;
   const canUseBoostMode = hasBoostModeAccess(isPremium, canMutateGameData);
+  const authorizedBoostEnabled = canUseBoostMode && boostModeEnabled;
   useEffect(() => {
     gameMutationAllowedRef.current = canMutateGameData;
   }, [canMutateGameData]);
@@ -473,7 +474,14 @@ export default function Home() {
       setRewardOpen(true);
     }
   }, [clearBonusBreakState, drawRandomItem, isPremium, openPendingItemReward, studyProgress.recordFocusCompletion]);
-  const timer = useTimer(awardTomato, handleSessionComplete, isDebugMode, canUseAutoSwitch, !canMutateGameData);
+  const timer = useTimer(
+    awardTomato,
+    handleSessionComplete,
+    isDebugMode,
+    canUseAutoSwitch,
+    !canMutateGameData,
+    authorizedBoostEnabled,
+  );
   useEffect(() => {
     timerStartRef.current = () => {
       if (gameMutationAllowedRef.current) timer.start();
@@ -646,7 +654,6 @@ export default function Home() {
               isUfoUnlocked={unlockedItems.ufo}
               isOctopusUnlocked={unlockedItems.octopus}
               isDebugMode={isDebugMode}
-              boostMode={canUseBoostMode && boostModeEnabled}
               debugUfoMode={isDebugMode && debugUfoMode}
               debugCatMode={isDebugMode && debugCatMode}
               soundEnabled={soundEnabled}

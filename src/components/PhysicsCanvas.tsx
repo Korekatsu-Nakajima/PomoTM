@@ -3,7 +3,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import Matter from "matter-js";
 import { CONFIG } from "@/lib/config";
-import { BOOST_CARRIER_POLICY, shouldShowBoostCarriers } from "@/lib/boostMode";
 import { loadSavedCameraState, saveSavedCameraState } from "@/hooks/useGameStorage";
 import { createCarrierRenderers, createTomatoRenderer } from "@/utils/canvasRenderer";
 import { clampUnit, getSkyColors, getTomatoDiagnosticType, smoothStep } from "@/utils/gameUtils";
@@ -103,7 +102,6 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
     isUfoUnlocked,
     isOctopusUnlocked,
     isDebugMode,
-    boostMode = false,
     debugUfoMode = false,
     debugCatMode = false,
     soundEnabled = true,
@@ -131,14 +129,12 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
   const isUfoUnlockedRef = useRef(isUfoUnlocked);
   const isOctopusUnlockedRef = useRef(isOctopusUnlocked);
   const isDebugModeRef = useRef(isDebugMode);
-  const boostModeRef = useRef(boostMode);
   const debugUfoModeRef = useRef(debugUfoMode);
   const debugCatModeRef = useRef(debugCatMode);
   const soundEnabledRef = useRef(soundEnabled);
   const suspendedRef = useRef(suspended);
   const applySoundEnabledRef = useRef<(enabled: boolean) => void>(() => undefined);
   const isBonusBreakModeRef = useRef(isBonusBreakMode);
-  const isTimerRunningRef = useRef(isTimerRunning);
   const isFocusRunningRef = useRef(timerMode === "focus" && isTimerRunning);
   const isSupplyRunningRef = useRef(timerMode === "focus" && isTimerRunning);
   const altitudeChangeRef = useRef(onAltitudeChange);
@@ -146,8 +142,6 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
   const themeDirtyRef = useRef(false);
   activeBuffsRef.current = activeBuffs;
   isDebugModeRef.current = isDebugMode === true;
-  boostModeRef.current = boostMode === true;
-  isTimerRunningRef.current = isTimerRunning;
   soundEnabledRef.current = soundEnabled === true;
   suspendedRef.current = suspended === true;
   isBonusBreakModeRef.current = isBonusBreakMode === true;
@@ -165,7 +159,6 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
   useEffect(() => { isUfoUnlockedRef.current = isUfoUnlocked; }, [isUfoUnlocked]);
   useEffect(() => { isOctopusUnlockedRef.current = isOctopusUnlocked; }, [isOctopusUnlocked]);
   useEffect(() => { isDebugModeRef.current = isDebugMode; }, [isDebugMode]);
-  useEffect(() => { boostModeRef.current = boostMode; }, [boostMode]);
   useEffect(() => { debugUfoModeRef.current = debugUfoMode; }, [debugUfoMode]);
   useEffect(() => { debugCatModeRef.current = debugCatMode; }, [debugCatMode]);
   useEffect(() => {
@@ -179,7 +172,6 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
   useEffect(() => { isBonusBreakModeRef.current = isBonusBreakMode; }, [isBonusBreakMode]);
   useEffect(() => { altitudeChangeRef.current = onAltitudeChange; }, [onAltitudeChange]);
   useEffect(() => {
-    isTimerRunningRef.current = isTimerRunning;
     isFocusRunningRef.current = timerMode === "focus" && isTimerRunning;
     isSupplyRunningRef.current = isTimerRunning
       && (timerMode === "focus" || (timerMode === "break" && isBonusBreakMode));
@@ -223,7 +215,6 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
     const catEvents: CatEvent[] = [];
     const balloonEvents: BalloonEvent[] = [];
     const ufoEvents: UfoEvent[] = [];
-    const boostCarrierEvents: UfoEvent[] = [];
     const isCatDropActive = () => debugCatModeRef.current
       || birdDeliveries.some((delivery) => catCargoByDelivery.has(delivery))
       || catEvents.some((cat) => cat.state === "falling");
@@ -376,37 +367,6 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
       image.src = CONFIG.tomatoImageUrl;
     }
     const isUfoDebugActive = () => isDebugModeRef.current && debugUfoModeRef.current;
-    const createBoostCarrierEvent = (slot: number): UfoEvent => {
-      const startedAt = ufoEventTime;
-      const entryDuration = BOOST_CARRIER_POLICY.entryDurationMs;
-      const hoverDuration = BOOST_CARRIER_POLICY.hoverDurationMinMs
-        + Math.random() * (
-          BOOST_CARRIER_POLICY.hoverDurationMaxMs - BOOST_CARRIER_POLICY.hoverDurationMinMs
-        );
-      return {
-        startedAt,
-        hoverDuration,
-        entryDuration,
-        exitDuration: BOOST_CARRIER_POLICY.exitDurationMs,
-        direction: slot % 2 === 0 ? 1 : -1,
-        nextDropAt: Number.POSITIVE_INFINITY,
-        hoverPhase: slot * Math.PI * 2 / BOOST_CARRIER_POLICY.maxConcurrentCarriers,
-        horizontalHoverSpeed: 0.00072 + slot * 0.00008,
-        horizontalPhase2: Math.random() * Math.PI * 2,
-        horizontalHoverSpeed2: 0.0011 + Math.random() * 0.0009,
-        phaseOffset: Math.random() * Math.PI * 2,
-        hoverSpeed: 0.002 + Math.random() * 0.003,
-        hoverAmplitude: 10 + Math.random() * 15,
-        phaseOffset2: Math.random() * Math.PI * 2,
-        hoverSpeed2: 0.0007 + Math.random() * 0.001,
-        hoverAmplitude2: 4 + Math.random() * 8,
-        verticalOffset: (slot - 1) * 18,
-        currentYRatio: Math.min(0.30, Math.max(0.20, 0.25 + (slot - 1) * 0.018)),
-        targetYRatio: 0.20 + Math.random() * 0.10,
-        nextYTargetAt: startedAt + 2_000 + Math.random() * 2_000,
-        yLerpFactor: 0.008 + Math.random() * 0.012,
-      };
-    };
 
     const handleVisibilityChange = () => {
       pageHidden = document.hidden;
@@ -2893,79 +2853,6 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
           if (ufoEvents.length === 0 && !isUfoDebugActive()) {
             nextUfoCheckAt = Math.min(nextUfoCheckAt, ufoNow);
           }
-        }
-      }
-
-      const boostCarriersActive = shouldShowBoostCarriers(
-        boostModeRef.current,
-        isTimerRunningRef.current,
-        pageHidden,
-      );
-      if (!boostCarriersActive) {
-        boostCarrierEvents.length = 0;
-      } else {
-        while (boostCarrierEvents.length < BOOST_CARRIER_POLICY.maxConcurrentCarriers) {
-          boostCarrierEvents.push(createBoostCarrierEvent(boostCarrierEvents.length));
-        }
-        for (let index = boostCarrierEvents.length - 1; index >= 0; index--) {
-          const carrier = boostCarrierEvents[index];
-          const elapsed = ufoNow - carrier.startedAt;
-          const hoverStart = carrier.entryDuration;
-          const hoverEnd = hoverStart + carrier.hoverDuration;
-          const eventEnd = hoverEnd + carrier.exitDuration;
-          const routeMargin = 130 / currentScale.current;
-          const enterX = carrier.direction === 1
-            ? bounds.left - routeMargin
-            : bounds.right + routeMargin;
-          const leaveX = carrier.direction === 1
-            ? bounds.right + routeMargin
-            : bounds.left - routeMargin;
-          const centerX = (bounds.left + bounds.right) / 2;
-          const hoverRange = (bounds.right - bounds.left) * 0.26;
-          const getHoverX = (hoverElapsed: number) => centerX
-            + Math.sin(hoverElapsed * carrier.horizontalHoverSpeed + carrier.hoverPhase)
-              * hoverRange * 0.72
-            + Math.sin(hoverElapsed * carrier.horizontalHoverSpeed2 + carrier.horizontalPhase2)
-              * hoverRange * 0.28;
-          const hoverEntryX = getHoverX(0);
-          let x: number;
-
-          if (elapsed < hoverStart) {
-            const entryProgress = Math.max(0, elapsed / carrier.entryDuration);
-            const eased = 1 - Math.pow(1 - entryProgress, 3);
-            x = enterX + (hoverEntryX - enterX) * eased;
-          } else if (elapsed < hoverEnd) {
-            x = getHoverX(elapsed - hoverStart);
-          } else {
-            const exitStartX = getHoverX(carrier.hoverDuration);
-            const exitProgress = Math.min(1, (elapsed - hoverEnd) / carrier.exitDuration);
-            x = exitStartX + (leaveX - exitStartX) * exitProgress * exitProgress;
-          }
-
-          if (ufoNow >= carrier.nextYTargetAt) {
-            carrier.targetYRatio = Math.min(
-              0.30,
-              Math.max(
-                0.20,
-                0.20 + Math.random() * 0.10 + carrier.verticalOffset / Math.max(height, 1),
-              ),
-            );
-            carrier.nextYTargetAt = ufoNow + 2_000 + Math.random() * 2_000;
-          }
-          carrier.currentYRatio += (
-            carrier.targetYRatio - carrier.currentYRatio
-          ) * carrier.yLerpFactor;
-          const floatY = Math.sin(ufoNow * carrier.hoverSpeed + carrier.phaseOffset)
-              * carrier.hoverAmplitude
-            + Math.sin(ufoNow * carrier.hoverSpeed2 + carrier.phaseOffset2)
-              * carrier.hoverAmplitude2;
-          const ufoScreenY = Math.min(
-            height * 0.30,
-            Math.max(height * 0.20, height * carrier.currentYRatio + floatY),
-          );
-          const y = bounds.top + ufoScreenY / currentScale.current;
-          drawUfo(x, y, 50 / currentScale.current);
-          if (elapsed >= eventEnd) boostCarrierEvents.splice(index, 1);
         }
       }
 

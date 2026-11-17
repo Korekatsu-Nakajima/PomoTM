@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  replaceHighVolumeSupplyInterval,
+  shouldUseHighVolumeTomatoSupply,
+} from "@/lib/tomatoSupply";
 import { CONFIG, type TimerMode } from "@/lib/config";
 
 type SessionCompleteHandler = (
@@ -9,12 +13,18 @@ type SessionCompleteHandler = (
   qualifiesForStudyProgress: boolean,
 ) => void;
 
+const highVolumeSupplyScheduler = {
+  set: (callback: () => void, intervalMs: number) => setInterval(callback, intervalMs),
+  clear: (handle: ReturnType<typeof setInterval>) => clearInterval(handle),
+};
+
 export function useTimer(
   onTomato: () => void,
   onSessionComplete?: SessionCompleteHandler,
   isDebugMode = false,
   canUseAutoSwitch = true,
   suspended = false,
+  authorizedBoostEnabled = false,
 ) {
   const [mode, setMode] = useState<TimerMode>("focus");
   const [remaining, setRemaining] = useState(CONFIG.durations.focus);
@@ -26,6 +36,7 @@ export function useTimer(
   const focusSessionStartedRef = useRef(false), focusSessionEligibleRef = useRef(true);
   const focusDrop = useRef<ReturnType<typeof setTimeout> | null>(null), debugDrop = useRef<ReturnType<typeof setInterval> | null>(null);
   const modeRef = useRef<TimerMode>(mode), runningRef = useRef(false), debugRef = useRef(false);
+  const isDebugModeRef = useRef(isDebugMode), authorizedBoostRef = useRef(authorizedBoostEnabled);
   const autoLoopRef = useRef(false), canUseAutoSwitchRef = useRef(canUseAutoSwitch), tomatoRef = useRef(onTomato);
   const sessionCompleteRef = useRef(onSessionComplete);
   const suspendedRef = useRef(suspended), resumeAfterSuspensionRef = useRef(false);
@@ -52,6 +63,33 @@ export function useTimer(
       if (suspendedRef.current || !runningRef.current || modeRef.current !== "focus") return;
       tomatoRef.current(); schedule();
     }, min + Math.random() * (max - min));
+  }, []);
+  const syncHighVolumeSupply = useCallback(() => {
+    const enabled = !suspendedRef.current
+      && runningRef.current
+      && modeRef.current === "focus"
+      && shouldUseHighVolumeTomatoSupply(
+        isDebugModeRef.current,
+        debugRef.current,
+        authorizedBoostRef.current,
+      );
+    debugDrop.current = replaceHighVolumeSupplyInterval(
+      debugDrop.current,
+      enabled,
+      () => {
+        if (suspendedRef.current
+          || !runningRef.current
+          || modeRef.current !== "focus"
+          || !shouldUseHighVolumeTomatoSupply(
+            isDebugModeRef.current,
+            debugRef.current,
+            authorizedBoostRef.current,
+          )) return;
+        tomatoRef.current();
+      },
+      highVolumeSupplyScheduler,
+      CONFIG.debugDropInterval,
+    );
   }, []);
   const pause = useCallback(() => {
     if (runningRef.current) {
@@ -100,11 +138,7 @@ export function useTimer(
             deadline.current = Date.now() + CONFIG.durations.focus * 1000;
             runningRef.current = true; setRunning(true);
             scheduleFocus();
-            if (isDebugMode && debugRef.current) {
-              debugDrop.current = setInterval(() => {
-                if (!suspendedRef.current) tomatoRef.current();
-              }, CONFIG.debugDropInterval);
-            }
+            syncHighVolumeSupply();
           } else {
             runningRef.current = false; setRunning(false);
             if (timer.current) clearInterval(timer.current); timer.current = null;
@@ -113,12 +147,8 @@ export function useTimer(
       }
     }, 250);
     scheduleFocus();
-    if (isDebugMode && debugRef.current && modeRef.current === "focus") {
-      debugDrop.current = setInterval(() => {
-        if (!suspendedRef.current) tomatoRef.current();
-      }, CONFIG.debugDropInterval);
-    }
-  }, [isDebugMode, scheduleFocus, stopDrops]);
+    syncHighVolumeSupply();
+  }, [scheduleFocus, stopDrops, syncHighVolumeSupply]);
   const selectMode = useCallback((next: TimerMode) => {
     pause();
     focusSessionStartedRef.current = false;
@@ -143,33 +173,32 @@ export function useTimer(
     if (runningRef.current) deadline.current = Date.now() + next * 1_000;
   }, []);
   const toggleDebug = useCallback(() => {
-    if (!isDebugMode) {
+    if (!isDebugModeRef.current) {
       debugRef.current = false;
       setDebugEnabled(false);
-      if (debugDrop.current) clearInterval(debugDrop.current);
-      debugDrop.current = null;
+      syncHighVolumeSupply();
       return;
     }
     const enabled = !debugRef.current; debugRef.current = enabled; setDebugEnabled(enabled);
-    if (debugDrop.current) clearInterval(debugDrop.current); debugDrop.current = null;
-    if (enabled && runningRef.current && modeRef.current === "focus") {
-      debugDrop.current = setInterval(() => {
-        if (!suspendedRef.current) tomatoRef.current();
-      }, CONFIG.debugDropInterval);
-    }
-  }, [isDebugMode]);
+    syncHighVolumeSupply();
+  }, [syncHighVolumeSupply]);
   const toggleAutoLoop = useCallback(() => {
     if (!canUseAutoSwitchRef.current) return;
     autoLoopRef.current = !autoLoopRef.current;
     setAutoLoopEnabled(autoLoopRef.current);
   }, []);
   useEffect(() => {
-    if (isDebugMode) return;
-    debugRef.current = false;
-    setDebugEnabled(false);
-    if (debugDrop.current) clearInterval(debugDrop.current);
-    debugDrop.current = null;
-  }, [isDebugMode]);
+    isDebugModeRef.current = isDebugMode;
+    if (!isDebugMode) {
+      debugRef.current = false;
+      setDebugEnabled(false);
+    }
+    syncHighVolumeSupply();
+  }, [isDebugMode, syncHighVolumeSupply]);
+  useEffect(() => {
+    authorizedBoostRef.current = authorizedBoostEnabled;
+    syncHighVolumeSupply();
+  }, [authorizedBoostEnabled, syncHighVolumeSupply]);
   useEffect(() => {
     if (suspended) {
       resumeAfterSuspensionRef.current = runningRef.current;

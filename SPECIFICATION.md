@@ -41,7 +41,7 @@
 | 休憩 | 5分 (`5 * 60` 秒) |
 | 更新周期 | 250msで期限時刻との差分から残り秒を再計算 |
 | 集中時の通常供給 | 5〜10秒のランダムな再帰 `setTimeout` |
-| タイマーデバッグ供給 | 集中かつ再生中に1秒間隔 |
+| Debug／Premium Boost高頻度供給 | 集中かつ再生中に、通常供給へ加えて1秒間隔 |
 | Pause | 残り時間を期限から再計算し、タイマー・通常供給・デバッグ供給を停止 |
 | Reset | Pause後、現在モードの初期時間へ戻す |
 | モード切替 | Pause後、選択モードの初期時間へ戻す |
@@ -182,9 +182,9 @@
 
 通常供給は、タイマーから `PhysicsCanvasHandle.drop(golden)` を呼び、現在高度に応じたキャリアへ渡す。休憩中は通常供給を止め、ボーナス休憩のみ供給可能。UFOデバッグ中は通常供給を止める。
 
-- Boost Modeは検証済みPremiumユーザーがHomeツールバーで明示的にON/OFFする、永続化しない視覚専用モードである。Focus／Breakを問わずタイマー再生中だけ最大3機の装飾UFO Carrierを表示し、Pause、OFF、Premium entitlement喪失時は即時消去する。
-- Boost Carrierは通常UFO、UFOデバッグ、通常供給、`deferredDeliveries`、Rocket、Octopusの抽選・排他制御へ参加しない。Matter Body、Tomato、Gold、Bonus Tomato、Reward callback、音声を生成せず、通常イベントの発生頻度・獲得量・物理負荷を変更しない。
-- Debug UFOは最大5機かつ投下を行う検証機能、Boost Modeは最大3機かつ投下を行わないPremium向け表示機能として完全に分離する。Boost ModeはUFO永久解放を付与・代替しない。
+- Boost Modeは検証済みPremiumユーザーがHomeツールバーで明示的にON/OFFする、永続化しない高頻度トマト供給モードである。Focusかつタイマー再生中に、通常の5〜10秒供給へ加えてDebug Modeと同じ1秒間隔の供給を行う。Pause、Break、OFF、game hydration停止、Premium entitlement喪失時は高頻度供給を停止する。
+- Debug ModeとBoost Modeは`useTimer`内の単一の高頻度供給intervalと同じ`awardTomato()`経路を共有する。両方が同時に有効でもintervalを重複作成せず、通常のGold抽選、論理count更新、高度別Carrier、Matter Body生成をそのまま使用する。
+- Boost ModeはUFO Debugへ接続せず、装飾UFOを生成しない。UFO Debugの最大5機・Giant投下、通常UFOイベント、UFO永久解放、Rocket、Octopusとその排他制御は既存仕様のまま独立している。
 
 | 条件 | キャリア／イベント | 現在仕様 |
 | --- | --- | --- |
@@ -622,7 +622,8 @@
 | `src/lib/config.ts` | タイマー時間、供給間隔、基本World寸法などのアプリ設定 |
 | `src/lib/firebase.ts` | Firebase Web SDKの単一初期化、reCAPTCHA Enterprise App Checkのbrowser-only初期化、Firebase AuthおよびGoogleAuthProviderのexport、環境変数参照 |
 | `src/lib/premium.ts` | Firebase ID tokenとApp Check tokenを付けたPremium API client、型付き状態取得、Stripe Checkout URL検証 |
-| `src/lib/boostMode.ts` | Boost Carrierの最大同時数・滞在時間・非投下方針と、表示可否の純粋判定 |
+| `src/lib/boostMode.ts` | Premium／game hydrationによるBoost認可の純粋判定 |
+| `src/lib/tomatoSupply.ts` | Debug／Boostが共有する高頻度トマト供給の純粋判定と1秒間隔 |
 | `src/lib/gameData.ts` | Firebase ID tokenとApp Check tokenを付けたgame-data API client、snapshot検証、claim／revision update |
 | `src/lib/studyProgress.ts` | Firebase ID tokenとApp Check tokenを付けたStudy API client、Session生成、response検証 |
 | `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
@@ -675,7 +676,7 @@ page.tsx
   - `drop(golden: boolean)`: 現在高度の供給キャリアを開始または特殊イベント中のキューへ追加。
   - `removeGolden(count: number)`: World上のGold Bodyを上側から削除し、実削除数を返す。
 - ゲーム状態PropsはMatter.jsのメインEffectを再作成せず、Refへ同期して長寿命RAFから参照する。
-- `boostMode` はHomeで既存Premium entitlementとgame hydrationを通過した場合だけtrueを渡す。Canvas側はタイマー再生・表示中の視覚Carrierだけを制御し、Premiumの独自判定、Storage、API通信を持たない。
+- Boost ModeはHomeで既存Premium entitlementとgame hydrationを通過した場合だけ`useTimer`へ認可済みON状態を渡す。`PhysicsCanvas`はBoost固有のProp、Premium判定、Storage、API通信、UFO描画経路を持たず、既存`drop(golden)`だけを処理する。
 - Matter.js初期化Effectの依存配列は `[hydrated]` のみ。State変化ごとにEngineを再生成しない。
 
 ### 4.5 既知の未使用・限定使用項目
@@ -725,7 +726,7 @@ page.tsx
 - `wrangler.production.json` だけが `pomotm.com` と `www.pomotm.com` のCustom Domainを持ち、D1 bindingを持たないこと。`wrangler.test.json` はTest D1 bindingだけを持ち、Production Custom Domainを持たないこと。
 - Focus/Break/Pause/Reset/Spaceキー、StandardのReward Video完了／スキップ分岐、Premiumの動画なしBonus Break自動取得、Bonus Break終了リセットを確認すること。
 - ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は広告非表示、連続再生権限、Bonus Break自動取得が維持されること。
-- Guest／Free／Premium／Premium照会失敗／アカウント切替でBoost Modeがfail-closedとなり、Premiumだけが有効化できること。ON時もMatter Body、Gold、通常／Bonus Tomato count、Reward付与、通常Carrier queue、Timer／Study Progressが変化せず、OFF・Pause・Premium喪失で装飾Carrierが消えること。
+- Guest／Free／Premium／Premium照会失敗／アカウント切替でBoost Modeがfail-closedとなり、Premiumだけが有効化できること。ON時はFocus再生中だけDebugと同じ1秒intervalで既存供給経路を追加し、OFF・Pause・Break・Premium喪失で停止すること。Debugと同時ONまたは反復切替でも供給intervalを重複させず、UFO Debug／通常UFO、Reward条件、Timer／Study Progressを変更しないこと。
 - `/study`のPersonalized Study Reportは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Weekly／Monthlyの期間境界、前期間の同経過日数比較、曜日集計、履歴ゼロ時の分析抑制を確認すること。
 - Matter.jsがタイマー停止中とページ非表示中にも更新される一方、Study slot表示中だけは`Engine.update`前で停止し、Home復帰時に同じWorldから再開すること。
 - Home→Study→HomeとBrowser Back／ForwardでTimerが継続し、Canvas instanceが二重化・再生成されず、Study中の通常／debug／Bonus供給とHome keyboard操作が停止すること。

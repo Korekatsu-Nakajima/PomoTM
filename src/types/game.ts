@@ -15,7 +15,6 @@ export type PhysicsCanvasProps = {
   isUfoUnlocked: boolean;
   isOctopusUnlocked: boolean;
   isDebugMode: boolean;
-  boostMode?: boolean;
   debugUfoMode?: boolean;
   debugCatMode?: boolean;
   soundEnabled?: boolean;
