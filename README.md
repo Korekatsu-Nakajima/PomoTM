@@ -18,7 +18,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
 - Standardの疑似Reward Video経路と、PremiumのReward VideoなしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
-- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計、Premium向けAdvanced Study Insights（日・週・月trend、期間比較、曜日・時間帯傾向、継続状況、Personal Records）。時間帯分析は既存UTC完了時刻をIANA timezone／DST対応で集計し、新しいDB tableやmigrationを必要としません。今回のRepository変更はProduction未配備です。
+- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計、Premium向けAdvanced Study Insights（日・週・月trend、期間比較、曜日・時間帯傾向、継続状況、Personal Records）。時間帯分析は既存UTC完了時刻をIANA timezone／DST対応で集計し、新しいDB tableやmigrationを必要としません。Advanced InsightsとPremium Timer Presetsは2026-11-19 JSTにbackend-firstでProduction配備済みですが、認証済みPremium E2Eは未確認です。
 - Homeから`/study`へのsoft navigationではparallel routeがTimer／Reward／Study Progress／Matter Worldを保持し、Timerと既存完了処理だけを継続します。Study表示中はTomato供給、Home keyboard、Canvas音声、Physics／Collision／Renderを停止し、Homeへ戻ると同じWorldから再開します。直接`/study`を開く場合やReload時に未保存Timerを復元する永続化は追加していません。
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
@@ -86,10 +86,10 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
 2026-10-22 JSTのProduction release後にCURRENT VERIFIEDとなった主要経路は次のとおりです。
 
     pomotm.com / www.pomotm.com
-        ↓ Account A / pomo-tm / Version ID 538541d6-a351-4ee4-968b-b505010ee136 / Static Assets
+        ↓ Account A / pomo-tm / Version ID 2facafd0-24d2-4f1e-a529-32a6ac4f2740 / Static Assets
     browser JavaScript
         ↓
-    Account B / pomo-tm-stripe-api / Version 6
+    Account B / pomo-tm-stripe-api / Version ID 29db8179-0ad9-4a8f-9ed9-1464f61caeef
         ↓ D1 binding: DB
     Account B / pomo-db
 
@@ -103,7 +103,9 @@ FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続�
 
 2026-11-09のdata integrity remediationを含むAPI／frontend sourceは2026-11-17 JSTにProduction配備済みです。Focus pending journal、Account Linking hydration gate、Web Locks非対応時のfail-closed、Study POSTのexact D1 receipt、owner付きatomic Game snapshotは公開artifactに含まれますが、認証済みruntime E2EはNOT VERIFIEDです。
 
-Boost Mode修正は2026-11-17 JSTにAccount A frontendだけへ配備され、現在のVersion IDは`538541d6-a351-4ee4-968b-b505010ee136`です。Debugと共有する1秒供給の公開marker、旧装飾Carrier markerの消失、Production API参照、Test marker不在、公開routeとheadless DOMをread-only確認しました。Account B API Worker、D1、binding、DNS、Secretは変更していません。認証済みPremiumアカウントでのBoost実操作はNOT VERIFIEDです。
+Boost Mode修正は2026-11-17 JSTにAccount A frontendだけへ配備され、そのrelease artifactはVersion ID `538541d6-a351-4ee4-968b-b505010ee136`です。Debugと共有する1秒供給の公開marker、旧装飾Carrier markerの消失、Production API参照、Test marker不在、公開routeとheadless DOMをread-only確認しました。Account B API Worker、D1、binding、DNS、Secretは変更していません。認証済みPremiumアカウントでのBoost実操作はNOT VERIFIEDです。
+
+Advanced Study Insights、Premium Timer Presets、Premium紹介表示の日英更新は2026-11-19 JSTにAccount B API、続いてAccount A frontendへ配備しました。API Version `29db8179-0ad9-4a8f-9ed9-1464f61caeef`とfrontend Version `2facafd0-24d2-4f1e-a529-32a6ac4f2740`が各100% trafficです。Production D1 bindingとSecret binding名、frontendのbindingなし、公開route、配信markerをread-only確認しました。D1 write／migration／schema変更はなく、認証済みPremiumアカウントでの実操作はNOT VERIFIEDです。
 
 ## Canonical documentation
 
