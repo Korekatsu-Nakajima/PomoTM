@@ -10,7 +10,7 @@ import { ACCOUNT_OUTBOX_PREFIX, drainPendingFocusSessions, GUEST_STUDY_STORAGE_K
 import { aggregateStudySessions, isValidIanaTimeZone, summarizeStudyDaily, type FocusSessionRecord, type StudyProgressData } from "@/lib/studyProgressCore";
 
 const STUDY_STORAGE_LOCK = "study-storage";
-const EMPTY_PROGRESS: StudyProgressData = { timeZone: "UTC", daily: [], summary: { totalFocusSessions: 0, totalFocusSeconds: 0, activeStudyDays: 0, currentStreak: 0, longestStreak: 0 } };
+const EMPTY_PROGRESS: StudyProgressData = { timeZone: "UTC", daily: [], hourly: [], summary: { totalFocusSessions: 0, totalFocusSeconds: 0, activeStudyDays: 0, currentStreak: 0, longestStreak: 0 } };
 
 type UseStudyProgressOptions = { authUser: User | null; authResolved: boolean };
 
@@ -108,7 +108,9 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
   }, []);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setProgress((current) => summarizeStudyDaily(current.daily, current.timeZone, new Date())), 60_000);
+    const interval = window.setInterval(() => setProgress((current) => (
+      summarizeStudyDaily(current.daily, current.timeZone, new Date(), current.hourly)
+    )), 60_000);
     return () => window.clearInterval(interval);
   }, []);
 

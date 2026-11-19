@@ -21,6 +21,28 @@ export type TranslationDictionary = {
     focus: string;
     break: string;
   };
+  timerPresets: {
+    title: string;
+    description: string;
+    open: string;
+    close: string;
+    classicName: string;
+    classicDescription: string;
+    deepFocusName: string;
+    deepFocusDescription: string;
+    longStudyName: string;
+    longStudyDescription: string;
+    focusDuration: string;
+    breakDuration: string;
+    minutesShort: string;
+    durationPattern: string;
+    premiumOnly: string;
+    selected: string;
+    viewPremium: string;
+    pauseToChange: string;
+    focusModeToChange: string;
+    studyProgressNotice: string;
+  };
   header: {
     privacyPolicy: string;
     focus25Minutes: string;
@@ -83,18 +105,30 @@ export type TranslationDictionary = {
     premiumUpgrade: string;
     premiumChecking: string;
     premiumStatusError: string;
-    premiumSummary: string;
+    focusTrends: string;
+    studyConsistency: string;
+    streakProgress: string;
+    dayStreakValue: string;
+    periodComparison: string;
     averageDailyStudyTime: string;
-    previousPeriodComparison: string;
     comparisonIncrease: string;
     comparisonDecrease: string;
     comparisonStable: string;
     comparisonNew: string;
     comparisonNone: string;
-    studyTrends: string;
     dailyTrend: string;
     weeklyTrend: string;
+    monthlyTrend: string;
     weekdayTendency: string;
+    productivityPatterns: string;
+    timeOfDayDistribution: string;
+    mostProductiveTime: string;
+    timeDataUnavailable: string;
+    personalRecords: string;
+    highestDailyFocus: string;
+    mostProductiveWeek: string;
+    bestStudyStreak: string;
+    noPersonalRecords: string;
     personalizedInsights: string;
     mostActiveWeekday: string;
     frequencyIncrease: string;
@@ -168,7 +202,9 @@ export type TranslationDictionary = {
     premium: string;
     premiumPrice: string;
     premiumContinuousPlayback: string;
-    premiumAdFree: string;
+    premiumBoostMode: string;
+    premiumAdvancedInsights: string;
+    premiumTimerPresets: string;
     premiumBreakMode: string;
     premiumExclusive: string;
     premiumUpgrade: string;
@@ -190,6 +226,28 @@ export const translations: Record<Language, TranslationDictionary> = {
       focus: "集中",
       break: "休憩",
     },
+    timerPresets: {
+      title: "タイマープリセット",
+      description: "目的に合うFocusと休憩の組み合わせを選べます。",
+      open: "タイマープリセットを開く",
+      close: "タイマープリセットを閉じる",
+      classicName: "クラシック・ポモドーロ",
+      classicDescription: "いつもの25分Focusと5分休憩です。",
+      deepFocusName: "Deep Focus",
+      deepFocusDescription: "集中力を長く保ちたい学習セッション向けです。",
+      longStudyName: "Long Study",
+      longStudyDescription: "長時間の学習や負荷の高い課題に取り組むための設定です。",
+      focusDuration: "Focus {minutes}分",
+      breakDuration: "休憩 {minutes}分",
+      minutesShort: "分",
+      durationPattern: "Focus {focus}分 / 休憩 {break}分",
+      premiumOnly: "Premium限定",
+      selected: "選択中",
+      viewPremium: "Premiumの詳細を見る",
+      pauseToChange: "実行中のタイマーを一時停止してからプリセットを変更してください。残り時間は自動では変更されません。",
+      focusModeToChange: "休憩を終了してFocusモードに戻ってからプリセットを変更してください。",
+      studyProgressNotice: "現在のStudy Progressは25分Focus完了だけを記録します。50分・90分Presetの完了を25分履歴として置き換えることはありません。",
+    },
     header: {
       privacyPolicy: "プライバシーポリシー",
       focus25Minutes: "集中 25分",
@@ -199,9 +257,9 @@ export const translations: Record<Language, TranslationDictionary> = {
       reset: "リセット",
       autoSwitch: "自動切り替え",
       premiumFeatureTitle: "プレミアム限定機能",
-      autoSwitchPremiumDescription: "連続再生モードはPremiumプラン限定の機能です。",
+      autoSwitchPremiumDescription: "連続再生は、休憩終了後に次のFocusを自動で開始するPremium限定機能です。",
       boostMode: "Boost Mode",
-      boostModeDescription: "BoostモードはPremiumプラン限定の機能です。",
+      boostModeDescription: "Boost Modeは、Focus中にDebug Modeと同じ1秒間隔のトマト供給を追加するPremium限定機能です。",
       close: "閉じる",
       debug: "デバッグ",
       shop: "アイテム管理",
@@ -243,27 +301,39 @@ export const translations: Record<Language, TranslationDictionary> = {
       loading: "学習履歴を読み込んでいます…",
       syncError: "学習履歴を同期できませんでした。端末上の未送信記録は保持されています。",
       retry: "再試行",
-      premiumInsights: "Personalized Study Report",
-      premiumInsightsDescription: "実際のFocus履歴から、学習の傾向と次の期間に向けたヒントを確認できます。",
+      premiumInsights: "Advanced Study Insights",
+      premiumInsightsDescription: "実際のFocus履歴から、推移・生産性の傾向・継続状況・自己最高記録を確認できます。",
       premiumWeekly: "Weekly Report",
       premiumMonthly: "Monthly Report",
-      premiumLockedTitle: "Premium Study Insights",
-      premiumLockedDescription: "週・月ごとの学習傾向、振り返り、無理のない次の一歩をPremiumで確認できます。",
+      premiumLockedTitle: "Advanced Study Insights",
+      premiumLockedDescription: "週・月ごとの推移、時間帯・曜日別の傾向、継続状況、自己最高記録をPremiumで確認できます。",
       premiumUpgrade: "Premiumにアップグレード",
       premiumChecking: "Premium状態を確認しています…",
       premiumStatusError: "Premium状態を確認できませんでした。時間をおいて再試行してください。",
-      premiumSummary: "Study Summary",
+      focusTrends: "Focus Trends",
+      studyConsistency: "Study Consistency",
+      streakProgress: "連続記録の推移",
+      dayStreakValue: "{days}日連続",
+      periodComparison: "Period Comparison",
       averageDailyStudyTime: "1日平均学習時間",
-      previousPeriodComparison: "前期間との比較",
       comparisonIncrease: "前期間より{percent}%増加",
       comparisonDecrease: "前期間より{percent}%減少",
       comparisonStable: "前期間と同じ学習時間",
       comparisonNew: "前期間に記録がなく、今期間に学習を開始しました",
       comparisonNone: "比較できる学習記録がありません",
-      studyTrends: "Study Trends",
       dailyTrend: "日別学習時間",
       weeklyTrend: "週別学習時間",
+      monthlyTrend: "月別学習時間",
       weekdayTendency: "曜日別の傾向",
+      productivityPatterns: "Productivity Patterns",
+      timeOfDayDistribution: "時間帯別の学習時間",
+      mostProductiveTime: "最も学習している時間帯: {time}",
+      timeDataUnavailable: "正確な完了時刻を取得できる履歴がないため、時間帯の傾向はまだ表示できません。",
+      personalRecords: "Personal Records",
+      highestDailyFocus: "1日の最高Focus時間",
+      mostProductiveWeek: "最も学習した週",
+      bestStudyStreak: "自己最高連続記録",
+      noPersonalRecords: "自己最高記録を算出できるFocus履歴がまだありません。",
       personalizedInsights: "Personalized Insights",
       mostActiveWeekday: "最も活発だった曜日の一つは{weekday}です。",
       frequencyIncrease: "学習日は前期間より{days}日増えました。",
@@ -453,9 +523,11 @@ export const translations: Record<Language, TranslationDictionary> = {
       use: "使用",
       premium: "プレミアム",
       premiumPrice: "月額 ¥240",
-      premiumContinuousPlayback: "連続再生",
-      premiumAdFree: "広告非表示",
-      premiumBreakMode: "休憩中もプレミアムモード",
+      premiumContinuousPlayback: "休憩終了後に次のFocusを自動開始する連続再生",
+      premiumBoostMode: "Focus中にDebug Modeと同じ1秒間隔で追加供給するBoost Mode",
+      premiumAdvancedInsights: "Focus履歴を詳しく振り返るAdvanced Study Insights",
+      premiumTimerPresets: "50/10・90/15のPremium Timer Presets",
+      premiumBreakMode: "Reward VideoなしでBonus Breakを自動取得",
       premiumExclusive: "プレミアム限定",
       premiumUpgrade: "プレミアムにアップグレード",
       premiumComingSoon: "決済機能は準備中です",
@@ -474,6 +546,28 @@ export const translations: Record<Language, TranslationDictionary> = {
       focus: "Focus",
       break: "Break",
     },
+    timerPresets: {
+      title: "Timer Presets",
+      description: "Choose a Focus and break schedule that fits the work ahead.",
+      open: "Open timer presets",
+      close: "Close timer presets",
+      classicName: "Classic Pomodoro",
+      classicDescription: "The familiar 25-minute Focus with a 5-minute break.",
+      deepFocusName: "Deep Focus",
+      deepFocusDescription: "For longer study sessions that call for sustained concentration.",
+      longStudyName: "Long Study",
+      longStudyDescription: "Designed for extended study sessions and demanding assignments.",
+      focusDuration: "{minutes}-minute Focus",
+      breakDuration: "{minutes}-minute break",
+      minutesShort: "m",
+      durationPattern: "{focus} min Focus / {break} min break",
+      premiumOnly: "Premium only",
+      selected: "Selected",
+      viewPremium: "View Premium options",
+      pauseToChange: "Pause the running timer before changing presets. Your remaining time will not change automatically.",
+      focusModeToChange: "Finish or reset the current break and return to Focus mode before changing presets.",
+      studyProgressNotice: "Study Progress currently records completed 25-minute Focus sessions only. A 50- or 90-minute preset is never rewritten as a 25-minute history entry.",
+    },
     header: {
       privacyPolicy: "Privacy Policy",
       focus25Minutes: "Focus for 25 minutes",
@@ -483,7 +577,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       reset: "Reset",
       autoSwitch: "Auto Switch",
       premiumFeatureTitle: "Premium feature",
-      autoSwitchPremiumDescription: "Continuous playback is available with the Premium plan.",
+      autoSwitchPremiumDescription: "Continuous playback is a Premium feature that automatically starts the next Focus after a break ends.",
       boostMode: "Boost Mode",
       boostModeDescription: "Boost Mode is a Premium feature. During Focus, it increases tomato supply to the same one-second interval as Debug Mode.",
       close: "Close",
@@ -527,27 +621,39 @@ export const translations: Record<Language, TranslationDictionary> = {
       loading: "Loading study history…",
       syncError: "Study history could not be synchronized. Unsent device records are still preserved.",
       retry: "Retry",
-      premiumInsights: "Personalized Study Report",
-      premiumInsightsDescription: "Use your actual Focus history to review study patterns and plan a realistic next step.",
+      premiumInsights: "Advanced Study Insights",
+      premiumInsightsDescription: "Use your completed Focus history to review trends, productivity patterns, consistency, and personal records.",
       premiumWeekly: "Weekly Report",
       premiumMonthly: "Monthly Report",
-      premiumLockedTitle: "Premium Study Insights",
-      premiumLockedDescription: "Premium adds weekly and monthly trends, a grounded review, and gentle next-period suggestions.",
+      premiumLockedTitle: "Advanced Study Insights",
+      premiumLockedDescription: "Premium adds weekly and monthly trends, time-of-day and weekday patterns, consistency, and personal records.",
       premiumUpgrade: "Upgrade to Premium",
       premiumChecking: "Checking Premium access…",
       premiumStatusError: "Premium access could not be verified. Please try again later.",
-      premiumSummary: "Study Summary",
+      focusTrends: "Focus Trends",
+      studyConsistency: "Study Consistency",
+      streakProgress: "Streak progress",
+      dayStreakValue: "{days}-day streak",
+      periodComparison: "Period Comparison",
       averageDailyStudyTime: "Average Daily Study Time",
-      previousPeriodComparison: "Previous Period Comparison",
       comparisonIncrease: "{percent}% more study time than the previous period",
       comparisonDecrease: "{percent}% less study time than the previous period",
       comparisonStable: "The same study time as the previous period",
       comparisonNew: "No study was recorded in the previous period; activity started in this period",
       comparisonNone: "There is no study activity available to compare",
-      studyTrends: "Study Trends",
       dailyTrend: "Daily study time",
       weeklyTrend: "Weekly study time",
+      monthlyTrend: "Monthly study time",
       weekdayTendency: "Weekday tendency",
+      productivityPatterns: "Productivity Patterns",
+      timeOfDayDistribution: "Study time by time of day",
+      mostProductiveTime: "Most productive time: {time}",
+      timeDataUnavailable: "There are no records with verified completion times available for an accurate time-of-day pattern yet.",
+      personalRecords: "Personal Records",
+      highestDailyFocus: "Highest Daily Focus Time",
+      mostProductiveWeek: "Most Productive Week",
+      bestStudyStreak: "Best Study Streak",
+      noPersonalRecords: "There is not enough Focus history to calculate personal records yet.",
       personalizedInsights: "Personalized Insights",
       mostActiveWeekday: "{weekday} was one of your most active study days.",
       frequencyIncrease: "You studied on {days} more days than in the previous period.",
@@ -737,9 +843,11 @@ export const translations: Record<Language, TranslationDictionary> = {
       use: "Use",
       premium: "Premium",
       premiumPrice: "¥240 / month",
-      premiumContinuousPlayback: "Continuous playback",
-      premiumAdFree: "Ad-free",
-      premiumBreakMode: "Premium mode during breaks",
+      premiumContinuousPlayback: "Continuous playback that starts the next Focus after each break",
+      premiumBoostMode: "Boost Mode with the same one-second extra supply interval as Debug Mode",
+      premiumAdvancedInsights: "Advanced Study Insights based on your completed Focus history",
+      premiumTimerPresets: "Premium 50/10 and 90/15 timer presets",
+      premiumBreakMode: "Automatic Bonus Breaks without the Reward Video step",
       premiumExclusive: "Premium only",
       premiumUpgrade: "Upgrade to Premium",
       premiumComingSoon: "Payments coming soon",

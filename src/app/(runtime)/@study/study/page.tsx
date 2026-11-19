@@ -184,6 +184,8 @@ export default function StudyPage() {
 
             <PremiumStudyReport
               daily={progress.daily}
+              hourly={progress.hourly}
+              verifiedLongestStreak={progress.summary.longestStreak}
               selectedDate={selectedDate}
               todayKey={todayKey}
               language={language}

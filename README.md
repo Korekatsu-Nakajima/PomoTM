@@ -6,7 +6,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 
 ## Current feature overview
 
-- 25分Focus／5分Break、Pause、Reset、モード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うBoost Mode
+- Classic 25分／5分、PremiumのDeep Focus 50分／10分・Long Study 90分／15分Preset、Pause、Reset、モード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うBoost Mode
 - Matter.js 0.20によるトマトの衝突、完熟、感染、破裂、Deep Core、Terrain
 - Bird、Balloon、Plane、Rocket、Satellite、UFO、Space Alien、Space Octopus、猫などの高度・ランダムイベント
 - Gold、消費アイテム、30分buff、UFO／Space Octopus永久解放
@@ -16,9 +16,9 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Google provider collisionは既存メールAccountへの本人確認後に同じFirebase UIDへlinkし、link完了まではGame／Study／Premium hydrationをapplication-wideに停止する。同一emailだけでUID／D1／Premium dataを自動統合しない
 - Game／Studyの複数タブ更新はWeb Locksで直列化し、非対応browserでは保護対象mutationをfail-closedにする。Gameはowner付き単一canonical snapshotをatomic commitし、従来localStorage keyを互換mirrorとして維持する
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
-- Standardの疑似Reward Video経路と、Premiumの広告なしBonus Break自動取得
+- Standardの疑似Reward Video経路と、PremiumのReward VideoなしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
-- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計／検証済みPremium向けWeekly・Monthly分析（Production D1 schema、認証済みAPI経路、画面を配備済み。認証済みE2Eは未確認）
+- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計、Premium向けAdvanced Study Insights（日・週・月trend、期間比較、曜日・時間帯傾向、継続状況、Personal Records）。時間帯分析は既存UTC完了時刻をIANA timezone／DST対応で集計し、新しいDB tableやmigrationを必要としません。今回のRepository変更はProduction未配備です。
 - Homeから`/study`へのsoft navigationではparallel routeがTimer／Reward／Study Progress／Matter Worldを保持し、Timerと既存完了処理だけを継続します。Study表示中はTomato供給、Home keyboard、Canvas音声、Physics／Collision／Renderを停止し、Homeへ戻ると同じWorldから再開します。直接`/study`を開く場合やReload時に未保存Timerを復元する永続化は追加していません。
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
@@ -61,7 +61,7 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでFocus pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak、Calendar、Premium分析、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでFocus pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak・時間帯集計、Calendar、Advanced Insights、Premium Timer Presetの認可／安全な変更境界、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 

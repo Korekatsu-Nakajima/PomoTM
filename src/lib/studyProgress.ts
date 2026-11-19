@@ -8,6 +8,7 @@ import {
   isValidIanaTimeZone,
   type FocusSessionRecord,
   type StudyDailyRecord,
+  type StudyHourlyRecord,
   type StudyProgressData,
   type StudySummary,
 } from "@/lib/studyProgressCore";
@@ -46,15 +47,35 @@ function isDailyRecord(value: unknown): value is StudyDailyRecord {
     && Number(value.focusSeconds) >= 0;
 }
 
+function isHourlyRecord(value: unknown): value is StudyHourlyRecord {
+  return isRecord(value)
+    && typeof value.date === "string"
+    && /^\d{4}-\d{2}-\d{2}$/.test(value.date)
+    && Number.isInteger(value.hour)
+    && Number(value.hour) >= 0
+    && Number(value.hour) <= 23
+    && Number.isSafeInteger(value.focusSessions)
+    && Number(value.focusSessions) >= 0
+    && Number.isSafeInteger(value.focusSeconds)
+    && Number(value.focusSeconds) >= 0;
+}
+
 function parseProgressData(value: unknown): StudyProgressData {
   if (!isRecord(value)
     || !isValidIanaTimeZone(value.timeZone)
     || !Array.isArray(value.daily)
     || !value.daily.every(isDailyRecord)
+    || !(value.hourly === undefined
+      || (Array.isArray(value.hourly) && value.hourly.every(isHourlyRecord)))
     || !isSummary(value.summary)) {
     throw new StudyProgressApiError("invalid_study_progress_response", "Study progress API returned an invalid response.");
   }
-  return { timeZone: value.timeZone, daily: value.daily, summary: value.summary };
+  return {
+    timeZone: value.timeZone,
+    daily: value.daily,
+    hourly: value.hourly === undefined ? [] : value.hourly,
+    summary: value.summary,
+  };
 }
 
 function assertConfigured() {

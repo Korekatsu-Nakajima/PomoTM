@@ -1,4 +1,4 @@
-import type { StudyDailyRecord } from "@/lib/studyProgressCore";
+import type { StudyDailyRecord, StudyHourlyRecord } from "@/lib/studyProgressCore";
 
 export type PremiumStudyPeriod = "weekly" | "monthly";
 export type StudyTimeTrend = "none" | "new" | "increase" | "decrease" | "stable";
@@ -8,6 +8,17 @@ export type StudyTrendPoint = {
   start: string;
   end: string;
   focusSeconds: number;
+};
+
+export type StudyStreakPoint = {
+  date: string;
+  days: number;
+};
+
+export type StudyPersonalRecords = {
+  highestDailyFocus: { date: string; focusSeconds: number } | null;
+  mostProductiveWeek: { start: string; end: string; focusSeconds: number } | null;
+  bestStudyStreak: number;
 };
 
 export type PremiumStudyInsightReport = {
@@ -32,7 +43,13 @@ export type PremiumStudyInsightReport = {
   recommendation: StudyRecommendation;
   dailyTrend: StudyTrendPoint[];
   weeklyTrend: StudyTrendPoint[];
+  monthlyTrend: StudyTrendPoint[];
   weekdayFocusSeconds: number[];
+  hourlyFocusSeconds: number[];
+  mostProductiveHour: number | null;
+  hasHourlyData: boolean;
+  personalRecords: StudyPersonalRecords;
+  streakTrend: StudyStreakPoint[];
 };
 
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,6 +84,11 @@ function daysInMonth(monthKey: string): string[] {
   return Array.from({ length: count }, (_, index) => `${monthKey}-${String(index + 1).padStart(2, "0")}`);
 }
 
+function weekday(dateKey: string): number {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
 function longestStreak(dateValues: readonly string[]): number {
   const dates = [...new Set(dateValues)].sort();
   let longest = dates.length > 0 ? 1 : 0;
@@ -78,9 +100,60 @@ function longestStreak(dateValues: readonly string[]): number {
   return longest;
 }
 
-function weekday(dateKey: string): number {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+function monthTrend(
+  recordsByDate: ReadonlyMap<string, StudyDailyRecord>,
+  anchorDate: string,
+): StudyTrendPoint[] {
+  const anchorMonth = anchorDate.slice(0, 7);
+  return Array.from({ length: 6 }, (_, index) => shiftMonthKey(anchorMonth, index - 5)).map((monthKey) => {
+    const dates = daysInMonth(monthKey);
+    return {
+      start: dates[0],
+      end: dates[dates.length - 1],
+      focusSeconds: dates.reduce((total, date) => total + (recordsByDate.get(date)?.focusSeconds ?? 0), 0),
+    };
+  });
+}
+
+function personalRecords(
+  daily: readonly StudyDailyRecord[],
+  todayKey: string,
+  verifiedLongestStreak?: number,
+): StudyPersonalRecords {
+  const recorded = daily.filter((entry) => entry.date <= todayKey && entry.focusSeconds > 0);
+  const highestDailyFocus = recorded.reduce<StudyPersonalRecords["highestDailyFocus"]>((best, entry) => (
+    !best || entry.focusSeconds > best.focusSeconds
+      ? { date: entry.date, focusSeconds: entry.focusSeconds }
+      : best
+  ), null);
+  const weeks = new Map<string, number>();
+  for (const entry of recorded) {
+    const start = shiftDateKey(entry.date, -weekday(entry.date));
+    weeks.set(start, (weeks.get(start) ?? 0) + entry.focusSeconds);
+  }
+  const mostProductiveWeek = [...weeks.entries()].reduce<StudyPersonalRecords["mostProductiveWeek"]>((best, [start, focusSeconds]) => (
+    !best || focusSeconds > best.focusSeconds
+      ? { start, end: shiftDateKey(start, 6), focusSeconds }
+      : best
+  ), null);
+  return {
+    highestDailyFocus,
+    mostProductiveWeek,
+    bestStudyStreak: verifiedLongestStreak ?? longestStreak(recorded.map((entry) => entry.date)),
+  };
+}
+
+function streakTrend(daily: readonly StudyDailyRecord[], dates: readonly string[]): StudyStreakPoint[] {
+  if (dates.length === 0) return [];
+  const activeDates = new Set(daily.filter((entry) => entry.focusSessions > 0).map((entry) => entry.date));
+  let run = 0;
+  for (let date = shiftDateKey(dates[0], -1); activeDates.has(date); date = shiftDateKey(date, -1)) {
+    run += 1;
+  }
+  return dates.map((date) => {
+    run = activeDates.has(date) ? run + 1 : 0;
+    return { date, days: run };
+  });
 }
 
 function periodRange(period: PremiumStudyPeriod, anchorDate: string): { start: string; end: string } {
@@ -148,6 +221,8 @@ export function buildPremiumStudyInsightReport(
   period: PremiumStudyPeriod,
   anchorDate: string,
   todayKey: string,
+  hourly: readonly StudyHourlyRecord[] = [],
+  verifiedLongestStreak?: number,
 ): PremiumStudyInsightReport {
   if (!DATE_KEY_PATTERN.test(todayKey)) throw new RangeError("Invalid current study date.");
   const safeAnchor = anchorDate > todayKey ? todayKey : anchorDate;
@@ -178,6 +253,7 @@ export function buildPremiumStudyInsightReport(
           ? "decrease"
           : "stable";
   const recordsByDate = new Map(currentRecords.map((entry) => [entry.date, entry]));
+  const allRecordsByDate = new Map(daily.map((entry) => [entry.date, entry]));
   const weekdayFocusSeconds = Array.from({ length: 7 }, () => 0);
   for (const entry of currentRecords) weekdayFocusSeconds[weekday(entry.date)] += entry.focusSeconds;
   const maximumWeekdaySeconds = Math.max(...weekdayFocusSeconds);
@@ -185,6 +261,16 @@ export function buildPremiumStudyInsightReport(
     ? weekdayFocusSeconds.indexOf(maximumWeekdaySeconds)
     : null;
   const currentLongestStreak = longestStreak(currentRecords.map((entry) => entry.date));
+  const hourlyFocusSeconds = Array.from({ length: 24 }, () => 0);
+  for (const entry of hourly) {
+    if (entry.date >= fullRange.start && entry.date <= end && entry.hour >= 0 && entry.hour <= 23) {
+      hourlyFocusSeconds[entry.hour] += entry.focusSeconds;
+    }
+  }
+  const maximumHourlySeconds = Math.max(...hourlyFocusSeconds);
+  const mostProductiveHour = maximumHourlySeconds > 0
+    ? hourlyFocusSeconds.indexOf(maximumHourlySeconds)
+    : null;
   const recommendation: StudyRecommendation = current.focusSessions === 0
     ? "start"
     : current.activeDays < 2
@@ -219,6 +305,12 @@ export function buildPremiumStudyInsightReport(
       focusSeconds: recordsByDate.get(date)?.focusSeconds ?? 0,
     })),
     weeklyTrend: weeklyTrend(recordsByDate, fullRange.start, end),
+    monthlyTrend: monthTrend(allRecordsByDate, safeAnchor),
     weekdayFocusSeconds,
+    hourlyFocusSeconds,
+    mostProductiveHour,
+    hasHourlyData: mostProductiveHour !== null,
+    personalRecords: personalRecords(daily, todayKey, verifiedLongestStreak),
+    streakTrend: streakTrend(daily, elapsedDates),
   };
 }

@@ -9,13 +9,16 @@ import { startPremiumCheckout } from "@/lib/premium";
 import {
   buildPremiumStudyInsightReport,
   type PremiumStudyPeriod,
+  type StudyPersonalRecords,
   type StudyTrendPoint,
 } from "@/lib/premiumStudyInsights";
-import type { StudyDailyRecord } from "@/lib/studyProgressCore";
+import type { StudyDailyRecord, StudyHourlyRecord } from "@/lib/studyProgressCore";
 import type { Language, TranslationDictionary } from "@/utils/translations";
 
 type PremiumStudyReportProps = {
   daily: readonly StudyDailyRecord[];
+  hourly: readonly StudyHourlyRecord[];
+  verifiedLongestStreak: number;
   selectedDate: string;
   todayKey: string;
   language: Language;
@@ -41,6 +44,14 @@ function dateLabel(dateKey: string, language: Language, options?: Intl.DateTimeF
   }).format(new Date(`${dateKey}T00:00:00Z`));
 }
 
+function hourRangeLabel(hour: number, language: Language): string {
+  if (language === "ja") return `${hour}時〜${(hour + 1) % 24}時`;
+  const format = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h12", timeZone: "UTC" });
+  const start = format.format(new Date(Date.UTC(2026, 0, 1, hour)));
+  const end = format.format(new Date(Date.UTC(2026, 0, 1, (hour + 1) % 24)));
+  return `${start}–${end}`;
+}
+
 function TrendBars({
   points,
   language,
@@ -54,28 +65,70 @@ function TrendBars({
   return (
     <div>
       <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{title}</h4>
-      <div className="mt-3 flex h-36 items-end gap-1.5 rounded-2xl bg-neutral-100 px-2 pt-4 dark:bg-neutral-950 sm:gap-2 sm:px-3">
-        {points.map((point) => {
-          const label = point.start === point.end
-            ? dateLabel(point.start, language, { weekday: "short", month: undefined })
-            : dateLabel(point.start, language);
-          const value = formatFocusTime(point.focusSeconds, language);
-          const height = point.focusSeconds > 0 ? Math.max(8, point.focusSeconds / maximum * 100) : 2;
-          return (
-            <div key={`${point.start}-${point.end}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${label}: ${value}`}>
-              <span className="text-[9px] font-bold tabular-nums text-neutral-500 dark:text-neutral-400 sm:text-[10px]">{point.focusSeconds > 0 ? value : "0"}</span>
-              <span className="w-full max-w-10 rounded-t-md bg-red-500 dark:bg-red-400" style={{ height: `${height}%` }} aria-hidden="true" />
-              <span className="max-w-full truncate text-[9px] font-bold text-neutral-500 dark:text-neutral-400 sm:text-[10px]">{label}</span>
-            </div>
-          );
-        })}
+      <div className="mt-3 overflow-x-auto rounded-2xl bg-neutral-100 dark:bg-neutral-950">
+        <div className="flex h-36 items-end gap-1.5 px-2 pt-4 sm:gap-2 sm:px-3" style={{ minWidth: points.length > 10 ? `${points.length * 2.5}rem` : undefined }}>
+          {points.map((point) => {
+            const label = point.start === point.end
+              ? dateLabel(point.start, language, { weekday: "short", month: undefined })
+              : dateLabel(point.start, language);
+            const value = formatFocusTime(point.focusSeconds, language);
+            const height = point.focusSeconds > 0 ? Math.max(8, point.focusSeconds / maximum * 100) : 2;
+            return (
+              <div key={`${point.start}-${point.end}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${label}: ${value}`}>
+                <span className="text-[9px] font-bold tabular-nums text-neutral-500 dark:text-neutral-400 sm:text-[10px]">{point.focusSeconds > 0 ? value : "0"}</span>
+                <span className="w-full max-w-10 rounded-t-md bg-red-500 dark:bg-red-400" style={{ height: `${height}%` }} aria-hidden="true" />
+                <span className="max-w-full truncate text-[9px] font-bold text-neutral-500 dark:text-neutral-400 sm:text-[10px]">{label}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
+    </div>
+  );
+}
+
+function PersonalRecordsPanel({
+  records,
+  language,
+  locale,
+  copy,
+}: {
+  records: StudyPersonalRecords;
+  language: Language;
+  locale: string;
+  copy: TranslationDictionary["study"];
+}) {
+  return (
+    <div>
+      <h3 className="font-black text-neutral-950 dark:text-white">{copy.personalRecords}</h3>
+      {records.highestDailyFocus && records.mostProductiveWeek ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <article className="rounded-2xl bg-white p-4 dark:bg-neutral-950">
+            <p className="text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">{copy.highestDailyFocus}</p>
+            <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{formatFocusTime(records.highestDailyFocus.focusSeconds, language)}</p>
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{dateLabel(records.highestDailyFocus.date, language)}</p>
+          </article>
+          <article className="rounded-2xl bg-white p-4 dark:bg-neutral-950">
+            <p className="text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">{copy.mostProductiveWeek}</p>
+            <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{formatFocusTime(records.mostProductiveWeek.focusSeconds, language)}</p>
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{dateLabel(records.mostProductiveWeek.start, language)} – {dateLabel(records.mostProductiveWeek.end, language)}</p>
+          </article>
+          <article className="rounded-2xl bg-white p-4 dark:bg-neutral-950">
+            <p className="text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">{copy.bestStudyStreak}</p>
+            <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{records.bestStudyStreak.toLocaleString(locale)} {copy.daysUnit}</p>
+          </article>
+        </div>
+      ) : (
+        <p className="mt-3 rounded-2xl bg-white p-4 text-sm text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">{copy.noPersonalRecords}</p>
+      )}
     </div>
   );
 }
 
 export function PremiumStudyReport({
   daily,
+  hourly,
+  verifiedLongestStreak,
   selectedDate,
   todayKey,
   language,
@@ -85,12 +138,13 @@ export function PremiumStudyReport({
   onRetryEntitlement,
 }: PremiumStudyReportProps) {
   const [period, setPeriod] = useState<PremiumStudyPeriod>("weekly");
+  const [trendScope, setTrendScope] = useState<"daily" | "weekly" | "monthly">("daily");
   const [authOpen, setAuthOpen] = useState(false);
   const [startingCheckout, setStartingCheckout] = useState(false);
   const [checkoutError, setCheckoutError] = useState(false);
   const report = useMemo(() => entitlement === "premium"
-    ? buildPremiumStudyInsightReport(daily, period, selectedDate, todayKey)
-    : null, [daily, entitlement, period, selectedDate, todayKey]);
+    ? buildPremiumStudyInsightReport(daily, period, selectedDate, todayKey, hourly, verifiedLongestStreak)
+    : null, [daily, entitlement, hourly, period, selectedDate, todayKey, verifiedLongestStreak]);
   const locale = language === "ja" ? "ja-JP" : "en-US";
   const weekdays = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale, {
     weekday: "long",
@@ -121,6 +175,15 @@ export function PremiumStudyReport({
         : report?.timeTrend === "new"
           ? copy.comparisonNew
           : copy.comparisonNone;
+  const trendPoints = report
+    ? { daily: report.dailyTrend, weekly: report.weeklyTrend, monthly: report.monthlyTrend }[trendScope]
+    : [];
+  const trendTitle = {
+    daily: copy.dailyTrend,
+    weekly: copy.weeklyTrend,
+    monthly: copy.monthlyTrend,
+  }[trendScope];
+  const streakMaximum = Math.max(1, ...(report?.streakTrend.map((entry) => entry.days) ?? []));
 
   return (
     <section className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-white via-emerald-50/40 to-white p-5 shadow-sm dark:border-emerald-900 dark:from-neutral-900 dark:via-emerald-950/20 dark:to-neutral-900 sm:p-6" aria-labelledby="premium-study-report-title">
@@ -164,7 +227,7 @@ export function PremiumStudyReport({
         <div className="mt-6 space-y-6">
           <div>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-black text-neutral-950 dark:text-white">{copy.premiumSummary}</h3>
+              <h3 className="font-black text-neutral-950 dark:text-white">{copy.studyConsistency}</h3>
               <p className="text-xs font-bold text-neutral-500 dark:text-neutral-400">{dateLabel(report.start, language)} – {dateLabel(report.end, language)}</p>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -174,13 +237,29 @@ export function PremiumStudyReport({
                 { label: copy.activeStudyDays, value: `${report.activeStudyDays.toLocaleString(locale)} ${copy.daysUnit}`, icon: CalendarDays },
                 { label: copy.longestStreak, value: `${report.longestStreak.toLocaleString(locale)} ${copy.daysUnit}`, icon: Flame },
                 { label: copy.averageDailyStudyTime, value: formatFocusTime(report.averageDailyStudySeconds, language), icon: TrendingUp },
-                { label: copy.previousPeriodComparison, value: comparisonText, icon: BarChart3 },
+                { label: copy.periodComparison, value: comparisonText, icon: BarChart3 },
               ].map(({ label, value, icon: Icon }) => (
                 <article key={label} className="rounded-2xl border border-emerald-100 bg-white p-4 dark:border-emerald-950 dark:bg-neutral-950">
                   <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400"><Icon size={15} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{label}</p>
                   <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{value}</p>
                 </article>
               ))}
+            </div>
+            <div className="mt-4">
+              <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{copy.streakProgress}</h4>
+              <div className="mt-2 overflow-x-auto rounded-2xl bg-white p-3 dark:bg-neutral-950">
+                <div className="flex h-20 items-end gap-1" style={{ minWidth: report.streakTrend.length > 10 ? `${report.streakTrend.length * 2.25}rem` : undefined }}>
+                  {report.streakTrend.map((point) => {
+                    const value = copy.dayStreakValue.replace("{days}", String(point.days));
+                    return (
+                      <div key={point.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${dateLabel(point.date, language)}: ${value}`}>
+                        <span className="w-full max-w-8 rounded-t bg-amber-500" style={{ height: `${point.days > 0 ? Math.max(8, point.days / streakMaximum * 100) : 2}%` }} aria-hidden="true" />
+                        <span className="text-[8px] font-bold text-neutral-500 dark:text-neutral-400">{point.days}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -189,9 +268,22 @@ export function PremiumStudyReport({
           ) : (
             <>
               <div>
-                <h3 className="font-black text-neutral-950 dark:text-white">{copy.studyTrends}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-black text-neutral-950 dark:text-white">{copy.focusTrends}</h3>
+                  <div className="flex rounded-full border border-neutral-200 bg-white p-1 dark:border-neutral-800 dark:bg-neutral-950" role="group">
+                    {(["daily", "weekly", "monthly"] as const).map((scope) => (
+                      <button key={scope} type="button" className={`rounded-full px-3 py-1.5 text-xs font-black transition ${trendScope === scope ? "bg-red-500 text-white" : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"}`} aria-pressed={trendScope === scope} onClick={() => setTrendScope(scope)}>{copy[scope]}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <TrendBars points={trendPoints} language={language} title={trendTitle} />
+                </div>
+              </div>
+
+              <div>
+                <h3 className="font-black text-neutral-950 dark:text-white">{copy.productivityPatterns}</h3>
                 <div className="mt-3 grid gap-5 lg:grid-cols-2">
-                  <TrendBars points={period === "weekly" ? report.dailyTrend : report.weeklyTrend} language={language} title={period === "weekly" ? copy.dailyTrend : copy.weeklyTrend} />
                   <div>
                     <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{copy.weekdayTendency}</h4>
                     <div className="mt-3 grid grid-cols-7 gap-1.5 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
@@ -205,6 +297,30 @@ export function PremiumStudyReport({
                         );
                       })}
                     </div>
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{copy.timeOfDayDistribution}</h4>
+                    {report.hasHourlyData ? (
+                      <>
+                        <div className="mt-3 overflow-x-auto rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
+                          <div className="flex h-32 min-w-[32rem] items-end gap-1">
+                            {report.hourlyFocusSeconds.map((seconds, hour) => {
+                              const maximum = Math.max(1, ...report.hourlyFocusSeconds);
+                              const label = hourRangeLabel(hour, language);
+                              return (
+                                <div key={hour} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${label}: ${formatFocusTime(seconds, language)}`}>
+                                  <span className="w-full rounded-t bg-violet-500" style={{ height: `${seconds > 0 ? Math.max(7, seconds / maximum * 100) : 2}%` }} aria-hidden="true" />
+                                  <span className="h-3 text-[8px] font-bold text-neutral-500 dark:text-neutral-400">{hour % 3 === 0 ? hour : ""}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {report.mostProductiveHour !== null && <p className="mt-2 text-sm font-bold text-neutral-700 dark:text-neutral-300">{copy.mostProductiveTime.replace("{time}", hourRangeLabel(report.mostProductiveHour, language))}</p>}
+                      </>
+                    ) : (
+                      <p className="mt-3 rounded-2xl bg-neutral-100 p-4 text-sm text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">{copy.timeDataUnavailable}</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -236,6 +352,7 @@ export function PremiumStudyReport({
               </div>
             </>
           )}
+          <PersonalRecordsPanel records={report.personalRecords} language={language} locale={locale} copy={copy} />
         </div>
       )}
 

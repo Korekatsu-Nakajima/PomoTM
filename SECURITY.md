@@ -1,6 +1,6 @@
 # PomoTM セキュリティ運用方針
 
-最終コード・設定確認日: 2026-11-17
+最終コード・設定確認日: 2026-11-19
 
 本書は5つの正本ドキュメント群のうちセキュリティ境界を担当する。アプリケーション挙動は `SPECIFICATION.md`、Production実態は `docs/PRODUCTION_INFRASTRUCTURE.md`、導入は `README.md`、変更手順は `AGENTS.md` を正とする。
 
@@ -94,9 +94,10 @@ isPremium
 - クライアントは確認済みFirebase UserについてだけPremium APIを呼び、Firebase ID Tokenを `Authorization: Bearer`、App Check Tokenを `X-Firebase-AppCheck` で送る。Workerは両方を検証し、片方だけでは許可しない。
 - Productionの `verifiedPremiumAccess` はPremium APIが返した `PremiumStatus.isPremium` から更新する。Checkoutのsuccess URLは再取得の合図であり、権限付与の根拠ではない。
 - URLパラメータ、localStorage、sessionStorage、任意のclient-side State、手動の `isPremium = true`、未検証のStripe Checkout結果をProduction entitlementの根拠にしてはならない。
-- `isPremium` は広告UI抑制、連続再生権限、Focus完了時のBonus Break自動取得、Boost Mode、Personalized Study Reportの端末内生成・表示を制御するクライアントUI権限である。HomeのBoost Modeは既存の検証済み`isPremium`とgame hydrationを通過した場合だけ既存`useTimer`の高頻度供給を有効化し、照会失敗、logout、Free／Guest、アカウント切替時はStateをOFFへ戻す。URL、localStorage、debug modeを代替権限にせず、Boost状態も永続化しない。`/study`でも確認済みFirebase Userから既存`GET /premium`を取得し、成功した`isPremium = true`の場合だけ分析関数を実行する。localStorageやURLでPremiumを代替せず、照会失敗時は分析を生成しない。
+- `isPremium` は連続再生権限、Focus完了時のBonus Break自動取得、Boost Mode、Advanced Study Insights、Premium Timer PresetsのクライアントUI権限である。HomeのBoost Modeは既存の検証済み`isPremium`とgame hydrationを通過した場合だけ既存`useTimer`の高頻度供給を有効化し、照会失敗、logout、Free／Guest、アカウント切替時はStateをOFFへ戻す。URL、localStorage、debug modeを代替権限にせず、Boost状態とPreset状態も永続化しない。`/study`でも確認済みFirebase Userから既存`GET /premium`を取得し、成功した`isPremium = true`の場合だけ分析関数を実行する。localStorageやURLでPremiumを代替せず、照会失敗時は分析を生成しない。
 - Boost Modeは静的client内でDebug Modeと同じ1秒間隔の既存トマト供給経路を選択する機能であり、新しいAPI、D1、Worker権限を持たない。通常供給と同じ認可済みgame mutation、Gold抽選、Carrier経路を使用し、UFO Debug、UFO永久解放、通常UFOイベントを有効化・代替しない。
-- Personalized Study Reportは、通常Study Reportですでに本人へ返される日別集計を端末内でルールベース分析する。新しいprivileged data endpoint、外部AI API、第三者へのStudy履歴送信はなく、Freeユーザーから秘匿すべき追加データも取得しない。クライアントState自体はStripe、D1、解約APIなどのサーバー権限を付与せず、サーバー側操作は毎回TokenとD1上のSubscription状態を検証する。
+- Advanced Study Insightsは、認証済み本人へ既に返すStudy Progress応答へ、同じSession ID重複排除後の「日付＋IANA現地時刻帯」集計を追加して端末内でルールベース分析する。UTC `completed_at`や個別Session IDを新たに画面へ公開せず、旧API応答では時間帯分析を空表示にする。新しいprivileged endpoint、DB table、migration、外部AI API、第三者へのStudy履歴送信はない。Freeユーザーも本人の通常Study応答を受け取るが、Advanced Insights生成・表示は検証済みPremium状態でfail closedする。クライアントState自体はStripe、D1、解約APIなどのサーバー権限を付与せず、サーバー側操作は毎回TokenとD1上のSubscription状態を検証する。
+- Premium Timer Presetsは静的client内の既存Timer時間だけを選択し、API、D1、Stripe、Firebase、Reward権限を追加しない。50／90分Presetは検証済み`isPremium`だけが選択でき、Premium喪失時はClassicへfail closedする。実行中の残り時間は認可State変更で短縮せず、次の安全な遷移からClassicを使用する。D1の25分固定Study契約を守るため50／90分完了を25分Sessionとして送信しない。
 - Home／Study共有runtimeは確認済みFirebase Userと単一の`useStudyProgress` instanceを両画面へ提供するだけであり、UID検証、App Check、API authorization、Guest／account storage key、outbox、D1所有権境界を変更しない。parallel routeによるHome runtime保持はクライアント内のlifecycle制御であり、新しい権限や永続化経路を追加しない。
 - Premium APIの `isPremium`、`premiumUntil`、`cancelAtPeriodEnd` を現在状態として扱う。`cancelAtPeriodEnd = true` は期末解約予定であり、`isPremium = true` かつ有効期限内である間はPremium特典を維持する。期限到来後またはAPIがfalseを返した後はPremiumとして扱わない。
 - Repositoryは手動広告unitおよび空の広告placeholderをrenderしない。AdSense共通scriptはホームルートだけで `afterInteractive` loadし、Privacy、Terms、404等の別ルートではloadしない。Premium entitlementの照会・失敗を広告配信の根拠には使用しない。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsの停止を保証できないため、AdSense管理画面側の設定とProduction配信状態を別途確認する。
@@ -107,7 +108,7 @@ isPremium
 - DEV Premium Debugの挙動をProductionへ持ち込まず、Production buildでURLパラメータ、Storage、任意Stateによる代替判定を追加しない。
 - `isBonusBreakMode` はPremium entitlementではなく、現在のBreakセッションに対するゲームモードStateである。Standardは5秒の疑似Reward Video完了によりBonus Breakを取得でき、Premiumは同じBonus BreakをReward VideoなしでFocus完了時に自動取得する。
 - UI上の「Premium Mode」はPremiumによるBonus Break自動取得特典の名称であり、別の認可状態ではない。`PhysicsCanvas`はPremium契約を判定せず、`isBonusBreakMode === true` かつBreak中であることだけをゲーム挙動へ使用する。
-- StandardがReward VideoからBonus Breakを取得できることは、Production Premium entitlementの偽装や漏えいではない。Premiumの差分は、動画なしの自動取得、広告UI抑制、連続再生権限である。
+- StandardがReward VideoからBonus Breakを取得できることは、Production Premium entitlementの偽装や漏えいではない。Premiumの差分は、動画なしの自動取得、連続再生、Boost Mode、Advanced Study Insights、Premium Timer Presetsである。
 
 Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジトリから設定済みとは判定しない。利用可能な機能と料金は契約planおよび最新Consoleで確認する。
 
@@ -200,7 +201,7 @@ Firebase Authentication、App Check、reCAPTCHA Enterprise、Cloudflareの最新
 - Stripe test modeでCheckout、cancel、署名検証、event再送、active、past_due、canceled、期限切れを確認している。
 - `/checkout`、`/premium`、`/premium/cancel` へCloudflare Rate Limiting、WAF、監視、request/error alertを設定している。
 - `/game-data`と`/game-data/claim`についてもmethod別Rate Limiting、WAF、request/error/409監視を検討し、正常な30秒単位同期と再ログイン復旧を遮断しない閾値を実測している。
-- ProductionのPremium特典（Boost Modeを含む）が認証済み `/premium` の `isPremium` に従い、URL・Storage・Checkout復帰だけでは有効にならないことを確認している。
+- ProductionのPremium特典（Boost Mode、Advanced Study Insights、Premium Timer Presetsを含む）が認証済み `/premium` の `isPremium` に従い、URL・Storage・Checkout復帰だけでは有効にならないことを確認している。
 - DevelopmentのDEV Premium DebugがProduction buildのentitlement根拠にならず、`cancelAtPeriodEnd = true` でも期間内かつ `isPremium = true` の間は特典が維持されることを確認している。
 - `STRIPE_SECRET_KEY`と`STRIPE_WEBHOOK_SECRET`はStripe専用Worker secret storeだけにあり、静的build環境とclient bundleには存在しない。
 - 5つの正本ドキュメントへの影響を確認し、該当文書を同じ変更セットで更新している。

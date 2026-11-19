@@ -1,6 +1,6 @@
 # プロジェクト仕様書
 
-最終コード・設定確認日: 2026-11-17
+最終コード・設定確認日: 2026-11-19
 
 本書は、PomoTM / Tomato Focus の現在のリポジトリ実装を将来の開発者およびAIへ共有し、デグレードや過去仕様への先祖返りを防止するための基準文書である。会話履歴や過去の要件ではなく、現在のソースコードを正として記載している。
 
@@ -37,8 +37,8 @@
 
 | 項目 | 現在値・挙動 |
 | --- | --- |
-| 集中 | 25分 (`25 * 60` 秒) |
-| 休憩 | 5分 (`5 * 60` 秒) |
+| 集中 | 既定25分。Preset選択時は50分または90分 |
+| 休憩 | 既定5分。Preset選択時は10分または15分 |
 | 更新周期 | 250msで期限時刻との差分から残り秒を再計算 |
 | 集中時の通常供給 | 5〜10秒のランダムな再帰 `setTimeout` |
 | Debug／Premium Boost高頻度供給 | 集中かつ再生中に、通常供給へ加えて1秒間隔 |
@@ -53,6 +53,9 @@
 - Spaceキーは再生／一時停止を切り替える。キーリピート中、リワードモーダル表示中、動画再生中、入力要素・選択要素・ボタン・contenteditableにフォーカス中は無効。アイテムトーストは操作を遮らない。
 - ブラウザタイトルは `MM:SS · 集中` または `MM:SS · 休憩` に更新する。
 - 初期状態はPauseであり、ユーザーの再生操作で開始する。セッションはFocus／Breakを遷移するタイマーであり、現在の実装にゲームオーバー、総合score、high score、実績（achievement）システムはない。進行指標はトマト数、Gold、最高標高、アイテム、バフ、永久解放である。
+- Timer PresetはClassic Pomodoro（25分／5分）を全ユーザー、Deep Focus（50分／10分）とLong Study（90分／15分）を検証済みPremiumユーザーへ提供する。Preset変更はPause中のFocusモードでだけ許可し、実行中の残り時間、Break、終了イベント、供給、連続再生、Boostを変更途中で書き換えない。
+- Presetはruntime Stateであり新しいlocalStorage keyを持たない。Reload後はClassicへ戻る。Premium entitlement喪失時は選択をClassicへfail closedし、実行中の残り時間は保持したまま次の遷移から25分／5分を使用する。
+- Study ProgressとProduction D1は25分完了だけを保存する既存契約を維持する。Deep Focus／Long Study完了を25分Sessionへ置換したり、架空の複数Sessionへ分割したりしないため、50分／90分Presetは現在のStudy Progress記録対象外である。Reward抽選とFocus完了イベントの既存経路は変更しない。
 
 ### 1.3 リワード動画、Bonus Break、Premium Mode
 
@@ -259,15 +262,15 @@
 - Shop上部では所持Gold数を表示せず、UFO永久解放とSpace Octopus永久解放だけを同じ高さ・同じ幅のコンパクトボタンとして折り返さず横一列に表示する。Space Octopusは未解放時に1,000 Goldで解除でき、解放後は「宇宙タコ解除済み」と表示する。解除可否の内部判定には既存の所持Gold Stateを引き続き使用する。
 - Space Octopusの説明付き大型カードは表示せず、永久解放操作を上部ステータス列へ集約する。
 - ショップ末尾には、一時停止・バックグラウンド中も減算すること、通常Breakのみ停止すること、Bonus Break中は休憩中も減算することを示す注意書きを1回だけ表示する。
-- 既存アイテムと注意書きの後ろに、全ユーザーへ常時表示するプレミアム案内カードを配置する。価格表示は月額240円で、特典は「連続再生（プレミアム限定表示）」「広告非表示」「休憩中もプレミアムモード」の3項目とする。「休憩中もプレミアムモード」は、StandardがReward Videoで取得できるBonus BreakをPremiumでは動画なしで自動取得する特典を指し、独立したゲーム内Mode Stateを意味しない。
+- 既存アイテムと注意書きの後ろに、全ユーザーへ常時表示するプレミアム案内カードを配置する。価格表示は月額240円で、実装済みの連続再生、Boost Mode、Advanced Study Insights、Premium Timer Presets、Reward VideoなしのBonus Break自動取得だけを特典として案内する。手動広告unitが未実装の現状で「広告非表示」をPremium特典として表示しない。
 - プレミアム案内は白とごく淡いemeraldを基調に、Focusでは輪郭を明瞭に、Breakではより柔らかい背景と影を使う。金色、王冠、ネオン、点滅・移動アニメーションは使用しない。
 - 「プレミアムにアップグレード」は `PremiumPlanCard` からStripe専用Cloudflare Workerの `/checkout` を呼び、Stripe-hosted Checkoutへ遷移する。Stripe API処理はShopやゲーム本体へ直接記述しない。
 - ゲストまたは未確認メールユーザーがCTAを押した場合は既存 `AuthModal` を開き、Checkoutを開始しない。ゲストとしてのタイマー・ゲーム利用は制限しない。
 - Checkout復帰の `checkout=success` は権限付与に使用せず、専用Workerの `/premium` を最大5回再取得する合図だけに使う。`checkout=cancel` はキャンセル表示だけを行う。いずれも処理後にqueryを除去する。
 - Premium状態はlocalStorageへ保存しない。ProductionではFirebase AuthenticationのUserを起点にFirebase ID TokenとFirebase App Check Tokenを付けて `/premium` を取得し、返却された `PremiumStatus.isPremium` を `verifiedPremiumAccess` へ反映して `isPremium` を決定する。Developmentでは `IS_DEVELOPMENT` 配下の `devPremiumState === "premium"` が実効UI状態を決め、Production entitlementとは区別する。
-- 現在の `isPremium` は、`canUseAutoSwitch` による連続再生権限とFocus完了時のBonus Break自動取得へ接続する。Repositoryに手動広告unitまたは広告placeholderはなく、Auto AdsのPremium除外はAdSense管理画面を含めて別途確認が必要である。`PhysicsCanvas`には `isPremium` を渡さず、PremiumまたはReward Videoから設定された `isBonusBreakMode` だけを渡す。
+- 現在の `isPremium` は、`canUseAutoSwitch` による連続再生、Focus完了時のBonus Break自動取得、Boost Mode、Advanced Study Insights、50／90分Timer Presetの権限へ接続する。Repositoryに手動広告unitまたは広告placeholderはなく、広告非表示を商品特典にはしない。Auto Adsの状態はAdSense管理画面とProductionで別途確認が必要である。`PhysicsCanvas`には `isPremium` を渡さず、PremiumまたはReward Videoから設定された `isBonusBreakMode` だけを渡す。
 - Premium APIの `cancelAtPeriodEnd = true` は期末解約予定を示す。`isPremium = true` かつ有効期限内である間はPremium特典を利用でき、期限到来後にAPIが `isPremium = false` を返した時点でStandardへ戻す。
-- `/study` のPersonalized Study Reportは、確認済みFirebase UserがFirebase ID TokenとApp Check Token付きの既存 `/premium` から取得した `isPremium = true` の場合だけ端末内生成・表示する。localStorage、URL、未検証StateをPremium判定に使わず、判定失敗時はfail closedとする。分析には本人へ既に返されたStudy日別集計だけを使用し、外部AI APIや新しいbackend、DB、個人学習データの第三者送信は追加しない。
+- `/study` のAdvanced Study Insightsは、確認済みFirebase UserがFirebase ID TokenとApp Check Token付きの既存 `/premium` から取得した `isPremium = true` の場合だけ端末内生成・表示する。localStorage、URL、未検証StateをPremium判定に使わず、判定失敗時はfail closedとする。本人の既存Study Sessionから日別と日付＋現地時刻帯の集計だけを生成し、外部AI API、新しいDB table、個人学習データの第三者送信は追加しない。
 - SettingsのPremiumユーザー向け「プレミアム解約」は確認Modalを経由し、二重送信防止中に `POST /premium/cancel` を1回だけ呼ぶ。clientはuser ID、Stripe Customer ID、Subscription IDを送らない。成功レスポンスが `isPremium = true`、`cancelAtPeriodEnd = true` であることを検証して表示を同期し、失敗時はPremium状態を勝手に解除しない。
 - WorkerはFirebase ID tokenとApp Check tokenから本人を確定し、D1上の本人のSubscription、Stripe Customer、Subscription metadataのFirebase UID、設定済みPriceを照合する。Stripeへ `cancel_at_period_end=true` を設定する期末解約であり、即時キャンセルではない。2026-09-28にProduction Version 5へ初回配備され、2026-10-22のVersion 6でも認証・Premium経路を維持した。実契約の解約E2Eは実施しておらず、実デプロイ状態と検証範囲は `docs/PRODUCTION_INFRASTRUCTURE.md` に従う。
 
@@ -295,6 +298,7 @@
 | `pomotm:pwa-install-dismissed-until` | plain textのepoch milliseconds | 将来日時ならPromptを抑制。欠損・不正・期限切れなら表示可能 | 「後で」または閉じる時に現在時刻+7日を保存 |
 
 - localStorage利用不能時は例外をUIやゲームループへ伝播させず、安全な初期値で継続する。Premium entitlement、Firebase ID token、App Check token、パスワードはアプリ独自のlocalStorageへ保存しない。
+- Timer Presetの選択状態と選択中のFocus／Break時間は永続化しない。既存Storage KeyとData Formatを変更せず、直接アクセスまたはReloadではClassic 25分／5分へ戻る。
 - `counts` は親Stateと保存には使用され、`PhysicsCanvas` にPropsとして渡されるが、現在はBody復元には使用されていない。`CONFIG.maxRestoredBodies = 80` も現在参照されていない。
 - Guestは従来どおり上表のgame keysをlocalStorageへ保存する。認証済みユーザーはD1の`game_progress`を正本とし、同じkeysを画面State復元用の端末キャッシュとして使う。カメラ、言語、音、PWA promptは端末固有でありD1 snapshotへ含めない。StandardとPremiumで保存基盤を分けない。
 - Game Stateはowner付きcanonical snapshotを単一localStorage valueとして先にcommit・読戻し検証し、従来の複数keyはBackward Compatibility用mirrorとして削除せず維持する。読込と待機tabのstorage eventは有効なcanonical snapshotを優先し、owner不一致または未完了／破損snapshotを採用しない。legacy形式しかない既存利用者は従来形式を読み、writer取得後にcanonical形式へ非破壊で保存する。
@@ -386,7 +390,8 @@
 - Homeと`/study`はURLへ影響しない`(runtime)` route groupとpure parallel `@study` slotを共有する。Homeからのsoft navigationではHome pageを1 instanceだけmountedのまま保持し、`useTimer`のdeadline、Focus／Break／Bonus Break、Reward state、game hydration、Matter Worldを再生成しない。`/study`への直接アクセスまたはReloadは保存されていないHome runtimeを復元せず、既存どおりStudyだけを初期表示する。
 - Study表示中も既存`useTimer`とFocus完了callbackは継続し、正常な25分Focusは同じ経路でStudy記録とStandard／Premium Reward処理を行う。一方、通常／debug／Bonus供給、HomeのSpaceキー操作、Canvas音声、Physics、Collision、Renderは停止する。復帰時は同じWorldを再開し、suspension中も`previousFrameTime`を更新して大きなdeltaを発生させない。browser background時の既存Physics動作は変更しない。
 - HomeとStudyは共有runtime内の確認済みFirebase Userと単一の`useStudyProgress` instanceを参照する。Study表示中の完了記録は同じStateへ反映され、別のStudy Progress storeや保存形式を追加しない。
-- Premium Personalized Study ReportはWeekly／Monthlyを切り替え、総時間、完了Session、Active Days、期間内Longest Streak、経過日数あたりの平均、同じ経過日数の前期間比較、日別または週別推移、曜日傾向、記録に基づく短いInsightと次期間Recommendationを表示する。履歴がない場合は分析不能を明示し、存在しない傾向を生成しない。Free／Guestには説明と既存Checkout／Auth導線を表示する。
+- Premium Advanced Study InsightsはWeekly／Monthlyの対象期間とDaily／Weekly／Monthly trendを切り替え、総時間、完了Session、Active Days、期間内Longest Streak、経過日数あたりの平均、同じ経過日数の前期間比較、曜日傾向、正確な現地完了時刻に基づく時間帯分布、最も学習した時間帯、1日の最高Focus時間、最も学習した週、既存Streak集計による自己最高連続記録、根拠付きInsightとRecommendationを表示する。履歴がない場合や旧API応答で時刻帯集計がない場合は分析不能を明示し、存在しない傾向を生成しない。Free／Guestには説明と既存Checkout／Auth導線を表示する。
+- 時間帯集計は既存のUTC `completed_at`を、同じaccount／browser IANA timezoneで0〜23時へ変換する。DST開始日の欠落時刻と終了日の重複時刻を固定offsetで補正せず、同一Session IDは日別集計と同じ重複排除後に1回だけ数える。認証済みAPIは後方互換のため時刻帯集計fieldがない旧応答を空配列として扱う。
 - 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。POST成功応答は同じ認証UIDのD1 rowを再照合した`verifiedSessionIds`を含み、全件一致しなければ409を返す。
 - `migrations/0003_study_progress.sql`は2026-11-17 JSTにProduction適用・read-only postflight検証済みである。同日にStudy APIと`/study` UIをProduction配備し、公開artifactと未認証境界を確認した。実ユーザーによる認証済み同期・Focus完了E2EはNOT VERIFIEDである。
 
@@ -421,7 +426,7 @@
 - 狭い画面では `overflow-x-auto` と `touch-pan-x` により横スワイプ可能。親幅を押し広げない。
 - `.no-scrollbar` によりFirefox、旧Edge/IE系、WebKitのスクロールバーを非表示にする。
 - ボタンは `shrink-0`。モバイルは小さなpadding・gap・text-xs、sm以上で通常サイズへ戻す。
-- 左グループ: Pencil 25m、Coffee 5m。
+- 左グループ: 選択中Presetに応じたPencil Focus時間、Coffee Break時間、Preset選択ボタン。初期表示は25m／5m。
 - 右グループ: Play、Pause、Reset、Repeat、Boost Mode、Shop、Settings。Boost ModeはPremiumのみ操作でき、Free／GuestにはPremium説明を表示する。Gold所持数は重複表示せずStudy Progress表示へ統合する。統合デバッグモード時のみZap、UFOデバッグ、猫デバッグ、10sを追加表示する。
 - インタラクティブUIはCanvasより前面で、Canvasはポインターイベントを受け取らない。
 
@@ -580,7 +585,7 @@
 | --- | --- | --- |
 | `src/components/PhysicsCanvas.tsx` | Matter Engine/World所有、RAF、Body lifecycle、衝突、感染、Terrain、カメラ、全高度イベント、描画統括 | `Engine.update`の位置、Ref同期、Set間移動、イベント順、描画順を維持。最重要核心ファイル |
 | `src/app/(runtime)/page.tsx` | 全画面UI、React State、タイマー接続、Reward、アイテム付与・使用、永久解放購入、Gold通貨、認証モーダル開閉、Spaceキー、ホーム限定AdSense loader | z-index、モバイルCanvas top 7.75rem、ツールバーの横スクロールとno-scrollbar、標高バッジ、モーダル制御を維持 |
-| `src/hooks/useTimer.ts` | 25/5分、deadline、通常・デバッグ供給、モード遷移 | Pauseと供給停止の連動、完了時コールバック順を維持 |
+| `src/hooks/useTimer.ts` | 選択中PresetのFocus／Break時間、deadline、通常・デバッグ供給、モード遷移 | Pauseと供給停止の連動、完了時コールバック順、実行中残り時間を維持 |
 | `src/hooks/useDebugMode.ts` | URL、公開環境変数、NODE_ENVから統合デバッグモードを判定 | 厳密な`debug === "true"`、SSR安全性、localStorage非使用を維持 |
 | `src/constants/assets.ts` | 確率、間隔、物理設定、保存キー、SVG Path、初期State | 数値変更はゲームバランスと永続化互換性へ直結 |
 | `src/types/game.ts` | Canvas Props/Handle、Body plugin、各イベント、Shop型 | Runtimeのイベントオブジェクト構造と一致させる |
@@ -596,7 +601,7 @@
 | `src/app/globals.css` | Tailwind読込、全画面overflow制御、button cursor、no-scrollbar |
 | `src/app/privacy/page.tsx` | AdSense審査向けプライバシーポリシー |
 | `src/app/terms/page.tsx` | OAuth審査・直接参照向けの静的な利用規約ページ |
-| `src/app/(runtime)/@study/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計、Premium Personalized Study Reportを表示する静的export対象のClient page |
+| `src/app/(runtime)/@study/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計、Premium Advanced Study Insightsを表示する静的export対象のClient page |
 | `src/components/ShopModal.tsx` | Shopの表示、標高3,000mによるBalloon/Rocket文言切替、消費型アイテムの所持数・使用UI、永久解放購入UI、PremiumPlanCardの配置 |
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
@@ -609,7 +614,8 @@
 | `src/components/PWAInstallPrompt.tsx` | beforeinstallprompt保持、スタンドアロン判定、7日間の再表示抑制、インストール誘導UI |
 | `src/components/StudyReport.tsx` | Current Streak、累計Focus、累計時間、既存game-dataの現在所持Goldの表示 |
 | `src/components/StudyCalendar.tsx` | 前月／翌月へ移動できる月間日別heatmap、未来日の無効化、日付選択 |
-| `src/components/PremiumStudyReport.tsx` | 検証済みPremium向けWeekly／Monthly summary、trend、insight、recommendationとFree向け導線 |
+| `src/components/PremiumStudyReport.tsx` | 検証済みPremium向けAdvanced Study Insightsのtrend、時間帯／曜日傾向、比較、自己最高記録とFree向け導線 |
+| `src/components/TimerPresetModal.tsx` | Classic／Deep Focus／Long Studyの選択、Premium表示、変更可能状態の案内 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
 | `src/hooks/useGoldTomatoes.ts` | `/study`で既存Guest／account game-dataから現在所持Goldを読み取る表示専用hook |
 | `src/hooks/usePremiumEntitlement.ts` | `/study`で既存認証済みPremium APIの結果をfail-closedに扱うhook |
@@ -629,6 +635,7 @@
 | `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
 | `src/lib/studyCalendar.ts` | 月境界、月末、うるう年、選択日clampを扱う月間Calendar表示用の純粋関数 |
 | `src/lib/premiumStudyInsights.ts` | 既存の日別Study集計からWeekly／Monthlyの比較・trend・根拠付き提案を生成する純粋関数 |
+| `src/lib/timerPresets.ts` | 運営定義Presetの時間、Premium gate、変更可能状態、25分Study記録境界を表す純粋関数 |
 | `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
 | `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progress・Study progressを含む外部キー・制約・索引 |
 | `migrations/0001_stripe_webhook_events.sql` | Stripe event時刻とWebhook冪等性テーブルの差分案。liveに同等schemaは存在するがmigration適用履歴は未確認 |
@@ -725,9 +732,10 @@ page.tsx
 - `npm run stripe-worker:dry-run` がStripe専用Workerをsecret実値なしでbundleできること。
 - `wrangler.production.json` だけが `pomotm.com` と `www.pomotm.com` のCustom Domainを持ち、D1 bindingを持たないこと。`wrangler.test.json` はTest D1 bindingだけを持ち、Production Custom Domainを持たないこと。
 - Focus/Break/Pause/Reset/Spaceキー、StandardのReward Video完了／スキップ分岐、Premiumの動画なしBonus Break自動取得、Bonus Break終了リセットを確認すること。
-- ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は広告非表示、連続再生権限、Bonus Break自動取得が維持されること。
+- ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は連続再生、Boost、Advanced Study Insights、Premium Timer Presets、Bonus Break自動取得が維持されること。
 - Guest／Free／Premium／Premium照会失敗／アカウント切替でBoost Modeがfail-closedとなり、Premiumだけが有効化できること。ON時はFocus再生中だけDebugと同じ1秒intervalで既存供給経路を追加し、OFF・Pause・Break・Premium喪失で停止すること。Debugと同時ONまたは反復切替でも供給intervalを重複させず、UFO Debug／通常UFO、Reward条件、Timer／Study Progressを変更しないこと。
-- `/study`のPersonalized Study Reportは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Weekly／Monthlyの期間境界、前期間の同経過日数比較、曜日集計、履歴ゼロ時の分析抑制を確認すること。
+- `/study`のAdvanced Study Insightsは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Daily／Weekly／Monthly trend、前期間の同経過日数比較、曜日・IANA現地時間帯集計、Personal Records、履歴ゼロ／時刻帯field欠損時の分析抑制を確認すること。
+- FreeのClassic 25／5、PremiumのDeep Focus 50／10とLong Study 90／15が表示され、実行中またはBreak中は変更できず、Premium喪失時は実行中の残り時間を保護して次の遷移からClassicへ戻ること。50／90分完了を25分Study Sessionとして記録せず、連続再生、Boost、Timer完了、Reward処理に重複loopを作らないこと。
 - Matter.jsがタイマー停止中とページ非表示中にも更新される一方、Study slot表示中だけは`Engine.update`前で停止し、Home復帰時に同じWorldから再開すること。
 - Home→Study→HomeとBrowser Back／ForwardでTimerが継続し、Canvas instanceが二重化・再生成されず、Study中の通常／debug／Bonus供給とHome keyboard操作が停止すること。
 - 320px程度の狭い画面でツールバーが親幅を押し広げず、横スワイプでき、スクロールバーが見えないこと。

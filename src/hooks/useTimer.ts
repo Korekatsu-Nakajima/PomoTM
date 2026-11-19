@@ -6,6 +6,10 @@ import {
   shouldUseHighVolumeTomatoSupply,
 } from "@/lib/tomatoSupply";
 import { CONFIG, type TimerMode } from "@/lib/config";
+import {
+  qualifiesForStudyProgressDuration,
+  type TimerDurations,
+} from "@/lib/timerPresets";
 
 type SessionCompleteHandler = (
   completedMode: TimerMode,
@@ -31,7 +35,9 @@ export function useTimer(
   const [running, setRunning] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(false);
   const [autoLoopEnabled, setAutoLoopEnabled] = useState(false);
+  const [durations, setDurations] = useState<TimerDurations>({ ...CONFIG.durations });
   const deadline = useRef(0), timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const durationsRef = useRef<TimerDurations>({ ...CONFIG.durations });
   const remainingRef = useRef(CONFIG.durations.focus);
   const focusSessionStartedRef = useRef(false), focusSessionEligibleRef = useRef(true);
   const focusDrop = useRef<ReturnType<typeof setTimeout> | null>(null), debugDrop = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -104,7 +110,8 @@ export function useTimer(
     if (suspendedRef.current || runningRef.current) return;
     if (modeRef.current === "focus" && !focusSessionStartedRef.current) {
       focusSessionStartedRef.current = true;
-      focusSessionEligibleRef.current = remainingRef.current === CONFIG.durations.focus;
+      focusSessionEligibleRef.current = remainingRef.current === durationsRef.current.focus
+        && qualifiesForStudyProgressDuration(durationsRef.current.focus);
     }
     runningRef.current = true; setRunning(true);
     setRemaining((value) => { deadline.current = Date.now() + value * 1000; return value; });
@@ -125,17 +132,17 @@ export function useTimer(
           tomatoRef.current();
           focusSessionStartedRef.current = false;
           focusSessionEligibleRef.current = true;
-          remainingRef.current = CONFIG.durations.break;
-          modeRef.current = "break"; setMode("break"); setRemaining(CONFIG.durations.break);
-          deadline.current = Date.now() + CONFIG.durations.break * 1000;
+          remainingRef.current = durationsRef.current.break;
+          modeRef.current = "break"; setMode("break"); setRemaining(durationsRef.current.break);
+          deadline.current = Date.now() + durationsRef.current.break * 1000;
           runningRef.current = true; setRunning(true);
         } else {
-          remainingRef.current = CONFIG.durations.focus;
-          modeRef.current = "focus"; setMode("focus"); setRemaining(CONFIG.durations.focus);
+          remainingRef.current = durationsRef.current.focus;
+          modeRef.current = "focus"; setMode("focus"); setRemaining(durationsRef.current.focus);
           if (shouldAutoContinue) {
             focusSessionStartedRef.current = true;
-            focusSessionEligibleRef.current = true;
-            deadline.current = Date.now() + CONFIG.durations.focus * 1000;
+            focusSessionEligibleRef.current = qualifiesForStudyProgressDuration(durationsRef.current.focus);
+            deadline.current = Date.now() + durationsRef.current.focus * 1000;
             runningRef.current = true; setRunning(true);
             scheduleFocus();
             syncHighVolumeSupply();
@@ -153,19 +160,22 @@ export function useTimer(
     pause();
     focusSessionStartedRef.current = false;
     focusSessionEligibleRef.current = true;
-    remainingRef.current = CONFIG.durations[next];
-    modeRef.current = next; setMode(next); setRemaining(CONFIG.durations[next]);
+    remainingRef.current = durationsRef.current[next];
+    modeRef.current = next; setMode(next); setRemaining(durationsRef.current[next]);
   }, [pause]);
   const reset = useCallback(() => {
     pause();
     focusSessionStartedRef.current = false;
     focusSessionEligibleRef.current = true;
-    remainingRef.current = CONFIG.durations[modeRef.current];
-    setRemaining(CONFIG.durations[modeRef.current]);
+    remainingRef.current = durationsRef.current[modeRef.current];
+    setRemaining(durationsRef.current[modeRef.current]);
   }, [pause]);
   const setRemainingSeconds = useCallback((seconds: number) => {
     const next = Math.max(0, Math.floor(seconds));
-    if (modeRef.current === "focus" && next !== CONFIG.durations.focus) {
+    if (modeRef.current === "focus" && (
+      next !== durationsRef.current.focus
+      || !qualifiesForStudyProgressDuration(durationsRef.current.focus)
+    )) {
       focusSessionEligibleRef.current = false;
     }
     remainingRef.current = next;
@@ -186,6 +196,20 @@ export function useTimer(
     if (!canUseAutoSwitchRef.current) return;
     autoLoopRef.current = !autoLoopRef.current;
     setAutoLoopEnabled(autoLoopRef.current);
+  }, []);
+  const applyDurations = useCallback((next: TimerDurations): boolean => {
+    if (runningRef.current || modeRef.current !== "focus") return false;
+    durationsRef.current = { ...next };
+    setDurations({ ...next });
+    focusSessionStartedRef.current = false;
+    focusSessionEligibleRef.current = qualifiesForStudyProgressDuration(next.focus);
+    remainingRef.current = next.focus;
+    setRemaining(next.focus);
+    return true;
+  }, []);
+  const setDurationsForFuture = useCallback((next: TimerDurations) => {
+    durationsRef.current = { ...next };
+    setDurations({ ...next });
   }, []);
   useEffect(() => {
     isDebugModeRef.current = isDebugMode;
@@ -211,7 +235,8 @@ export function useTimer(
   }, [pause, start, suspended]);
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); stopDrops(); }, [stopDrops]);
   return {
-    mode, remaining, running, debugEnabled, autoLoopEnabled,
+    mode, remaining, running, debugEnabled, autoLoopEnabled, durations,
     start, pause, reset, setRemainingSeconds, selectMode, toggleDebug, toggleAutoLoop,
+    applyDurations, setDurationsForFuture,
   };
 }

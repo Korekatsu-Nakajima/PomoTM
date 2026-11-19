@@ -164,24 +164,24 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
           </span>
         </div>
         <ul className="mt-4 grid gap-2.5 text-sm font-semibold text-neutral-700">
-          <li className="flex items-center gap-2.5">
-            <Check className="shrink-0 text-emerald-600" size={16} aria-hidden="true" />
-            <span>{t.shop.premiumContinuousPlayback}</span>
-            {!isPremium && (
-              <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-800">
-                <LockKeyhole size={11} aria-hidden="true" />
-                {t.shop.premiumExclusive}
-              </span>
-            )}
-          </li>
-          <li className="flex items-center gap-2.5">
-            <Check className="shrink-0 text-emerald-600" size={16} aria-hidden="true" />
-            <span>{t.shop.premiumAdFree}</span>
-          </li>
-          <li className="flex items-center gap-2.5">
-            <Check className="shrink-0 text-emerald-600" size={16} aria-hidden="true" />
-            <span>{t.shop.premiumBreakMode}</span>
-          </li>
+          {[
+            t.shop.premiumContinuousPlayback,
+            t.shop.premiumBoostMode,
+            t.shop.premiumAdvancedInsights,
+            t.shop.premiumTimerPresets,
+            t.shop.premiumBreakMode,
+          ].map((benefit, index) => (
+            <li key={benefit} className="flex items-start gap-2.5">
+              <Check className="mt-0.5 shrink-0 text-emerald-600" size={16} aria-hidden="true" />
+              <span>{benefit}</span>
+              {index === 0 && !isPremium && (
+                <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-800">
+                  <LockKeyhole size={11} aria-hidden="true" />
+                  {t.shop.premiumExclusive}
+                </span>
+              )}
+            </li>
+          ))}
         </ul>
         <button
           type="button"

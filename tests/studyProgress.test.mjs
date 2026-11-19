@@ -37,6 +37,21 @@ test("aggregation deduplicates session IDs and counts multiple sessions on one a
   assert.equal(result.summary.totalFocusSeconds, 3000);
   assert.equal(result.summary.activeStudyDays, 1);
   assert.deepEqual(result.daily, [{ date: "2026-11-05", focusSessions: 2, focusSeconds: 3000 }]);
+  assert.deepEqual(result.hourly, [
+    { date: "2026-11-05", hour: 21, focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-11-05", hour: 23, focusSessions: 1, focusSeconds: 1500 },
+  ]);
+});
+
+test("hourly aggregation uses the account IANA time zone across DST changes", () => {
+  const result = aggregateStudySessions([
+    session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "2026-03-08T06:30:00.000Z"),
+    session("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "2026-03-08T07:30:00.000Z"),
+  ], "America/New_York", new Date("2026-03-09T00:00:00.000Z"));
+  assert.deepEqual(result.hourly, [
+    { date: "2026-03-08", hour: 1, focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-03-08", hour: 3, focusSessions: 1, focusSeconds: 1500 },
+  ]);
 });
 
 test("current streak remains active through the day after the latest completion", () => {
@@ -128,4 +143,27 @@ test("Premium insights do not invent trends when the selected period has no hist
   assert.equal(report.timeTrend, "none");
   assert.equal(report.hasEnoughHistoryForTrends, false);
   assert.equal(report.recommendation, "start");
+});
+
+test("Premium insights derive time-of-day patterns and personal records from recorded history", () => {
+  const daily = [
+    { date: "2026-10-25", focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-11-01", focusSessions: 2, focusSeconds: 3000 },
+    { date: "2026-11-02", focusSessions: 3, focusSeconds: 4500 },
+  ];
+  const hourly = [
+    { date: "2026-11-01", hour: 9, focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-11-01", hour: 20, focusSessions: 1, focusSeconds: 1500 },
+    { date: "2026-11-02", hour: 20, focusSessions: 3, focusSeconds: 4500 },
+  ];
+  const report = buildPremiumStudyInsightReport(daily, "weekly", "2026-11-02", "2026-11-03", hourly);
+
+  assert.equal(report.mostProductiveHour, 20);
+  assert.equal(report.hourlyFocusSeconds[20], 6000);
+  assert.equal(report.hasHourlyData, true);
+  assert.deepEqual(report.personalRecords.highestDailyFocus, { date: "2026-11-02", focusSeconds: 4500 });
+  assert.equal(report.personalRecords.mostProductiveWeek.focusSeconds, 7500);
+  assert.equal(report.personalRecords.bestStudyStreak, 2);
+  assert.equal(report.monthlyTrend.length, 6);
+  assert.deepEqual(report.streakTrend.slice(0, 3).map((point) => point.days), [1, 2, 0]);
 });

@@ -13,6 +13,13 @@ export type StudyDailyRecord = {
   focusSeconds: number;
 };
 
+export type StudyHourlyRecord = {
+  date: string;
+  hour: number;
+  focusSessions: number;
+  focusSeconds: number;
+};
+
 export type StudySummary = {
   totalFocusSessions: number;
   totalFocusSeconds: number;
@@ -24,6 +31,7 @@ export type StudySummary = {
 export type StudyProgressData = {
   timeZone: string;
   daily: StudyDailyRecord[];
+  hourly: StudyHourlyRecord[];
   summary: StudySummary;
 };
 
@@ -54,6 +62,21 @@ export function dateKeyInTimeZone(value: Date | string | number, timeZone: strin
   const day = parts.find((part) => part.type === "day")?.value;
   if (!year || !month || !day) throw new RangeError("Could not format date.");
   return `${year}-${month}-${day}`;
+}
+
+export function hourInTimeZone(value: Date | string | number, timeZone: string): number {
+  if (!isValidIanaTimeZone(timeZone)) throw new RangeError("Invalid IANA time zone.");
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new RangeError("Invalid date.");
+  const hour = Number(new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date).find((part) => part.type === "hour")?.value);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new RangeError("Could not format hour.");
+  }
+  return hour;
 }
 
 export function shiftDateKey(dateKey: string, days: number): string {
@@ -106,6 +129,7 @@ export function aggregateStudySessions(
 ): StudyProgressData {
   if (!isValidIanaTimeZone(timeZone)) throw new RangeError("Invalid IANA time zone.");
   const dailyMap = new Map<string, StudyDailyRecord>();
+  const hourlyMap = new Map<string, StudyHourlyRecord>();
   const seenSessionIds = new Set<string>();
 
   for (const session of sessions) {
@@ -120,16 +144,32 @@ export function aggregateStudySessions(
     current.focusSessions += 1;
     current.focusSeconds += session.focusDurationSeconds;
     dailyMap.set(date, current);
+
+    const hour = hourInTimeZone(completedAt, timeZone);
+    const hourlyKey = `${date}:${String(hour).padStart(2, "0")}`;
+    const hourly = hourlyMap.get(hourlyKey) ?? {
+      date,
+      hour,
+      focusSessions: 0,
+      focusSeconds: 0,
+    };
+    hourly.focusSessions += 1;
+    hourly.focusSeconds += session.focusDurationSeconds;
+    hourlyMap.set(hourlyKey, hourly);
   }
 
   const daily = [...dailyMap.values()].sort((first, second) => first.date.localeCompare(second.date));
-  return summarizeStudyDaily(daily, timeZone, now);
+  const hourly = [...hourlyMap.values()].sort((first, second) => (
+    first.date.localeCompare(second.date) || first.hour - second.hour
+  ));
+  return summarizeStudyDaily(daily, timeZone, now, hourly);
 }
 
 export function summarizeStudyDaily(
   dailyRecords: readonly StudyDailyRecord[],
   timeZone: string,
   now: Date = new Date(),
+  hourlyRecords: readonly StudyHourlyRecord[] = [],
 ): StudyProgressData {
   if (!isValidIanaTimeZone(timeZone)) throw new RangeError("Invalid IANA time zone.");
   const todayKey = dateKeyInTimeZone(now, timeZone);
@@ -143,9 +183,22 @@ export function summarizeStudyDaily(
     .map((entry) => ({ ...entry }))
     .sort((first, second) => first.date.localeCompare(second.date));
   const streaks = calculateStreaks(daily.map((entry) => entry.date), todayKey);
+  const hourly = hourlyRecords
+    .filter((entry) => DATE_KEY_PATTERN.test(entry.date)
+      && entry.date <= todayKey
+      && Number.isInteger(entry.hour)
+      && entry.hour >= 0
+      && entry.hour <= 23
+      && Number.isSafeInteger(entry.focusSessions)
+      && entry.focusSessions >= 0
+      && Number.isSafeInteger(entry.focusSeconds)
+      && entry.focusSeconds >= 0)
+    .map((entry) => ({ ...entry }))
+    .sort((first, second) => first.date.localeCompare(second.date) || first.hour - second.hour);
   return {
     timeZone,
     daily,
+    hourly,
     summary: {
       totalFocusSessions: daily.reduce((total, entry) => total + entry.focusSessions, 0),
       totalFocusSeconds: daily.reduce((total, entry) => total + entry.focusSeconds, 0),

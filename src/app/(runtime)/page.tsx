@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
 import type { User } from "firebase/auth";
-import { Cat, Coffee, Disc3, FastForward, Flame, Gem, Pause, Pencil, Play, Repeat, RotateCcw, Settings, Sparkles, Store, X, Zap } from "lucide-react";
+import { Cat, Coffee, Disc3, FastForward, Flame, Gem, Pause, Pencil, Play, Repeat, RotateCcw, Settings, Sparkles, Store, Timer as TimerIcon, X, Zap } from "lucide-react";
 import { PhysicsCanvas, type PhysicsCanvasHandle } from "@/components/PhysicsCanvas";
 import { AuthModal } from "@/components/AuthModal";
 import { GameDataConflictModal } from "@/components/GameDataConflictModal";
@@ -12,6 +12,7 @@ import { GameDataBackupNotice } from "@/components/GameDataBackupNotice";
 import { RewardModal } from "@/components/RewardModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShopModal } from "@/components/ShopModal";
+import { TimerPresetModal } from "@/components/TimerPresetModal";
 import { useStudyRuntime } from "@/components/StudyRuntime";
 import { useDebugMode } from "@/hooks/useDebugMode";
 import { useTimer } from "@/hooks/useTimer";
@@ -20,6 +21,7 @@ import { CONFIG, type TomatoCounts, type TimerMode } from "@/lib/config";
 import { canUseBoostMode as hasBoostModeAccess } from "@/lib/boostMode";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus } from "@/lib/premium";
+import { canUseTimerPreset, getTimerPreset, type TimerPresetId } from "@/lib/timerPresets";
 import type { ActiveBuffs, BuffKey, BuffRemaining, ItemCounts, UnlockedItems } from "@/types/game";
 import { isLanguage, LANGUAGE_STORAGE_KEY, translations, type Language } from "@/utils/translations";
 import {
@@ -149,6 +151,8 @@ export default function Home() {
   const [autoSwitchPremiumInfoOpen, setAutoSwitchPremiumInfoOpen] = useState(false);
   const [boostPremiumInfoOpen, setBoostPremiumInfoOpen] = useState(false);
   const [boostModeEnabled, setBoostModeEnabled] = useState(false);
+  const [timerPresetOpen, setTimerPresetOpen] = useState(false);
+  const [selectedTimerPreset, setSelectedTimerPreset] = useState<TimerPresetId>("classic");
   const [language, setLanguage] = useState<Language>("ja");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [hydrated, setHydrated] = useState(false);
@@ -482,6 +486,28 @@ export default function Home() {
     !canMutateGameData,
     authorizedBoostEnabled,
   );
+  const applyTimerDurations = timer.applyDurations;
+  const setTimerDurationsForFuture = timer.setDurationsForFuture;
+  const timerMode = timer.mode;
+  const timerRunning = timer.running;
+  const selectTimerPreset = useCallback((presetId: TimerPresetId) => {
+    const preset = getTimerPreset(presetId);
+    if (!canUseTimerPreset(preset, isPremium)) return;
+    if (!applyTimerDurations(preset.durations)) return;
+    setSelectedTimerPreset(preset.id);
+    setTimerPresetOpen(false);
+  }, [applyTimerDurations, isPremium]);
+  useEffect(() => {
+    if (isPremium || selectedTimerPreset === "classic") return;
+    const timeout = window.setTimeout(() => {
+      const classic = getTimerPreset("classic");
+      if (!timerRunning && timerMode === "focus") applyTimerDurations(classic.durations);
+      else setTimerDurationsForFuture(classic.durations);
+      setSelectedTimerPreset("classic");
+      setTimerPresetOpen(false);
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [applyTimerDurations, isPremium, selectedTimerPreset, setTimerDurationsForFuture, timerMode, timerRunning]);
   useEffect(() => {
     timerStartRef.current = () => {
       if (gameMutationAllowedRef.current) timer.start();
@@ -711,8 +737,9 @@ export default function Home() {
           )}
           <div data-control-toolbar className={`no-scrollbar absolute inset-x-3 top-3 z-30 flex min-w-0 max-w-full touch-pan-x items-center justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-full border p-1.5 backdrop-blur transition-colors duration-700 sm:inset-x-6 sm:top-5 sm:gap-2 sm:p-2 md:justify-between md:gap-3 ${isBreak ? "border-neutral-300 bg-white/75" : "border-neutral-800/80 bg-neutral-950/65"}`}>
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <button className={modeClass("focus")} aria-label={t.header.focus25Minutes} title={t.header.focus25Minutes} disabled={!canMutateGameData} onClick={() => selectTimerMode("focus")}><Pencil size={17} />25m</button>
-              <button className={modeClass("break")} aria-label={t.header.break5Minutes} title={t.header.break5Minutes} disabled={!canMutateGameData} onClick={() => selectTimerMode("break")}><Coffee size={17} />5m</button>
+              <button className={modeClass("focus")} aria-label={t.timerPresets.focusDuration.replace("{minutes}", String(timer.durations.focus / 60))} title={t.timerPresets.focusDuration.replace("{minutes}", String(timer.durations.focus / 60))} disabled={!canMutateGameData} onClick={() => selectTimerMode("focus")}><Pencil size={17} />{timer.durations.focus / 60}{t.timerPresets.minutesShort}</button>
+              <button className={modeClass("break")} aria-label={t.timerPresets.breakDuration.replace("{minutes}", String(timer.durations.break / 60))} title={t.timerPresets.breakDuration.replace("{minutes}", String(timer.durations.break / 60))} disabled={!canMutateGameData} onClick={() => selectTimerMode("break")}><Coffee size={17} />{timer.durations.break / 60}{t.timerPresets.minutesShort}</button>
+              <button className={quietClass} aria-label={t.timerPresets.open} title={t.timerPresets.open} disabled={!canMutateGameData} onClick={() => setTimerPresetOpen(true)}><TimerIcon size={17} /></button>
             </div>
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               <button className={`${button} ${isBreak ? "bg-emerald-500 text-white" : "bg-red-500 text-neutral-950"}`} aria-label={t.header.start} title={t.header.start} disabled={!canMutateGameData || timer.running} onClick={resumeTomatoCycle}><Play size={18} fill="currentColor" /></button>
@@ -857,6 +884,21 @@ export default function Home() {
               titleId="boost-premium-info-title"
             />
           )}
+
+          <TimerPresetModal
+            isOpen={timerPresetOpen}
+            isPremium={isPremium}
+            mode={timer.mode}
+            running={timer.running}
+            selectedPreset={selectedTimerPreset}
+            copy={t.timerPresets}
+            onClose={() => setTimerPresetOpen(false)}
+            onRequestPremium={() => {
+              setTimerPresetOpen(false);
+              setShopOpen(true);
+            }}
+            onSelect={selectTimerPreset}
+          />
 
           <ShopModal
             isOpen={shopOpen}
