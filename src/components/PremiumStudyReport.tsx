@@ -63,9 +63,9 @@ function TrendBars({
 }) {
   const maximum = Math.max(1, ...points.map((point) => point.focusSeconds));
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{title}</h4>
-      <div className="mt-3 overflow-x-auto rounded-2xl bg-neutral-100 dark:bg-neutral-950">
+      <div className="mt-3 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl bg-neutral-100 dark:bg-neutral-950">
         <div className="flex h-36 items-end gap-1.5 px-2 pt-4 sm:gap-2 sm:px-3" style={{ minWidth: points.length > 10 ? `${points.length * 2.5}rem` : undefined }}>
           {points.map((point) => {
             const label = point.start === point.end
@@ -186,7 +186,7 @@ export function PremiumStudyReport({
   const streakMaximum = Math.max(1, ...(report?.streakTrend.map((entry) => entry.days) ?? []));
 
   return (
-    <section className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-white via-emerald-50/40 to-white p-5 shadow-sm dark:border-emerald-900 dark:from-neutral-900 dark:via-emerald-950/20 dark:to-neutral-900 sm:p-6" aria-labelledby="premium-study-report-title">
+    <section className="w-full min-w-0 max-w-full rounded-3xl border border-emerald-200 bg-gradient-to-br from-white via-emerald-50/40 to-white p-5 shadow-sm dark:border-emerald-900 dark:from-neutral-900 dark:via-emerald-950/20 dark:to-neutral-900 sm:p-6" aria-labelledby="premium-study-report-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"><Gem size={20} aria-hidden="true" /></span>
@@ -224,8 +224,8 @@ export function PremiumStudyReport({
       )}
 
       {report && (
-        <div className="mt-6 space-y-6">
-          <div>
+        <div className="mt-6 min-w-0 max-w-full space-y-6">
+          <div className="min-w-0 max-w-full">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="font-black text-neutral-950 dark:text-white">{copy.studyConsistency}</h3>
               <p className="text-xs font-bold text-neutral-500 dark:text-neutral-400">{dateLabel(report.start, language)} – {dateLabel(report.end, language)}</p>
@@ -239,15 +239,15 @@ export function PremiumStudyReport({
                 { label: copy.averageDailyStudyTime, value: formatFocusTime(report.averageDailyStudySeconds, language), icon: TrendingUp },
                 { label: copy.periodComparison, value: comparisonText, icon: BarChart3 },
               ].map(({ label, value, icon: Icon }) => (
-                <article key={label} className="rounded-2xl border border-emerald-100 bg-white p-4 dark:border-emerald-950 dark:bg-neutral-950">
+                <article key={label} className="min-w-0 rounded-2xl border border-emerald-100 bg-white p-4 dark:border-emerald-950 dark:bg-neutral-950">
                   <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400"><Icon size={15} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{label}</p>
-                  <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{value}</p>
+                  <p className="mt-2 break-words text-lg font-black tabular-nums text-neutral-950 dark:text-white">{value}</p>
                 </article>
               ))}
             </div>
-            <div className="mt-4">
+            <div className="mt-4 min-w-0 max-w-full">
               <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{copy.streakProgress}</h4>
-              <div className="mt-2 overflow-x-auto rounded-2xl bg-white p-3 dark:bg-neutral-950">
+              <div className="mt-2 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl bg-white p-3 dark:bg-neutral-950">
                 <div className="flex h-20 items-end gap-1" style={{ minWidth: report.streakTrend.length > 10 ? `${report.streakTrend.length * 2.25}rem` : undefined }}>
                   {report.streakTrend.map((point) => {
                     const value = copy.dayStreakValue.replace("{days}", String(point.days));
@@ -267,7 +267,7 @@ export function PremiumStudyReport({
             <p className="rounded-2xl bg-white p-5 text-sm text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">{copy.notEnoughHistory}</p>
           ) : (
             <>
-              <div>
+              <div className="min-w-0 max-w-full">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="font-black text-neutral-950 dark:text-white">{copy.focusTrends}</h3>
                   <div className="flex rounded-full border border-neutral-200 bg-white p-1 dark:border-neutral-800 dark:bg-neutral-950" role="group">
@@ -276,17 +276,17 @@ export function PremiumStudyReport({
                     ))}
                   </div>
                 </div>
-                <div className="mt-3">
+                <div className="mt-3 min-w-0 max-w-full">
                   <TrendBars points={trendPoints} language={language} title={trendTitle} />
                 </div>
               </div>
 
-              <div>
+              <div className="min-w-0 max-w-full">
                 <h3 className="font-black text-neutral-950 dark:text-white">{copy.productivityPatterns}</h3>
-                <div className="mt-3 grid gap-5 lg:grid-cols-2">
-                  <div>
+                <div className="mt-3 grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                  <div className="min-w-0 max-w-full">
                     <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{copy.weekdayTendency}</h4>
-                    <div className="mt-3 grid grid-cols-7 gap-1.5 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
+                    <div className="mt-3 grid w-full min-w-0 max-w-full grid-cols-7 gap-1.5 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
                       {report.weekdayFocusSeconds.map((seconds, index) => {
                         const maximum = Math.max(1, ...report.weekdayFocusSeconds);
                         return (
@@ -298,12 +298,12 @@ export function PremiumStudyReport({
                       })}
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0 max-w-full">
                     <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{copy.timeOfDayDistribution}</h4>
                     {report.hasHourlyData ? (
                       <>
-                        <div className="mt-3 overflow-x-auto rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
-                          <div className="flex h-32 min-w-[32rem] items-end gap-1">
+                        <div className="mt-3 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
+                          <div className="flex h-32 min-w-[28rem] items-end gap-1 sm:min-w-[32rem]">
                             {report.hourlyFocusSeconds.map((seconds, hour) => {
                               const maximum = Math.max(1, ...report.hourlyFocusSeconds);
                               const label = hourRangeLabel(hour, language);
@@ -325,8 +325,8 @@ export function PremiumStudyReport({
                 </div>
               </div>
 
-              <div className="grid gap-4 lg:grid-cols-2">
-                <div className="rounded-2xl bg-white p-5 dark:bg-neutral-950">
+              <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="min-w-0 rounded-2xl bg-white p-5 dark:bg-neutral-950">
                   <h3 className="flex items-center gap-2 font-black text-neutral-950 dark:text-white"><Sparkles size={17} className="text-emerald-600 dark:text-emerald-400" />{copy.personalizedInsights}</h3>
                   <ul className="mt-3 space-y-2 text-sm text-neutral-600 dark:text-neutral-300">
                     {report.mostActiveWeekday !== null && <li>• {copy.mostActiveWeekday.replace("{weekday}", weekdays[report.mostActiveWeekday])}</li>}
@@ -340,7 +340,7 @@ export function PremiumStudyReport({
                     {!report.hasEnoughHistoryForTrends && <li>• {copy.limitedHistory}</li>}
                   </ul>
                 </div>
-                <div className="rounded-2xl bg-white p-5 dark:bg-neutral-950">
+                <div className="min-w-0 rounded-2xl bg-white p-5 dark:bg-neutral-950">
                   <h3 className="font-black text-neutral-950 dark:text-white">{copy.nextPeriodRecommendations}</h3>
                   <p className="mt-3 text-sm leading-6 text-neutral-600 dark:text-neutral-300">{{
                     start: copy.recommendationStart,

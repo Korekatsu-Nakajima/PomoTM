@@ -394,6 +394,7 @@
 - Study表示中も既存`useTimer`とFocus完了callbackは継続し、正常な25分Focusは同じ経路でStudy記録とStandard／Premium Reward処理を行う。一方、通常／debug／Bonus供給、HomeのSpaceキー操作、Canvas音声、Physics、Collision、Renderは停止する。復帰時は同じWorldを再開し、suspension中も`previousFrameTime`を更新して大きなdeltaを発生させない。browser background時の既存Physics動作は変更しない。
 - HomeとStudyは共有runtime内の確認済みFirebase Userと単一の`useStudyProgress` instanceを参照する。Study表示中の完了記録は同じStateへ反映され、別のStudy Progress storeや保存形式を追加しない。
 - Premium Advanced Study InsightsはWeekly／Monthlyの対象期間とDaily／Weekly／Monthly trendを切り替え、総時間、完了Session、Active Days、期間内Longest Streak、経過日数あたりの平均、同じ経過日数の前期間比較、曜日傾向、正確な現地完了時刻に基づく時間帯分布、最も学習した時間帯、1日の最高Focus時間、最も学習した週、既存Streak集計による自己最高連続記録、根拠付きInsightとRecommendationを表示する。履歴がない場合や旧API応答で時刻帯集計がない場合は分析不能を明示し、存在しない傾向を生成しない。Free／Guestには説明と既存Checkout／Auth導線を表示する。
+- Advanced Study Insightsのグラフ領域は320px以上の画面幅で親カードを押し広げない。曜日グラフは利用可能幅へ収め、Daily／Weekly／Monthly trend、Streak、24時間帯分布は軸とラベルの可読性に必要な最小描画幅を維持したカード内横スクロールとし、ページ全体の不要な横スクロールを発生させない。
 - Advanced Study Insights、Premium Timer Presets、Premium紹介表示の日英更新は2026-11-19 JSTにAPI先行でProduction配備し、API／frontendの100% traffic、D1／Secret binding名の維持、frontend bindingなし、公開routeと配信markerをread-only確認した。認証済みPremium E2E、実ブラウザでのPreset操作と分析表示はNOT VERIFIEDである。正確なVersion IDと検証範囲は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
 - 時間帯集計は既存のUTC `completed_at`を、同じaccount／browser IANA timezoneで0〜23時へ変換する。DST開始日の欠落時刻と終了日の重複時刻を固定offsetで補正せず、同一Session IDは日別集計と同じ重複排除後に1回だけ数える。認証済みAPIは後方互換のため時刻帯集計fieldがない旧応答を空配列として扱う。
 - 認証済みAPIは `/study-progress` GETと `/study-sessions` POSTを使用する。完全一致Origin、Firebase ID token、App Check tokenを必須とし、UIDはrequestから受け取らない。Session batchは64KiB・100件以下、UUID、canonical UTC timestamp、duration、statusをWorkerで検証する。POST成功応答は同じ認証UIDのD1 rowを再照合した`verifiedSessionIds`を含み、全件一致しなければ409を返す。
@@ -742,6 +743,7 @@ page.tsx
 - ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は連続再生、Boost、Advanced Study Insights、Premium Timer Presets、Bonus Break自動取得が維持されること。
 - Guest／Free／Premium／Premium照会失敗／アカウント切替でBoost Modeがfail-closedとなり、Premiumだけが有効化できること。ON時はFocus再生中だけDebugと同じ1秒intervalで既存供給経路を追加し、OFF・Pause・Break・Premium喪失で停止すること。Debugと同時ONまたは反復切替でも供給intervalを重複させず、UFO Debug／通常UFO、Reward条件、Timer／Study Progressを変更しないこと。
 - `/study`のAdvanced Study Insightsは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Daily／Weekly／Monthly trend、前期間の同経過日数比較、曜日・IANA現地時間帯集計、Personal Records、履歴ゼロ／時刻帯field欠損時の分析抑制を確認すること。
+- `/study`のAdvanced Study Insightsを320／375／390／430／768／1024／1440pxで確認し、ページ全体に横スクロールがなく、曜日グラフがカード内に収まり、横長のtrend／Streak／時間帯グラフだけがカード内でスクロールでき、軸ラベルが欠落しないこと。
 - FreeのClassic 25／5、PremiumのDeep Focus 50／10とLong Study 90／15が表示され、実行中またはBreak中は変更できず、Premium喪失時は実行中の残り時間を保護して次の遷移からClassicへ戻ること。50／90分完了を25分Study Sessionとして記録せず、連続再生、Boost、Timer完了、Reward処理に重複loopを作らないこと。
 - Matter.jsがタイマー停止中とページ非表示中にも更新される一方、Study slot表示中だけは`Engine.update`前で停止し、Home復帰時に同じWorldから再開すること。
 - Home→Study→HomeとBrowser Back／ForwardでTimerが継続し、Canvas instanceが二重化・再生成されず、Study中の通常／debug／Bonus供給とHome keyboard操作が停止すること。

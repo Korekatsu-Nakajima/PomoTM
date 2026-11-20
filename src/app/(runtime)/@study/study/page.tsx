@@ -109,8 +109,8 @@ export default function StudyPage() {
   const selectedDateLabel = formatDateKey(selectedDate);
 
   return (
-    <main className="h-[100dvh] overflow-y-auto bg-neutral-100 text-neutral-950 dark:bg-neutral-950 dark:text-white">
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+    <main className="h-[100dvh] min-w-0 max-w-full overflow-y-auto bg-neutral-100 text-neutral-950 dark:bg-neutral-950 dark:text-white">
+      <div className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <Link href="/" className="inline-flex items-center gap-2 text-sm font-black text-red-600 transition hover:text-red-500 dark:text-red-400">
@@ -130,7 +130,7 @@ export default function StudyPage() {
         {progress.loading ? (
           <div className="mt-10 rounded-3xl border border-neutral-200 bg-white p-10 text-center font-bold text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400">{t.study.loading}</div>
         ) : (
-          <div className="mt-8 space-y-8">
+          <div className="mt-8 min-w-0 max-w-full space-y-8">
             {progress.syncError && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-bold text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200" role="alert">
                 <span>{t.study.syncError}</span>
