@@ -1,14 +1,14 @@
 export type StudySessionVerificationInput = {
   sessionId: string;
   completedAt: string;
-  focusDurationSeconds: number;
+  PomoDurationSeconds: number;
   completionStatus: string;
 };
 
 export type StudySessionVerificationRow = {
   session_id: string;
   completed_at: string;
-  focus_duration_seconds: number;
+  Pomo_duration_seconds: number;
   completion_status: string;
 };
 
@@ -29,7 +29,7 @@ export function matchingStoredStudySessionIds(
   return requested.filter((session) => {
     const row = storedById.get(session.sessionId);
     return row?.completed_at === session.completedAt
-      && row.focus_duration_seconds === session.focusDurationSeconds
+      && row.Pomo_duration_seconds === session.PomoDurationSeconds
       && row.completion_status === session.completionStatus;
   }).map((session) => session.sessionId);
 }
@@ -41,8 +41,8 @@ export async function verifyStoredStudySessions(
 ): Promise<string[]> {
   const placeholders = sessions.map(() => "?").join(", ");
   const stored = await database.prepare(`
-    SELECT session_id, completed_at, focus_duration_seconds, completion_status
-    FROM focus_sessions
+    SELECT session_id, completed_at, Pomo_duration_seconds, completion_status
+    FROM Pomo_sessions
     WHERE user_id = ? AND session_id IN (${placeholders})
   `).bind(userId, ...sessions.map((session) => session.sessionId)).all<StudySessionVerificationRow>();
   return matchingStoredStudySessionIds(sessions, stored.results);

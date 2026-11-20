@@ -118,13 +118,13 @@ export function SettingsModal({
       if (document.visibilityState === "visible") syncCurrentUser();
     };
 
-    window.addEventListener("focus", syncCurrentUser);
+    window.addEventListener("Pomo", syncCurrentUser);
     document.addEventListener("visibilitychange", syncCurrentUserWhenVisible);
 
     return () => {
       disposed = true;
       unsubscribe();
-      window.removeEventListener("focus", syncCurrentUser);
+      window.removeEventListener("Pomo", syncCurrentUser);
       document.removeEventListener("visibilitychange", syncCurrentUserWhenVisible);
     };
   }, [accountLinking]);
@@ -190,149 +190,149 @@ export function SettingsModal({
           aria-labelledby="settings-title"
           onMouseDown={(event) => event.stopPropagation()}
         >
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="settings-title" className="flex items-center gap-2 text-xl font-black">
-              <Settings className={isBreak ? "text-emerald-500" : "text-red-500"} size={22} />
-              {t.settings.title}
-            </h2>
-            <p className={`mt-1 text-sm ${isBreak ? "text-neutral-600" : "text-neutral-400"}`}>
-              {t.settings.description}
-            </p>
-          </div>
-          <button
-            className={`inline-flex items-center justify-center rounded-full p-2 ring-1 ring-inset transition ${closeButtonClass}`}
-            type="button"
-            aria-label={t.settings.close}
-            title={t.settings.close}
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </header>
-
-        <fieldset className="mt-6">
-          <legend className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.16em]">
-            <Languages size={17} />
-            {t.settings.language}
-          </legend>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            {languageOptions.map((option) => {
-              const selected = language === option.value;
-              return (
-                <label
-                  key={option.value}
-                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-bold transition ${selected
-                    ? isBreak
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-800"
-                      : "border-red-400 bg-red-400/10 text-red-200"
-                    : isBreak
-                      ? "border-neutral-300 bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
-                      : "border-neutral-700 bg-neutral-950/70 text-neutral-300 hover:bg-neutral-800"}`}
-                >
-                  <input
-                    className="h-4 w-4 accent-red-500"
-                    type="radio"
-                    name="pomotm-language"
-                    value={option.value}
-                    checked={selected}
-                    onChange={() => onLanguageChange(option.value)}
-                  />
-                  <span>{t.settings[option.labelKey]}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <section className={`mt-6 border-t pt-5 ${isBreak ? "border-neutral-200" : "border-neutral-700"}`} aria-labelledby="sound-settings-title">
-          <div className="flex items-center justify-between gap-4">
-            <h3 id="sound-settings-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.16em]">
-              {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
-              {t.settings.sound}
-            </h3>
+          <header className="flex items-start justify-between gap-4">
+            <div>
+              <h2 id="settings-title" className="flex items-center gap-2 text-xl font-black">
+                <Settings className={isBreak ? "text-emerald-500" : "text-red-500"} size={22} />
+                {t.settings.title}
+              </h2>
+              <p className={`mt-1 text-sm ${isBreak ? "text-neutral-600" : "text-neutral-400"}`}>
+                {t.settings.description}
+              </p>
+            </div>
             <button
+              className={`inline-flex items-center justify-center rounded-full p-2 ring-1 ring-inset transition ${closeButtonClass}`}
               type="button"
-              role="switch"
-              aria-checked={soundEnabled}
-              aria-label={`${t.settings.sound} ${soundEnabled ? t.settings.soundOn : t.settings.soundOff}`}
-              className={`inline-flex min-w-24 items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-black transition ${soundEnabled
-                ? isBreak
-                  ? "border-emerald-500 bg-emerald-50 text-emerald-800"
-                  : "border-red-400 bg-red-400/10 text-red-200"
-                : isBreak
-                  ? "border-neutral-300 bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
-                  : "border-neutral-700 bg-neutral-950/70 text-neutral-400 hover:bg-neutral-800"}`}
-              onClick={() => onSoundEnabledChange(!soundEnabled)}
+              aria-label={t.settings.close}
+              title={t.settings.close}
+              onClick={onClose}
             >
-              {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-              {soundEnabled ? t.settings.soundOn : t.settings.soundOff}
+              <X size={18} />
             </button>
-          </div>
-        </section>
+          </header>
 
-        <section className={`mt-6 border-t pt-5 ${isBreak ? "border-neutral-200" : "border-neutral-700"}`} aria-labelledby="account-settings-title">
-          <h3 id="account-settings-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.16em]">
-            <UserRound size={17} />
-            {account.title}
-          </h3>
-          {user ? (
-            <div className={`mt-3 rounded-2xl border p-4 ${isBreak ? "border-neutral-300 bg-neutral-100" : "border-neutral-700 bg-neutral-950/70"}`}>
-              <div className="flex items-center gap-3">
-                {user.photoURL ? (
-                  <img
-                    className="size-10 shrink-0 rounded-full object-cover ring-1 ring-black/10"
-                    src={user.photoURL}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className={`grid size-10 shrink-0 place-items-center rounded-full ${isBreak ? "bg-emerald-100 text-emerald-700" : "bg-red-400/15 text-red-300"}`}>
-                    <UserRound size={21} />
+          <fieldset className="mt-6">
+            <legend className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.16em]">
+              <Languages size={17} />
+              {t.settings.language}
+            </legend>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              {languageOptions.map((option) => {
+                const selected = language === option.value;
+                return (
+                  <label
+                    key={option.value}
+                    className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-bold transition ${selected
+                      ? isBreak
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                        : "border-red-400 bg-red-400/10 text-red-200"
+                      : isBreak
+                        ? "border-neutral-300 bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                        : "border-neutral-700 bg-neutral-950/70 text-neutral-300 hover:bg-neutral-800"}`}
+                  >
+                    <input
+                      className="h-4 w-4 accent-red-500"
+                      type="radio"
+                      name="pomotm-language"
+                      value={option.value}
+                      checked={selected}
+                      onChange={() => onLanguageChange(option.value)}
+                    />
+                    <span>{t.settings[option.labelKey]}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <section className={`mt-6 border-t pt-5 ${isBreak ? "border-neutral-200" : "border-neutral-700"}`} aria-labelledby="sound-settings-title">
+            <div className="flex items-center justify-between gap-4">
+              <h3 id="sound-settings-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.16em]">
+                {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
+                {t.settings.sound}
+              </h3>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={soundEnabled}
+                aria-label={`${t.settings.sound} ${soundEnabled ? t.settings.soundOn : t.settings.soundOff}`}
+                className={`inline-flex min-w-24 items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-black transition ${soundEnabled
+                  ? isBreak
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                    : "border-red-400 bg-red-400/10 text-red-200"
+                  : isBreak
+                    ? "border-neutral-300 bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                    : "border-neutral-700 bg-neutral-950/70 text-neutral-400 hover:bg-neutral-800"}`}
+                onClick={() => onSoundEnabledChange(!soundEnabled)}
+              >
+                {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                {soundEnabled ? t.settings.soundOn : t.settings.soundOff}
+              </button>
+            </div>
+          </section>
+
+          <section className={`mt-6 border-t pt-5 ${isBreak ? "border-neutral-200" : "border-neutral-700"}`} aria-labelledby="account-settings-title">
+            <h3 id="account-settings-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.16em]">
+              <UserRound size={17} />
+              {account.title}
+            </h3>
+            {user ? (
+              <div className={`mt-3 rounded-2xl border p-4 ${isBreak ? "border-neutral-300 bg-neutral-100" : "border-neutral-700 bg-neutral-950/70"}`}>
+                <div className="flex items-center gap-3">
+                  {user.photoURL ? (
+                    <img
+                      className="size-10 shrink-0 rounded-full object-cover ring-1 ring-black/10"
+                      src={user.photoURL}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div className={`grid size-10 shrink-0 place-items-center rounded-full ${isBreak ? "bg-emerald-100 text-emerald-700" : "bg-red-400/15 text-red-300"}`}>
+                      <UserRound size={21} />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-xs font-bold ${isBreak ? "text-neutral-500" : "text-neutral-400"}`}>{account.signedIn}</p>
+                    {user.displayName && <p className="truncate text-sm font-black">{user.displayName}</p>}
+                    <p className={`truncate text-sm ${isBreak ? "text-neutral-700" : "text-neutral-300"}`}>{user.email ?? ""}</p>
                   </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className={`text-xs font-bold ${isBreak ? "text-neutral-500" : "text-neutral-400"}`}>{account.signedIn}</p>
-                  {user.displayName && <p className="truncate text-sm font-black">{user.displayName}</p>}
-                  <p className={`truncate text-sm ${isBreak ? "text-neutral-700" : "text-neutral-300"}`}>{user.email ?? ""}</p>
                 </div>
+                <button
+                  type="button"
+                  className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-wait disabled:opacity-60 ${isBreak ? "border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200" : "border-neutral-700 bg-neutral-800 text-neutral-100 hover:bg-neutral-700"}`}
+                  disabled={signingOut}
+                  onClick={async () => {
+                    setSigningOut(true);
+                    setSignOutError(null);
+                    try {
+                      if (!auth) throw new Error("Firebase Authentication is not configured.");
+                      await signOut(auth);
+                    } catch {
+                      setSignOutError(account.logoutError);
+                    } finally {
+                      setSigningOut(false);
+                    }
+                  }}
+                >
+                  <LogOut size={17} />
+                  {signingOut ? account.processing : account.logout}
+                </button>
+                {signOutError && <p className="mt-2 text-sm text-red-500" role="alert">{signOutError}</p>}
               </div>
-              <button
-                type="button"
-                className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-bold transition disabled:cursor-wait disabled:opacity-60 ${isBreak ? "border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200" : "border-neutral-700 bg-neutral-800 text-neutral-100 hover:bg-neutral-700"}`}
-                disabled={signingOut}
-                onClick={async () => {
-                  setSigningOut(true);
-                  setSignOutError(null);
-                  try {
-                    if (!auth) throw new Error("Firebase Authentication is not configured.");
-                    await signOut(auth);
-                  } catch {
-                    setSignOutError(account.logoutError);
-                  } finally {
-                    setSigningOut(false);
-                  }
-                }}
-              >
-                <LogOut size={17} />
-                {signingOut ? account.processing : account.logout}
-              </button>
-              {signOutError && <p className="mt-2 text-sm text-red-500" role="alert">{signOutError}</p>}
-            </div>
-          ) : (
-            <div className="mt-3">
-              <p className={`text-sm leading-relaxed ${isBreak ? "text-neutral-600" : "text-neutral-400"}`}>{account.guestDescription}</p>
-              <button
-                type="button"
-                className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-black transition ${isBreak ? "bg-emerald-500 text-white hover:bg-emerald-600" : "bg-red-500 text-white hover:bg-red-400"}`}
-                onClick={onOpenAuth}
-              >
-                <LogIn size={18} />
-                {account.login}
-              </button>
-            </div>
-          )}
-        </section>
+            ) : (
+              <div className="mt-3">
+                <p className={`text-sm leading-relaxed ${isBreak ? "text-neutral-600" : "text-neutral-400"}`}>{account.guestDescription}</p>
+                <button
+                  type="button"
+                  className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-black transition ${isBreak ? "bg-emerald-500 text-white hover:bg-emerald-600" : "bg-red-500 text-white hover:bg-red-400"}`}
+                  onClick={onOpenAuth}
+                >
+                  <LogIn size={18} />
+                  {account.login}
+                </button>
+              </div>
+            )}
+          </section>
 
           <footer className={`mt-5 flex flex-wrap items-center justify-center gap-2 border-t pt-4 text-[11px] sm:text-xs ${isBreak ? "border-neutral-200 text-neutral-500" : "border-neutral-700 text-neutral-500"}`}>
             <button

@@ -68,7 +68,7 @@ export function StudyCalendar({
         {Array.from({ length: leadingBlanks }, (_, index) => <span key={`leading-${index}`} aria-hidden="true" />)}
         {dates.map((date) => {
           const record = dailyMap.get(date);
-          const count = record?.focusSessions ?? 0;
+          const count = record?.PomoSessions ?? 0;
           const future = date > todayKey;
           const label = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
           return (

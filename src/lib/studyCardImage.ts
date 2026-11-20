@@ -11,7 +11,7 @@ export type StudyCardImageCopy = {
   period: string;
   generatedOn: string;
   weeklyProgress: string;
-  noFocusActivity: string;
+  noPomoActivity: string;
   footerTagline: string;
   dayLabels: string[];
 };
@@ -256,7 +256,7 @@ export async function renderStudyCardImage(input: StudyCardImageInput): Promise<
   context.font = `900 ${(isStory ? 31 : 27) * scale}px ${FONT_FAMILY}`;
   context.fillText(input.copy.weeklyProgress, margin + 34 * scale, progressY + 50 * scale);
 
-  const maximum = Math.max(1, ...input.summary.days.map((day) => day.focusSeconds));
+  const maximum = Math.max(1, ...input.summary.days.map((day) => day.PomoSeconds));
   const chartLeft = margin + 34 * scale;
   const chartWidth = width - margin * 2 - 68 * scale;
   const chartTop = progressY + (isStory ? 92 : 78) * scale;
@@ -265,12 +265,12 @@ export async function renderStudyCardImage(input: StudyCardImageInput): Promise<
   input.summary.days.forEach((day, index) => {
     const barWidth = slotWidth * 0.54;
     const barMaximumHeight = chartBottom - chartTop - 34 * scale;
-    const barHeight = day.focusSeconds > 0
-      ? Math.max(12 * scale, day.focusSeconds / maximum * barMaximumHeight)
+    const barHeight = day.PomoSeconds > 0
+      ? Math.max(12 * scale, day.PomoSeconds / maximum * barMaximumHeight)
       : 4 * scale;
     const x = chartLeft + index * slotWidth + (slotWidth - barWidth) / 2;
     const y = chartBottom - 26 * scale - barHeight;
-    context.fillStyle = day.focusSeconds > 0 ? "#ff5b3d" : "#e8ddd4";
+    context.fillStyle = day.PomoSeconds > 0 ? "#ff5b3d" : "#e8ddd4";
     roundedRect(context, x, y, barWidth, barHeight, barWidth / 2);
     context.fill();
     context.fillStyle = "#756b63";
@@ -279,12 +279,12 @@ export async function renderStudyCardImage(input: StudyCardImageInput): Promise<
     context.fillText(input.copy.dayLabels[index] ?? "", x + barWidth / 2, chartBottom);
   });
   context.textAlign = "start";
-  if (input.summary.completedFocusSessions === 0) {
+  if (input.summary.completedPomoSessions === 0) {
     context.fillStyle = "#756b63";
-    const emptySize = fitText(context, input.copy.noFocusActivity, chartWidth, 21 * scale, 16 * scale, 700);
+    const emptySize = fitText(context, input.copy.noPomoActivity, chartWidth, 21 * scale, 16 * scale, 700);
     context.font = `700 ${emptySize}px ${FONT_FAMILY}`;
     context.textAlign = "center";
-    context.fillText(input.copy.noFocusActivity, width / 2, progressY + progressHeight / 2 + 18 * scale);
+    context.fillText(input.copy.noPomoActivity, width / 2, progressY + progressHeight / 2 + 18 * scale);
     context.textAlign = "start";
   }
 

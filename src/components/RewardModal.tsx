@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CopyPlus, Gift, Play, Rocket, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { BuffKey } from "@/types/game";
+import { translations, type Language } from "@/utils/translations";
 
 type RewardModalProps = {
   rewardOpen: boolean;
@@ -13,14 +14,13 @@ type RewardModalProps = {
   itemReward: BuffKey | null;
   isBreak: boolean;
   disabled: boolean;
+  language: Language;
   onStartVideo: () => void;
   onSkipVideo: () => void;
   onItemRewardDismiss: () => void;
 };
 
 type ItemRewardDetail = {
-  name: string;
-  description: string;
   Icon: LucideIcon;
   iconClassName: string;
 };
@@ -29,20 +29,14 @@ const button = "inline-flex shrink-0 items-center justify-center gap-1 rounded-f
 
 const ITEM_REWARD_DETAILS: Record<BuffKey, ItemRewardDetail> = {
   doubleDrop: {
-    name: "ダブルドロップ",
-    description: "使用すると、30分間1回のトマト供給量が2倍になります。",
     Icon: CopyPlus,
     iconClassName: "text-red-400",
   },
   balloonBoost: {
-    name: "気球・ロケットブースト",
-    description: "使用すると、30分間気球・ロケットイベントの出現確率が2倍になります。",
     Icon: Rocket,
     iconClassName: "text-sky-400",
   },
   goldBoost: {
-    name: "ゴールドブースト",
-    description: "使用すると、30分間金トマトの出現確率が2倍になります。",
     Icon: Sparkles,
     iconClassName: "text-amber-400",
   },
@@ -56,10 +50,12 @@ export function RewardModal({
   itemReward,
   isBreak,
   disabled,
+  language,
   onStartVideo,
   onSkipVideo,
   onItemRewardDismiss,
 }: RewardModalProps) {
+  const copy = translations[language].reward;
   const [itemToastVisible, setItemToastVisible] = useState(false);
 
   useEffect(() => {
@@ -84,23 +80,23 @@ export function RewardModal({
       <div className={`absolute inset-0 z-[60] grid place-items-center p-4 backdrop-blur-md ${isBreak ? "bg-neutral-200/85" : "bg-neutral-950/85"}`}>
         <section className={`w-full max-w-md rounded-3xl border p-6 text-center shadow-2xl ${isBreak ? "border-emerald-300 bg-white text-neutral-950" : "border-neutral-700 bg-neutral-900 text-white"}`} role="dialog" aria-modal="true" aria-labelledby="reward-title">
           <Gift className="mx-auto mb-3 text-amber-400" size={40} />
-          <h2 id="reward-title" className="text-xl font-black">お疲れ様でした！</h2>
+          <h2 id="reward-title" className="text-xl font-black">{copy.title}</h2>
           <p className={`mt-3 text-sm leading-relaxed ${isBreak ? "text-neutral-600" : "text-neutral-300"}`}>
-            動画を見て、ボーナストマトモードを発動しますか？
+            {copy.description}
           </p>
           {rewardWatching ? (
             <div className="mt-6 rounded-2xl border border-amber-400/40 bg-black/80 p-8 text-white">
-              <p className="text-xs font-bold tracking-[0.25em] text-white/60">REWARD VIDEO</p>
+              <p className="text-xs font-bold tracking-[0.25em] text-white/60">{copy.videoLabel}</p>
               <p className="mt-3 text-5xl font-black tabular-nums">{rewardSeconds}</p>
-              <p className="mt-2 text-xs text-white/60">再生完了までお待ちください</p>
+              <p className="mt-2 text-xs text-white/60">{copy.waiting}</p>
             </div>
           ) : (
             <div className="mt-6 grid gap-3">
               <button className={`${button} w-full bg-amber-400 text-neutral-950`} disabled={disabled} onClick={onStartVideo}>
-                <Play size={18} fill="currentColor" />動画を見てボーナス獲得
+                <Play size={18} fill="currentColor" />{copy.watch}
               </button>
               <button className={`${button} w-full ${isBreak ? "bg-neutral-200 text-neutral-800" : "bg-neutral-800 text-neutral-200"}`} disabled={disabled} onClick={onSkipVideo}>
-                スキップして通常休憩
+                {copy.skip}
               </button>
             </div>
           )}
@@ -112,6 +108,7 @@ export function RewardModal({
   if (!itemRewardOpen || !itemReward) return null;
 
   const reward = ITEM_REWARD_DETAILS[itemReward];
+  const rewardCopy = copy.items[itemReward];
   const RewardIcon = reward.Icon;
 
   return (
@@ -120,12 +117,12 @@ export function RewardModal({
         className={`w-full max-w-sm rounded-3xl border p-5 text-center shadow-[0_18px_70px_rgba(251,191,36,0.3)] transition-all duration-500 ease-out ${itemToastVisible ? "scale-100 opacity-100" : "scale-75 opacity-0"} ${isBreak ? "border-amber-300/80 bg-white/95 text-neutral-950" : "border-amber-400/50 bg-neutral-900/95 text-white"}`}
         role="status"
       >
-        <p className={`text-xs font-black tracking-[0.24em] ${isBreak ? "text-amber-700" : "text-amber-300"}`}>ITEM GET!</p>
+        <p className={`text-xs font-black tracking-[0.24em] ${isBreak ? "text-amber-700" : "text-amber-300"}`}>{copy.itemGet}</p>
         <div className={`mx-auto mt-3 grid size-16 place-items-center rounded-2xl border shadow-[0_0_28px_rgba(251,191,36,0.35)] ${isBreak ? "border-amber-200 bg-amber-50" : "border-amber-400/30 bg-neutral-950"}`}>
           <RewardIcon className={reward.iconClassName} size={38} strokeWidth={1.8} />
         </div>
-        <h2 className="mt-3 text-xl font-black">{reward.name}</h2>
-        <p className={`mt-2 text-sm leading-relaxed ${isBreak ? "text-neutral-600" : "text-neutral-300"}`}>{reward.description}</p>
+        <h2 className="mt-3 text-xl font-black">{rewardCopy.name}</h2>
+        <p className={`mt-2 text-sm leading-relaxed ${isBreak ? "text-neutral-600" : "text-neutral-300"}`}>{rewardCopy.description}</p>
       </section>
     </div>
   );

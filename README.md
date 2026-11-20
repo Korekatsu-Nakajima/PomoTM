@@ -1,25 +1,25 @@
 # PomoTM
 
-PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積み上がるトマトのゲーム表現と組み合わせたポモドーロタイマーです。タイマー、物理Canvas、Goldとアイテム、標高イベント、Firebase Authentication、Stripe Premium、PWAを1つの静的Webアプリとして提供します。
+PomoTM（Tomato Pomo）は、25分のPomoと5分のBreakを、Matter.jsで積み上がるトマトのゲーム表現と組み合わせたポモドーロタイマーです。タイマー、物理Canvas、Goldとアイテム、標高イベント、Firebase Authentication、Stripe Premium、PWAを1つの静的Webアプリとして提供します。
 
 本書はリポジトリの入口です。ゲーム数値や状態遷移は [SPECIFICATION.md](SPECIFICATION.md)、セキュリティ境界は [SECURITY.md](SECURITY.md)、検証済みProduction構成は [docs/PRODUCTION_INFRASTRUCTURE.md](docs/PRODUCTION_INFRASTRUCTURE.md)、変更ルールは [AGENTS.md](AGENTS.md) を参照してください。
 
 ## Current feature overview
 
-- Classic 25分／5分、PremiumのDeep Focus 50分／10分・Long Study 90分／15分Preset、Pause、Reset、モード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うBoost Mode
+- Classic 25分／5分、PremiumのDeep Pomo 50分／10分・Long Study 90分／15分Preset、Pause、Reset、モード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うブーストモード
 - Matter.js 0.20によるトマトの衝突、完熟、感染、破裂、Deep Core、Terrain
 - Bird、Balloon、Plane、Rocket、Satellite、UFO、Space Alien、Space Octopus、猫などの高度・ランダムイベント
 - Gold、消費アイテム、30分buff、UFO／Space Octopus永久解放
 - Firebase Google／メール・パスワード認証と確認メール
 - GuestはlocalStorageを継続利用し、ログイン時にFirebase UIDへD1 game dataをclaimするリポジトリ実装（双方にデータがある場合は明示的二択）。Account Data選択前のGuest snapshotは検証付きbackupへ保護し、復旧または明示削除できる
-- Guest Study履歴はFocus完了直後のowner別pending journal、明示import確認、固定backup、100件chunk cursor、D1のSession ID／内容receipt、Retry、UID切替停止、Session ID冪等性で保護する
+- Guest Study履歴はPomo完了直後のowner別pending journal、明示import確認、固定backup、100件chunk cursor、D1のSession ID／内容receipt、Retry、UID切替停止、Session ID冪等性で保護する
 - Google provider collisionは既存メールAccountへの本人確認後に同じFirebase UIDへlinkし、link完了まではGame／Study／Premium hydrationをapplication-wideに停止する。同一emailだけでUID／D1／Premium dataを自動統合しない
 - Game／Studyの複数タブ更新はWeb Locksで直列化し、非対応browserでは保護対象mutationをfail-closedにする。Gameはowner付き単一canonical snapshotをatomic commitし、従来localStorage keyを互換mirrorとして維持する
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
-- Standardの疑似Reward Video経路と、PremiumのReward VideoなしBonus Break自動取得
+- Standardの疑似広告動画経路と、Premiumの広告動画なしボーナス自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
-- 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計、Premium向けAdvanced Study Insights（日・週・月trend、期間比較、曜日・時間帯傾向、継続状況、Personal Records）。時間帯分析は既存UTC完了時刻をIANA timezone／DST対応で集計し、新しいDB tableやmigrationを必要としません。Advanced InsightsとPremium Timer Presetsは2026-11-19 JSTにbackend-firstでProduction配備済みですが、認証済みPremium E2Eは未確認です。
-- `/study`のMy Study Cardは、直近7日の既存Focus集計、Current Streak、現在所持GoldからSquare／Portrait／Storyの高解像度PNGをbrowser内で生成します。表示項目と日英投稿文を調整し、Download、Clipboard、X／LINE導線、対応端末のNative Shareを利用できます。アプリ利用時間は独立計測していないため推測せず、新しいAPI、DB、Storage Keyも追加しません。
+- 25分Pomo完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計、Premium向けPomo insights（日・週・月trend、期間比較、曜日・時間帯傾向、継続状況、Personal Records）。時間帯分析は既存UTC完了時刻をIANA timezone／DST対応で集計し、新しいDB tableやmigrationを必要としません。Advanced Insightsとユニークタイマーは2026-11-19 JSTにbackend-firstでProduction配備済みですが、認証済みPremium E2Eは未確認です。
+- `/study`のMy Study Cardは、直近7日の既存Pomo集計、Current Streak、現在所持GoldからSquare／Portrait／Storyの高解像度PNGをbrowser内で生成します。表示項目と日英投稿文を調整し、Download、Clipboard、X／LINE導線、対応端末のNative Shareを利用できます。アプリ利用時間は独立計測していないため推測せず、新しいAPI、DB、Storage Keyも追加しません。
 - Homeから`/study`へのsoft navigationではparallel routeがTimer／Reward／Study Progress／Matter Worldを保持し、Timerと既存完了処理だけを継続します。Study表示中はTomato供給、Home keyboard、Canvas音声、Physics／Collision／Renderを停止し、Homeへ戻ると同じWorldから再開します。直接`/study`を開く場合やReload時に未保存Timerを復元する永続化は追加していません。
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
@@ -62,7 +62,7 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでFocus pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak・時間帯集計、Calendar、Advanced Insights、My Study Cardの7日境界／選択項目／画像寸法、Premium Timer Presetの認可／安全な変更境界、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでPomo pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak・時間帯集計、Calendar、Advanced Insights、My Study Cardの7日境界／選択項目／画像寸法、Premium Timer Presetの認可／安全な変更境界、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 
@@ -94,19 +94,19 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
         ↓ D1 binding: DB
     Account B / pomo-db
 
-FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで既存7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）を確認し、2026-10-22 JSTに`migrations/0002_game_progress.sql`を適用して`game_progress`を追加しました。2026-11-17 JSTには`migrations/0003_study_progress.sql`を適用し、`users.study_time_zone`、9番目の`focus_sessions`、PK／FK／CHECK／indexをread-onlyで再確認しました。Production D1の9 application tablesはCURRENT VERIFIEDです。row countは各監査時点の観測値であり、永続的な仕様値ではありません。D1内の恒久的なmigration履歴は引き続き未確認です。
+FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで既存7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）を確認し、2026-10-22 JSTに`migrations/0002_game_progress.sql`を適用して`game_progress`を追加しました。2026-11-17 JSTには`migrations/0003_study_progress.sql`を適用し、`users.study_time_zone`、9番目の`Pomo_sessions`、PK／FK／CHECK／indexをread-onlyで再確認しました。Production D1の9 application tablesはCURRENT VERIFIEDです。row countは各監査時点の観測値であり、永続的な仕様値ではありません。D1内の恒久的なmigration履歴は引き続き未確認です。
 
 2026-09-28にリポジトリへ追加した`game_progress` migrationは、2026-10-22 JSTにAccount BのProduction `pomo-db`へ適用し、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認しました。同日にAPI Worker Version 6を先行配備し、`DB` binding、Secret bindingの存在、100% traffic、未認証`/game-data`の401を確認した後、Frontend Version 28を配備しました。公開assetsにProduction API、game-data、App Check、GA4のmarkerがあり、Test D1 markerがないことを確認しています。認証済みの保存・復元E2EはProductionユーザーデータを変更し得るため未実施です。
 
 リポジトリ設定とlive状態を混同しないでください。2026-10-06のrepository変更でfrontend configを `wrangler.production.json` と `wrangler.test.json` へ分離し、Production deploy入口からtest D1 bindingを除外しました。2026-10-22 JSTのFrontend Version 28は`wrangler.production.json`だけを使用し、100% traffic、両Custom DomainのHTTP 200、D1その他のbindingなしを確認しました。Production API Version 6は`/premium/cancel`に加えて`/game-data`と`/game-data/claim`を公開します。実契約を使う購入・解約E2E、認証済みgame-data E2E、現VersionでのGA4 Realtime受信は未実施です。次回deploy前にも [Production infrastructure record](docs/PRODUCTION_INFRASTRUCTURE.md) の差分と許可条件を確認してください。
 
-2026-11-06に追加したStudy Progressは、2026-11-17 JSTにAccount BのProduction `pomo-db`へMigration 0003を適用・read-only postflight検証し、同日にAccount B API、続いてAccount A frontendを配備しました。`users.study_time_zone`と`focus_sessions`を含む9-table inventory、D1 binding、未認証Study routeの401境界、公開`/study` artifactはCURRENT VERIFIEDです。認証済み同期と25分Focus完了のProduction E2Eは未確認です。
+2026-11-06に追加したStudy Progressは、2026-11-17 JSTにAccount BのProduction `pomo-db`へMigration 0003を適用・read-only postflight検証し、同日にAccount B API、続いてAccount A frontendを配備しました。`users.study_time_zone`と`Pomo_sessions`を含む9-table inventory、D1 binding、未認証Study routeの401境界、公開`/study` artifactはCURRENT VERIFIEDです。認証済み同期と25分Pomo完了のProduction E2Eは未確認です。
 
-2026-11-09のdata integrity remediationを含むAPI／frontend sourceは2026-11-17 JSTにProduction配備済みです。Focus pending journal、Account Linking hydration gate、Web Locks非対応時のfail-closed、Study POSTのexact D1 receipt、owner付きatomic Game snapshotは公開artifactに含まれますが、認証済みruntime E2EはNOT VERIFIEDです。
+2026-11-09のdata integrity remediationを含むAPI／frontend sourceは2026-11-17 JSTにProduction配備済みです。Pomo pending journal、Account Linking hydration gate、Web Locks非対応時のfail-closed、Study POSTのexact D1 receipt、owner付きatomic Game snapshotは公開artifactに含まれますが、認証済みruntime E2EはNOT VERIFIEDです。
 
-Boost Mode修正は2026-11-17 JSTにAccount A frontendだけへ配備され、そのrelease artifactはVersion ID `538541d6-a351-4ee4-968b-b505010ee136`です。Debugと共有する1秒供給の公開marker、旧装飾Carrier markerの消失、Production API参照、Test marker不在、公開routeとheadless DOMをread-only確認しました。Account B API Worker、D1、binding、DNS、Secretは変更していません。認証済みPremiumアカウントでのBoost実操作はNOT VERIFIEDです。
+ブーストモード修正は2026-11-17 JSTにAccount A frontendだけへ配備され、そのrelease artifactはVersion ID `538541d6-a351-4ee4-968b-b505010ee136`です。Debugと共有する1秒供給の公開marker、旧装飾Carrier markerの消失、Production API参照、Test marker不在、公開routeとheadless DOMをread-only確認しました。Account B API Worker、D1、binding、DNS、Secretは変更していません。認証済みPremiumアカウントでのBoost実操作はNOT VERIFIEDです。
 
-Advanced Study Insights、Premium Timer Presets、Premium紹介表示の日英更新は2026-11-19 JSTにAccount B API、続いてAccount A frontendへ配備しました。API Version `29db8179-0ad9-4a8f-9ed9-1464f61caeef`とfrontend Version `2facafd0-24d2-4f1e-a529-32a6ac4f2740`が各100% trafficです。Production D1 bindingとSecret binding名、frontendのbindingなし、公開route、配信markerをread-only確認しました。D1 write／migration／schema変更はなく、認証済みPremiumアカウントでの実操作はNOT VERIFIEDです。
+Pomo insights、ユニークタイマー、Premium紹介表示の日英更新は2026-11-19 JSTにAccount B API、続いてAccount A frontendへ配備しました。API Version `29db8179-0ad9-4a8f-9ed9-1464f61caeef`とfrontend Version `2facafd0-24d2-4f1e-a529-32a6ac4f2740`が各100% trafficです。Production D1 bindingとSecret binding名、frontendのbindingなし、公開route、配信markerをread-only確認しました。D1 write／migration／schema変更はなく、認証済みPremiumアカウントでの実操作はNOT VERIFIEDです。
 
 ## Canonical documentation
 

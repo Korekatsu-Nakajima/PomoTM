@@ -135,8 +135,8 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
   const suspendedRef = useRef(suspended);
   const applySoundEnabledRef = useRef<(enabled: boolean) => void>(() => undefined);
   const isBonusBreakModeRef = useRef(isBonusBreakMode);
-  const isFocusRunningRef = useRef(timerMode === "focus" && isTimerRunning);
-  const isSupplyRunningRef = useRef(timerMode === "focus" && isTimerRunning);
+  const isPomoRunningRef = useRef(timerMode === "Pomo" && isTimerRunning);
+  const isSupplyRunningRef = useRef(timerMode === "Pomo" && isTimerRunning);
   const altitudeChangeRef = useRef(onAltitudeChange);
   const breakModeRef = useRef(timerMode === "break");
   const themeDirtyRef = useRef(false);
@@ -172,9 +172,9 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
   useEffect(() => { isBonusBreakModeRef.current = isBonusBreakMode; }, [isBonusBreakMode]);
   useEffect(() => { altitudeChangeRef.current = onAltitudeChange; }, [onAltitudeChange]);
   useEffect(() => {
-    isFocusRunningRef.current = timerMode === "focus" && isTimerRunning;
+    isPomoRunningRef.current = timerMode === "Pomo" && isTimerRunning;
     isSupplyRunningRef.current = isTimerRunning
-      && (timerMode === "focus" || (timerMode === "break" && isBonusBreakMode));
+      && (timerMode === "Pomo" || (timerMode === "break" && isBonusBreakMode));
     breakModeRef.current = timerMode === "break";
     themeDirtyRef.current = true;
   }, [isBonusBreakMode, isTimerRunning, timerMode]);
@@ -997,7 +997,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
       } catch {
         // The media may not have loaded enough metadata to seek yet.
       }
-      audio.play().catch(() => {});
+      audio.play().catch(() => { });
     };
 
     const evaluateCollisionStart = (event: Matter.IEventCollision<Matter.Engine>) => {
@@ -1462,12 +1462,12 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
         const beforeSleeping = body.isSleeping;
         considerCircle(body.position.x, body.position.y, tomato.radius);
         if (body.position.x !== beforeX
-            || body.position.y !== beforeY
-            || body.velocity.x !== beforeVelocityX
-            || body.velocity.y !== beforeVelocityY
-            || body.force.x !== beforeForceX
-            || body.force.y !== beforeForceY
-            || body.isSleeping !== beforeSleeping) {
+          || body.position.y !== beforeY
+          || body.velocity.x !== beforeVelocityX
+          || body.velocity.y !== beforeVelocityY
+          || body.force.x !== beforeForceX
+          || body.force.y !== beforeForceY
+          || body.isSleeping !== beforeSleeping) {
           reportCatDiagnostic("error", "cat-surface-read-mutated-tomato", {
             bodyId: body.id,
             before: {
@@ -2468,7 +2468,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
         // Convert the measured toolbar-safe screen position into current world coordinates.
         const carrierYRatio = delivery.vehicle === "satellite"
           ? delivery.satelliteStartYRatio
-            + (delivery.satelliteEndYRatio - delivery.satelliteStartYRatio) * progress
+          + (delivery.satelliteEndYRatio - delivery.satelliteStartYRatio) * progress
           : 0.25;
         const y = bounds.top + (height * carrierYRatio) / currentScale.current;
         const birdSize = 24 / currentScale.current;
@@ -2600,7 +2600,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
       if (!pageHidden
         && !isUfoDebugActive()
         && !octopusEvent
-        && isFocusRunningRef.current
+        && isPomoRunningRef.current
         && currentAltitude >= SPACE_EVENT_ALTITUDE
         && ufoNow >= nextRocketCheckAt) {
         nextRocketCheckAt = ufoNow + (
@@ -2698,7 +2698,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
         }
       }
 
-      if (!pageHidden && isUfoDebugActive() && isFocusRunningRef.current) {
+      if (!pageHidden && isUfoDebugActive() && isPomoRunningRef.current) {
         birdDeliveries.length = 0;
         balloonEvents.length = 0;
         deferredDeliveries.length = 0;
@@ -2730,7 +2730,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
             yLerpFactor: 0.008 + Math.random() * 0.012,
           });
         }
-      } else if (!pageHidden && isFocusRunningRef.current && ufoNow >= nextUfoCheckAt) {
+      } else if (!pageHidden && isPomoRunningRef.current && ufoNow >= nextUfoCheckAt) {
         nextUfoCheckAt = ufoNow + (
           currentAltitude >= ALIEN_EVENT_ALTITUDE
             ? HIGH_ALTITUDE_EVENT_INTERVAL_MS
@@ -2858,7 +2858,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
 
       if (!pageHidden
         && !isUfoDebugActive()
-        && isFocusRunningRef.current
+        && isPomoRunningRef.current
         && isOctopusUnlockedRef.current
         && !octopusEvent
         && ufoNow >= nextOctopusCheckAt) {

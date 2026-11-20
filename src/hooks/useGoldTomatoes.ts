@@ -35,10 +35,10 @@ export function useGoldTomatoes({ authUser, authResolved }: UseGoldTomatoesOptio
         || event.key?.startsWith(ACCOUNT_CACHE_STORAGE_PREFIX)) retry();
     };
     window.addEventListener("storage", refreshFromExistingStorage);
-    window.addEventListener("focus", retry);
+    window.addEventListener("Pomo", retry);
     return () => {
       window.removeEventListener("storage", refreshFromExistingStorage);
-      window.removeEventListener("focus", retry);
+      window.removeEventListener("Pomo", retry);
     };
   }, [retry]);
 

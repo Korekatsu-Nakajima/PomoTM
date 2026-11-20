@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { hashUserIdSync } from "../src/lib/ownerHash.ts";
 import {
   ACCOUNT_OUTBOX_PREFIX,
-  drainPendingFocusSessions,
+  drainPendingPomoSessions,
   GUEST_STUDY_STORAGE_KEY,
   readStoredStudySessions,
-  stagePendingFocusSession,
+  stagePendingPomoSession,
 } from "../src/lib/studyPersistence.ts";
 import { withExclusiveBrowserLock } from "../src/lib/browserLock.ts";
 
@@ -28,7 +28,7 @@ function session(id = "00000000-0000-4000-8000-000000000001") {
   return {
     sessionId: id,
     completedAt: "2026-11-09T00:00:00.000Z",
-    focusDurationSeconds: 1500,
+    PomoDurationSeconds: 1500,
     completionStatus: "completed",
   };
 }
@@ -38,17 +38,17 @@ test("synchronous owner hash matches SHA-256 and does not expose the UID", () =>
   assert.doesNotMatch(hashUserIdSync("firebase-user-a"), /firebase-user-a/);
 });
 
-test("a focus session remains pending when lock acquisition fails and recovers after restart", async () => {
+test("a Pomo session remains pending when lock acquisition fails and recovers after restart", async () => {
   const storage = new MemoryStorage();
   const ownerHash = hashUserIdSync("account-a");
-  stagePendingFocusSession(storage, ownerHash, session());
+  stagePendingPomoSession(storage, ownerHash, session());
   await assert.rejects(withExclusiveBrowserLock("study-storage", async () => undefined, {
     locks: { request: async () => { throw new Error("lock unavailable"); } },
   }), /lock unavailable/);
 
   const outbox = `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`;
   assert.equal(readStoredStudySessions(storage, outbox).length, 0);
-  const recovered = drainPendingFocusSessions(storage, ownerHash, outbox);
+  const recovered = drainPendingPomoSessions(storage, ownerHash, outbox);
   assert.deepEqual(recovered, [session()]);
 });
 
@@ -56,33 +56,33 @@ test("account switching cannot move Account A pending sessions into Account B", 
   const storage = new MemoryStorage();
   const accountA = hashUserIdSync("account-a");
   const accountB = hashUserIdSync("account-b");
-  stagePendingFocusSession(storage, accountA, session());
+  stagePendingPomoSession(storage, accountA, session());
 
-  assert.deepEqual(drainPendingFocusSessions(storage, accountB, `${ACCOUNT_OUTBOX_PREFIX}${accountB}`), []);
-  assert.deepEqual(drainPendingFocusSessions(storage, accountA, `${ACCOUNT_OUTBOX_PREFIX}${accountA}`), [session()]);
+  assert.deepEqual(drainPendingPomoSessions(storage, accountB, `${ACCOUNT_OUTBOX_PREFIX}${accountB}`), []);
+  assert.deepEqual(drainPendingPomoSessions(storage, accountA, `${ACCOUNT_OUTBOX_PREFIX}${accountA}`), [session()]);
 });
 
 test("guest and authenticated pending sessions remain isolated and duplicate retry is idempotent", () => {
   const storage = new MemoryStorage();
   const account = hashUserIdSync("account-a");
   const guestSession = session("00000000-0000-4000-8000-000000000002");
-  stagePendingFocusSession(storage, null, guestSession);
-  stagePendingFocusSession(storage, account, session());
-  stagePendingFocusSession(storage, account, session());
+  stagePendingPomoSession(storage, null, guestSession);
+  stagePendingPomoSession(storage, account, session());
+  stagePendingPomoSession(storage, account, session());
 
-  assert.deepEqual(drainPendingFocusSessions(storage, null, GUEST_STUDY_STORAGE_KEY), [guestSession]);
-  assert.deepEqual(drainPendingFocusSessions(storage, account, `${ACCOUNT_OUTBOX_PREFIX}${account}`), [session()]);
+  assert.deepEqual(drainPendingPomoSessions(storage, null, GUEST_STUDY_STORAGE_KEY), [guestSession]);
+  assert.deepEqual(drainPendingPomoSessions(storage, account, `${ACCOUNT_OUTBOX_PREFIX}${account}`), [session()]);
 });
 
 test("a localStorage write failure keeps an in-memory recovery record for retry", () => {
   const storage = new MemoryStorage();
   const ownerHash = hashUserIdSync("account-a");
   storage.failWrites = true;
-  assert.throws(() => stagePendingFocusSession(storage, ownerHash, session()), /storage unavailable/);
+  assert.throws(() => stagePendingPomoSession(storage, ownerHash, session()), /storage unavailable/);
   storage.failWrites = false;
 
   assert.deepEqual(
-    drainPendingFocusSessions(storage, ownerHash, `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`),
+    drainPendingPomoSessions(storage, ownerHash, `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`),
     [session()],
   );
 });

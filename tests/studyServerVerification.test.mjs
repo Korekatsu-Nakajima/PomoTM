@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { verifyStoredStudySessions } from "../workers/stripe-api/src/studyVerification.ts";
 
 function session(id = "00000000-0000-4000-8000-000000000001") {
-  return { sessionId: id, completedAt: "2026-11-09T00:00:00.000Z", focusDurationSeconds: 1500, completionStatus: "completed" };
+  return { sessionId: id, completedAt: "2026-11-09T00:00:00.000Z", PomoDurationSeconds: 1500, completionStatus: "completed" };
 }
 
 function row(value = session()) {
   return {
     session_id: value.sessionId,
     completed_at: value.completedAt,
-    focus_duration_seconds: value.focusDurationSeconds,
+    Pomo_duration_seconds: value.PomoDurationSeconds,
     completion_status: value.completionStatus,
   };
 }

@@ -28,7 +28,7 @@ type PremiumStudyReportProps = {
   onRetryEntitlement: () => void;
 };
 
-function formatFocusTime(seconds: number, language: Language): string {
+function formatPomoTime(seconds: number, language: Language): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (language === "ja") return hours > 0 ? `${hours}時間 ${minutes}分` : `${minutes}分`;
@@ -61,7 +61,7 @@ function TrendBars({
   language: Language;
   title: string;
 }) {
-  const maximum = Math.max(1, ...points.map((point) => point.focusSeconds));
+  const maximum = Math.max(1, ...points.map((point) => point.PomoSeconds));
   return (
     <div className="min-w-0 max-w-full">
       <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{title}</h4>
@@ -71,11 +71,11 @@ function TrendBars({
             const label = point.start === point.end
               ? dateLabel(point.start, language, { weekday: "short", month: undefined })
               : dateLabel(point.start, language);
-            const value = formatFocusTime(point.focusSeconds, language);
-            const height = point.focusSeconds > 0 ? Math.max(8, point.focusSeconds / maximum * 100) : 2;
+            const value = formatPomoTime(point.PomoSeconds, language);
+            const height = point.PomoSeconds > 0 ? Math.max(8, point.PomoSeconds / maximum * 100) : 2;
             return (
               <div key={`${point.start}-${point.end}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${label}: ${value}`}>
-                <span className="text-[9px] font-bold tabular-nums text-neutral-500 dark:text-neutral-400 sm:text-[10px]">{point.focusSeconds > 0 ? value : "0"}</span>
+                <span className="text-[9px] font-bold tabular-nums text-neutral-500 dark:text-neutral-400 sm:text-[10px]">{point.PomoSeconds > 0 ? value : "0"}</span>
                 <span className="w-full max-w-10 rounded-t-md bg-red-500 dark:bg-red-400" style={{ height: `${height}%` }} aria-hidden="true" />
                 <span className="max-w-full truncate text-[9px] font-bold text-neutral-500 dark:text-neutral-400 sm:text-[10px]">{label}</span>
               </div>
@@ -101,16 +101,16 @@ function PersonalRecordsPanel({
   return (
     <div>
       <h3 className="font-black text-neutral-950 dark:text-white">{copy.personalRecords}</h3>
-      {records.highestDailyFocus && records.mostProductiveWeek ? (
+      {records.highestDailyPomo && records.mostProductiveWeek ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <article className="rounded-2xl bg-white p-4 dark:bg-neutral-950">
-            <p className="text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">{copy.highestDailyFocus}</p>
-            <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{formatFocusTime(records.highestDailyFocus.focusSeconds, language)}</p>
-            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{dateLabel(records.highestDailyFocus.date, language)}</p>
+            <p className="text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">{copy.highestDailyPomo}</p>
+            <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{formatPomoTime(records.highestDailyPomo.PomoSeconds, language)}</p>
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{dateLabel(records.highestDailyPomo.date, language)}</p>
           </article>
           <article className="rounded-2xl bg-white p-4 dark:bg-neutral-950">
             <p className="text-xs font-black uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">{copy.mostProductiveWeek}</p>
-            <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{formatFocusTime(records.mostProductiveWeek.focusSeconds, language)}</p>
+            <p className="mt-2 text-lg font-black tabular-nums text-neutral-950 dark:text-white">{formatPomoTime(records.mostProductiveWeek.PomoSeconds, language)}</p>
             <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{dateLabel(records.mostProductiveWeek.start, language)} – {dateLabel(records.mostProductiveWeek.end, language)}</p>
           </article>
           <article className="rounded-2xl bg-white p-4 dark:bg-neutral-950">
@@ -232,11 +232,11 @@ export function PremiumStudyReport({
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {[
-                { label: copy.totalFocusTime, value: formatFocusTime(report.totalFocusSeconds, language), icon: Clock3 },
-                { label: copy.focusSessions, value: `${report.completedFocusSessions.toLocaleString(locale)} ${copy.sessionsUnit}`, icon: History },
+                { label: copy.totalPomoTime, value: formatPomoTime(report.totalPomoSeconds, language), icon: Clock3 },
+                { label: copy.PomoSessions, value: `${report.completedPomoSessions.toLocaleString(locale)} ${copy.sessionsUnit}`, icon: History },
                 { label: copy.activeStudyDays, value: `${report.activeStudyDays.toLocaleString(locale)} ${copy.daysUnit}`, icon: CalendarDays },
                 { label: copy.longestStreak, value: `${report.longestStreak.toLocaleString(locale)} ${copy.daysUnit}`, icon: Flame },
-                { label: copy.averageDailyStudyTime, value: formatFocusTime(report.averageDailyStudySeconds, language), icon: TrendingUp },
+                { label: copy.averageDailyStudyTime, value: formatPomoTime(report.averageDailyStudySeconds, language), icon: TrendingUp },
                 { label: copy.periodComparison, value: comparisonText, icon: BarChart3 },
               ].map(({ label, value, icon: Icon }) => (
                 <article key={label} className="min-w-0 rounded-2xl border border-emerald-100 bg-white p-4 dark:border-emerald-950 dark:bg-neutral-950">
@@ -263,13 +263,13 @@ export function PremiumStudyReport({
             </div>
           </div>
 
-          {report.completedFocusSessions === 0 ? (
+          {report.completedPomoSessions === 0 ? (
             <p className="rounded-2xl bg-white p-5 text-sm text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">{copy.notEnoughHistory}</p>
           ) : (
             <>
               <div className="min-w-0 max-w-full">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-black text-neutral-950 dark:text-white">{copy.focusTrends}</h3>
+                  <h3 className="font-black text-neutral-950 dark:text-white">{copy.PomoTrends}</h3>
                   <div className="flex rounded-full border border-neutral-200 bg-white p-1 dark:border-neutral-800 dark:bg-neutral-950" role="group">
                     {(["daily", "weekly", "monthly"] as const).map((scope) => (
                       <button key={scope} type="button" className={`rounded-full px-3 py-1.5 text-xs font-black transition ${trendScope === scope ? "bg-red-500 text-white" : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"}`} aria-pressed={trendScope === scope} onClick={() => setTrendScope(scope)}>{copy[scope]}</button>
@@ -287,10 +287,10 @@ export function PremiumStudyReport({
                   <div className="min-w-0 max-w-full">
                     <h4 className="text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">{copy.weekdayTendency}</h4>
                     <div className="mt-3 grid w-full min-w-0 max-w-full grid-cols-7 gap-1.5 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
-                      {report.weekdayFocusSeconds.map((seconds, index) => {
-                        const maximum = Math.max(1, ...report.weekdayFocusSeconds);
+                      {report.weekdayPomoSeconds.map((seconds, index) => {
+                        const maximum = Math.max(1, ...report.weekdayPomoSeconds);
                         return (
-                          <div key={weekdays[index]} className="flex min-w-0 flex-col items-center gap-2" title={`${weekdays[index]}: ${formatFocusTime(seconds, language)}`}>
+                          <div key={weekdays[index]} className="flex min-w-0 flex-col items-center gap-2" title={`${weekdays[index]}: ${formatPomoTime(seconds, language)}`}>
                             <div className="flex h-24 w-full max-w-8 items-end overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800"><span className="w-full rounded-full bg-emerald-500" style={{ height: `${seconds > 0 ? Math.max(8, seconds / maximum * 100) : 0}%` }} /></div>
                             <span className="max-w-full truncate text-[9px] font-black text-neutral-500 dark:text-neutral-400">{new Intl.DateTimeFormat(locale, { weekday: "narrow", timeZone: "UTC" }).format(new Date(Date.UTC(2026, 10, 1 + index)))}</span>
                           </div>
@@ -304,11 +304,11 @@ export function PremiumStudyReport({
                       <>
                         <div className="mt-3 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-950">
                           <div className="flex h-32 min-w-[28rem] items-end gap-1 sm:min-w-[32rem]">
-                            {report.hourlyFocusSeconds.map((seconds, hour) => {
-                              const maximum = Math.max(1, ...report.hourlyFocusSeconds);
+                            {report.hourlyPomoSeconds.map((seconds, hour) => {
+                              const maximum = Math.max(1, ...report.hourlyPomoSeconds);
                               const label = hourRangeLabel(hour, language);
                               return (
-                                <div key={hour} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${label}: ${formatFocusTime(seconds, language)}`}>
+                                <div key={hour} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${label}: ${formatPomoTime(seconds, language)}`}>
                                   <span className="w-full rounded-t bg-violet-500" style={{ height: `${seconds > 0 ? Math.max(7, seconds / maximum * 100) : 2}%` }} aria-hidden="true" />
                                   <span className="h-3 text-[8px] font-bold text-neutral-500 dark:text-neutral-400">{hour % 3 === 0 ? hour : ""}</span>
                                 </div>

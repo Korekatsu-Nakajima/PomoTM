@@ -1,4 +1,4 @@
-import type { FocusSessionRecord, StudyProgressData } from "./studyProgressCore.ts";
+import type { PomoSessionRecord, StudyProgressData } from "./studyProgressCore.ts";
 
 export const STUDY_IMPORT_STORAGE_KEY = "pomotm:study-import:v1";
 export const STUDY_IMPORT_CHUNK_SIZE = 100;
@@ -10,13 +10,13 @@ export type StudyImportTransaction = {
   createdAt: string;
   updatedAt: string;
   nextSessionIndex: number;
-  sessions: FocusSessionRecord[];
+  sessions: PomoSessionRecord[];
 };
 
 export type StudyImportDependencies = {
   targetOwnerHash: string;
   isTargetCurrent: () => boolean;
-  upload: (sessions: readonly FocusSessionRecord[]) => Promise<{ verifiedSessionIds: string[] }>;
+  upload: (sessions: readonly PomoSessionRecord[]) => Promise<{ verifiedSessionIds: string[] }>;
   verify: () => Promise<StudyProgressData>;
   persist: (transaction: StudyImportTransaction) => void;
   now?: () => string;
@@ -30,9 +30,9 @@ export class StudyImportAccountChangedError extends Error {
 }
 
 export function retainUnimportedSessions(
-  guestSessions: readonly FocusSessionRecord[],
+  guestSessions: readonly PomoSessionRecord[],
   importedIds: ReadonlySet<string>,
-): FocusSessionRecord[] {
+): PomoSessionRecord[] {
   return guestSessions.filter((session) => !importedIds.has(session.sessionId));
 }
 
@@ -43,7 +43,7 @@ function assertCurrent(dependencies: StudyImportDependencies): void {
 export function createStudyImportTransaction(
   targetOwnerHash: string,
   timeZone: string,
-  sessions: readonly FocusSessionRecord[],
+  sessions: readonly PomoSessionRecord[],
   now = new Date().toISOString(),
 ): StudyImportTransaction {
   return {

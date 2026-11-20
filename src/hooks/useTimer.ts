@@ -30,17 +30,17 @@ export function useTimer(
   suspended = false,
   authorizedBoostEnabled = false,
 ) {
-  const [mode, setMode] = useState<TimerMode>("focus");
-  const [remaining, setRemaining] = useState(CONFIG.durations.focus);
+  const [mode, setMode] = useState<TimerMode>("Pomo");
+  const [remaining, setRemaining] = useState(CONFIG.durations.Pomo);
   const [running, setRunning] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(false);
   const [autoLoopEnabled, setAutoLoopEnabled] = useState(false);
   const [durations, setDurations] = useState<TimerDurations>({ ...CONFIG.durations });
   const deadline = useRef(0), timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const durationsRef = useRef<TimerDurations>({ ...CONFIG.durations });
-  const remainingRef = useRef(CONFIG.durations.focus);
-  const focusSessionStartedRef = useRef(false), focusSessionEligibleRef = useRef(true);
-  const focusDrop = useRef<ReturnType<typeof setTimeout> | null>(null), debugDrop = useRef<ReturnType<typeof setInterval> | null>(null);
+  const remainingRef = useRef(CONFIG.durations.Pomo);
+  const PomoSessionStartedRef = useRef(false), PomoSessionEligibleRef = useRef(true);
+  const PomoDrop = useRef<ReturnType<typeof setTimeout> | null>(null), debugDrop = useRef<ReturnType<typeof setInterval> | null>(null);
   const modeRef = useRef<TimerMode>(mode), runningRef = useRef(false), debugRef = useRef(false);
   const isDebugModeRef = useRef(isDebugMode), authorizedBoostRef = useRef(authorizedBoostEnabled);
   const autoLoopRef = useRef(false), canUseAutoSwitchRef = useRef(canUseAutoSwitch), tomatoRef = useRef(onTomato);
@@ -57,23 +57,23 @@ export function useTimer(
   }, [canUseAutoSwitch]);
 
   const stopDrops = useCallback(() => {
-    if (focusDrop.current) clearTimeout(focusDrop.current);
+    if (PomoDrop.current) clearTimeout(PomoDrop.current);
     if (debugDrop.current) clearInterval(debugDrop.current);
-    focusDrop.current = null; debugDrop.current = null;
+    PomoDrop.current = null; debugDrop.current = null;
   }, []);
-  const scheduleFocus = useCallback(function schedule() {
-    if (suspendedRef.current || !runningRef.current || modeRef.current !== "focus") return;
-    const { min, max } = CONFIG.focusDropDelay;
-    focusDrop.current = setTimeout(() => {
-      focusDrop.current = null;
-      if (suspendedRef.current || !runningRef.current || modeRef.current !== "focus") return;
+  const schedulePomo = useCallback(function schedule() {
+    if (suspendedRef.current || !runningRef.current || modeRef.current !== "Pomo") return;
+    const { min, max } = CONFIG.PomoDropDelay;
+    PomoDrop.current = setTimeout(() => {
+      PomoDrop.current = null;
+      if (suspendedRef.current || !runningRef.current || modeRef.current !== "Pomo") return;
       tomatoRef.current(); schedule();
     }, min + Math.random() * (max - min));
   }, []);
   const syncHighVolumeSupply = useCallback(() => {
     const enabled = !suspendedRef.current
       && runningRef.current
-      && modeRef.current === "focus"
+      && modeRef.current === "Pomo"
       && shouldUseHighVolumeTomatoSupply(
         isDebugModeRef.current,
         debugRef.current,
@@ -85,7 +85,7 @@ export function useTimer(
       () => {
         if (suspendedRef.current
           || !runningRef.current
-          || modeRef.current !== "focus"
+          || modeRef.current !== "Pomo"
           || !shouldUseHighVolumeTomatoSupply(
             isDebugModeRef.current,
             debugRef.current,
@@ -108,10 +108,10 @@ export function useTimer(
   }, [stopDrops]);
   const start = useCallback(() => {
     if (suspendedRef.current || runningRef.current) return;
-    if (modeRef.current === "focus" && !focusSessionStartedRef.current) {
-      focusSessionStartedRef.current = true;
-      focusSessionEligibleRef.current = remainingRef.current === durationsRef.current.focus
-        && qualifiesForStudyProgressDuration(durationsRef.current.focus);
+    if (modeRef.current === "Pomo" && !PomoSessionStartedRef.current) {
+      PomoSessionStartedRef.current = true;
+      PomoSessionEligibleRef.current = remainingRef.current === durationsRef.current.Pomo
+        && qualifiesForStudyProgressDuration(durationsRef.current.Pomo);
     }
     runningRef.current = true; setRunning(true);
     setRemaining((value) => { deadline.current = Date.now() + value * 1000; return value; });
@@ -123,28 +123,28 @@ export function useTimer(
       if (!next) {
         const completed = modeRef.current;
         const shouldAutoContinue = autoLoopRef.current && canUseAutoSwitchRef.current;
-        const qualifiesForStudyProgress = completed === "focus"
-          && focusSessionStartedRef.current
-          && focusSessionEligibleRef.current;
+        const qualifiesForStudyProgress = completed === "Pomo"
+          && PomoSessionStartedRef.current
+          && PomoSessionEligibleRef.current;
         stopDrops();
         sessionCompleteRef.current?.(completed, shouldAutoContinue, qualifiesForStudyProgress);
-        if (completed === "focus") {
+        if (completed === "Pomo") {
           tomatoRef.current();
-          focusSessionStartedRef.current = false;
-          focusSessionEligibleRef.current = true;
+          PomoSessionStartedRef.current = false;
+          PomoSessionEligibleRef.current = true;
           remainingRef.current = durationsRef.current.break;
           modeRef.current = "break"; setMode("break"); setRemaining(durationsRef.current.break);
           deadline.current = Date.now() + durationsRef.current.break * 1000;
           runningRef.current = true; setRunning(true);
         } else {
-          remainingRef.current = durationsRef.current.focus;
-          modeRef.current = "focus"; setMode("focus"); setRemaining(durationsRef.current.focus);
+          remainingRef.current = durationsRef.current.Pomo;
+          modeRef.current = "Pomo"; setMode("Pomo"); setRemaining(durationsRef.current.Pomo);
           if (shouldAutoContinue) {
-            focusSessionStartedRef.current = true;
-            focusSessionEligibleRef.current = qualifiesForStudyProgressDuration(durationsRef.current.focus);
-            deadline.current = Date.now() + durationsRef.current.focus * 1000;
+            PomoSessionStartedRef.current = true;
+            PomoSessionEligibleRef.current = qualifiesForStudyProgressDuration(durationsRef.current.Pomo);
+            deadline.current = Date.now() + durationsRef.current.Pomo * 1000;
             runningRef.current = true; setRunning(true);
-            scheduleFocus();
+            schedulePomo();
             syncHighVolumeSupply();
           } else {
             runningRef.current = false; setRunning(false);
@@ -153,30 +153,30 @@ export function useTimer(
         }
       }
     }, 250);
-    scheduleFocus();
+    schedulePomo();
     syncHighVolumeSupply();
-  }, [scheduleFocus, stopDrops, syncHighVolumeSupply]);
+  }, [schedulePomo, stopDrops, syncHighVolumeSupply]);
   const selectMode = useCallback((next: TimerMode) => {
     pause();
-    focusSessionStartedRef.current = false;
-    focusSessionEligibleRef.current = true;
+    PomoSessionStartedRef.current = false;
+    PomoSessionEligibleRef.current = true;
     remainingRef.current = durationsRef.current[next];
     modeRef.current = next; setMode(next); setRemaining(durationsRef.current[next]);
   }, [pause]);
   const reset = useCallback(() => {
     pause();
-    focusSessionStartedRef.current = false;
-    focusSessionEligibleRef.current = true;
+    PomoSessionStartedRef.current = false;
+    PomoSessionEligibleRef.current = true;
     remainingRef.current = durationsRef.current[modeRef.current];
     setRemaining(durationsRef.current[modeRef.current]);
   }, [pause]);
   const setRemainingSeconds = useCallback((seconds: number) => {
     const next = Math.max(0, Math.floor(seconds));
-    if (modeRef.current === "focus" && (
-      next !== durationsRef.current.focus
-      || !qualifiesForStudyProgressDuration(durationsRef.current.focus)
+    if (modeRef.current === "Pomo" && (
+      next !== durationsRef.current.Pomo
+      || !qualifiesForStudyProgressDuration(durationsRef.current.Pomo)
     )) {
-      focusSessionEligibleRef.current = false;
+      PomoSessionEligibleRef.current = false;
     }
     remainingRef.current = next;
     setRemaining(next);
@@ -198,13 +198,13 @@ export function useTimer(
     setAutoLoopEnabled(autoLoopRef.current);
   }, []);
   const applyDurations = useCallback((next: TimerDurations): boolean => {
-    if (runningRef.current || modeRef.current !== "focus") return false;
+    if (runningRef.current || modeRef.current !== "Pomo") return false;
     durationsRef.current = { ...next };
     setDurations({ ...next });
-    focusSessionStartedRef.current = false;
-    focusSessionEligibleRef.current = qualifiesForStudyProgressDuration(next.focus);
-    remainingRef.current = next.focus;
-    setRemaining(next.focus);
+    PomoSessionStartedRef.current = false;
+    PomoSessionEligibleRef.current = qualifiesForStudyProgressDuration(next.Pomo);
+    remainingRef.current = next.Pomo;
+    setRemaining(next.Pomo);
     return true;
   }, []);
   const setDurationsForFuture = useCallback((next: TimerDurations) => {

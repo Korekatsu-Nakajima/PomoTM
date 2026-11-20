@@ -18,8 +18,30 @@ export type LegalDocument = {
 
 export type TranslationDictionary = {
   timer: {
-    focus: string;
+    Pomo: string;
     break: string;
+  };
+  pwaInstall: {
+    close: string;
+    title: string;
+    description: string;
+    later: string;
+    prompting: string;
+    install: string;
+  };
+  reward: {
+    title: string;
+    description: string;
+    videoLabel: string;
+    waiting: string;
+    watch: string;
+    skip: string;
+    itemGet: string;
+    items: {
+      doubleDrop: { name: string; description: string };
+      balloonBoost: { name: string; description: string };
+      goldBoost: { name: string; description: string };
+    };
   };
   timerPresets: {
     title: string;
@@ -28,11 +50,11 @@ export type TranslationDictionary = {
     close: string;
     classicName: string;
     classicDescription: string;
-    deepFocusName: string;
-    deepFocusDescription: string;
+    deepPomoName: string;
+    deepPomoDescription: string;
     longStudyName: string;
     longStudyDescription: string;
-    focusDuration: string;
+    PomoDuration: string;
     breakDuration: string;
     minutesShort: string;
     durationPattern: string;
@@ -40,12 +62,12 @@ export type TranslationDictionary = {
     selected: string;
     viewPremium: string;
     pauseToChange: string;
-    focusModeToChange: string;
+    PomoModeToChange: string;
     studyProgressNotice: string;
   };
   header: {
     privacyPolicy: string;
-    focus25Minutes: string;
+    Pomo25Minutes: string;
     break5Minutes: string;
     start: string;
     pause: string;
@@ -71,13 +93,13 @@ export type TranslationDictionary = {
   };
   study: {
     openStudyHistory: string;
-    totalFocusSessions: string;
+    totalPomoSessions: string;
     currentStreak: string;
     title: string;
     description: string;
     backToTimer: string;
     report: string;
-    totalFocusTime: string;
+    totalPomoTime: string;
     goldTomatoes: string;
     activeStudyDays: string;
     longestStreak: string;
@@ -89,8 +111,8 @@ export type TranslationDictionary = {
     daily: string;
     weekly: string;
     monthly: string;
-    focusSessions: string;
-    focusTime: string;
+    PomoSessions: string;
+    PomoTime: string;
     noActivity: string;
     guestNotice: string;
     loading: string;
@@ -105,7 +127,7 @@ export type TranslationDictionary = {
     premiumUpgrade: string;
     premiumChecking: string;
     premiumStatusError: string;
-    focusTrends: string;
+    PomoTrends: string;
     studyConsistency: string;
     streakProgress: string;
     dayStreakValue: string;
@@ -125,7 +147,7 @@ export type TranslationDictionary = {
     mostProductiveTime: string;
     timeDataUnavailable: string;
     personalRecords: string;
-    highestDailyFocus: string;
+    highestDailyPomo: string;
     mostProductiveWeek: string;
     bestStudyStreak: string;
     noPersonalRecords: string;
@@ -158,7 +180,7 @@ export type TranslationDictionary = {
     portrait: string;
     story: string;
     customizeLabel: string;
-    focusTime: string;
+    PomoTime: string;
     sessions: string;
     streak: string;
     gold: string;
@@ -194,15 +216,15 @@ export type TranslationDictionary = {
     periodValue: string;
     generatedOn: string;
     weeklyProgress: string;
-    noFocusActivity: string;
+    noPomoActivity: string;
     footerTagline: string;
     currentStreak: string;
-    focusSessions: string;
+    PomoSessions: string;
     goldTomatoes: string;
     daysValue: string;
     shareIntro: string;
     shareThisWeek: string;
-    shareFocusTime: string;
+    sharePomoTime: string;
     shareSessions: string;
     shareStreak: string;
     shareGold: string;
@@ -241,6 +263,19 @@ export type TranslationDictionary = {
     privacyLink: string;
     close: string;
     updatedLabel: string;
+    navigationLabel: string;
+    backToHome: string;
+    externalPolicyTitle: string;
+    googleAdsPolicyPrefix: string;
+    googleAdsPolicyLink: string;
+    googleAdsPolicySuffix: string;
+    googleServicesPrefix: string;
+    googleServicesLink: string;
+    googleServicesMiddle: string;
+    analyticsOptOutLink: string;
+    googleServicesSuffix: string;
+    disclaimerTitle: string;
+    disclaimerParagraphs: string[];
     terms: LegalDocument;
     privacy: LegalDocument;
   };
@@ -288,43 +323,74 @@ export type TranslationDictionary = {
 export const translations: Record<Language, TranslationDictionary> = {
   ja: {
     timer: {
-      focus: "集中",
+      Pomo: "集中",
       break: "休憩",
+    },
+    pwaInstall: {
+      close: "インストール案内を閉じる",
+      title: "アプリ化（ホーム画面に追加）しますか？",
+      description: "PomoTMをホーム画面からすぐに開けるようになります。",
+      later: "後で",
+      prompting: "確認中…",
+      install: "アプリをインストールする",
+    },
+    reward: {
+      title: "お疲れ様でした！",
+      description: "動画を見て、ボーナストマトモードを発動しますか？",
+      videoLabel: "広告動画",
+      waiting: "再生完了までお待ちください",
+      watch: "動画を見てボーナス獲得",
+      skip: "スキップして通常休憩",
+      itemGet: "ITEM GET!",
+      items: {
+        doubleDrop: {
+          name: "ダブルドロップ",
+          description: "使用すると、30分間1回のトマト供給量が2倍になります。",
+        },
+        balloonBoost: {
+          name: "気球・ロケットブースト",
+          description: "使用すると、30分間気球・ロケットイベントの出現確率が2倍になります。",
+        },
+        goldBoost: {
+          name: "ゴールドブースト",
+          description: "使用すると、30分間金トマトの出現確率が2倍になります。",
+        },
+      },
     },
     timerPresets: {
       title: "タイマープリセット",
-      description: "目的に合うFocusと休憩の組み合わせを選べます。",
+      description: "目的に合うPomoと休憩の組み合わせを選べます。",
       open: "タイマープリセットを開く",
       close: "タイマープリセットを閉じる",
       classicName: "クラシック・ポモドーロ",
-      classicDescription: "いつもの25分Focusと5分休憩です。",
-      deepFocusName: "Deep Focus",
-      deepFocusDescription: "集中力を長く保ちたい学習セッション向けです。",
+      classicDescription: "いつもの25分Pomoと5分休憩です。",
+      deepPomoName: "Deep Pomo",
+      deepPomoDescription: "集中力を長く保ちたい学習セッション向けです。",
       longStudyName: "Long Study",
       longStudyDescription: "長時間の学習や負荷の高い課題に取り組むための設定です。",
-      focusDuration: "Focus {minutes}分",
+      PomoDuration: "Pomo {minutes}分",
       breakDuration: "休憩 {minutes}分",
       minutesShort: "分",
-      durationPattern: "Focus {focus}分 / 休憩 {break}分",
+      durationPattern: "Pomo {Pomo}分 / 休憩 {break}分",
       premiumOnly: "Premium限定",
       selected: "選択中",
       viewPremium: "Premiumの詳細を見る",
       pauseToChange: "実行中のタイマーを一時停止してからプリセットを変更してください。残り時間は自動では変更されません。",
-      focusModeToChange: "休憩を終了してFocusモードに戻ってからプリセットを変更してください。",
-      studyProgressNotice: "現在のStudy Progressは25分Focus完了だけを記録します。50分・90分Presetの完了を25分履歴として置き換えることはありません。",
+      PomoModeToChange: "休憩を終了してPomoモードに戻ってからプリセットを変更してください。",
+      studyProgressNotice: "現在のStudy Progressは25分Pomo完了だけを記録します。50分・90分Presetの完了を25分履歴として置き換えることはありません。",
     },
     header: {
       privacyPolicy: "プライバシーポリシー",
-      focus25Minutes: "集中 25分",
+      Pomo25Minutes: "集中 25分",
       break5Minutes: "休憩 5分",
       start: "開始",
       pause: "一時停止",
       reset: "リセット",
       autoSwitch: "自動切り替え",
       premiumFeatureTitle: "プレミアム限定機能",
-      autoSwitchPremiumDescription: "連続再生は、休憩終了後に次のFocusを自動で開始するPremium限定機能です。",
-      boostMode: "Boost Mode",
-      boostModeDescription: "Boost Modeは、Focus中にDebug Modeと同じ1秒間隔のトマト供給を追加するPremium限定機能です。",
+      autoSwitchPremiumDescription: "連続再生は、休憩終了後に次のPomoを自動で開始するPremium限定機能です。",
+      boostMode: "ブーストモード",
+      boostModeDescription: "ブーストモードは、Pomo中に1秒間隔のトマト供給を追加するPremium限定機能です。",
       close: "閉じる",
       debug: "デバッグ",
       shop: "アイテム管理",
@@ -341,13 +407,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     },
     study: {
       openStudyHistory: "学習履歴を開く",
-      totalFocusSessions: "累計Focus",
+      totalPomoSessions: "ポモドーロ回数",
       currentStreak: "連続記録",
-      title: "Study History",
-      description: "Focusの積み重ねをカレンダーとレポートで振り返れます。",
+      title: "Pomo History",
+      description: "Pomoの積み重ねをカレンダーとレポートで振り返れます。",
       backToTimer: "タイマーへ戻る",
       report: "Study Report",
-      totalFocusTime: "累計Focus時間",
+      totalPomoTime: "ポモドーロ時間",
       goldTomatoes: "金トマト",
       activeStudyDays: "学習日数",
       longestStreak: "最長連続記録",
@@ -359,23 +425,23 @@ export const translations: Record<Language, TranslationDictionary> = {
       daily: "日",
       weekly: "週",
       monthly: "月",
-      focusSessions: "Focus完了回数",
-      focusTime: "合計Focus時間",
-      noActivity: "この期間のFocus実績はありません。",
+      PomoSessions: "Pomo完了回数",
+      PomoTime: "合計Pomo時間",
+      noActivity: "この期間のPomo実績はありません。",
       guestNotice: "ゲスト履歴はこの端末に保存され、ログイン時にSession ID単位で統合されます。",
       loading: "学習履歴を読み込んでいます…",
       syncError: "学習履歴を同期できませんでした。端末上の未送信記録は保持されています。",
       retry: "再試行",
-      premiumInsights: "Advanced Study Insights",
-      premiumInsightsDescription: "実際のFocus履歴から、推移・生産性の傾向・継続状況・自己最高記録を確認できます。",
+      premiumInsights: "Pomo insights",
+      premiumInsightsDescription: "実際のPomo履歴から、推移・学習の傾向・継続状況・自己最高記録を確認できます。",
       premiumWeekly: "Weekly Report",
       premiumMonthly: "Monthly Report",
-      premiumLockedTitle: "Advanced Study Insights",
+      premiumLockedTitle: "Pomo insights",
       premiumLockedDescription: "週・月ごとの推移、時間帯・曜日別の傾向、継続状況、自己最高記録をPremiumで確認できます。",
       premiumUpgrade: "Premiumにアップグレード",
       premiumChecking: "Premium状態を確認しています…",
       premiumStatusError: "Premium状態を確認できませんでした。時間をおいて再試行してください。",
-      focusTrends: "Focus Trends",
+      PomoTrends: "Pomo Trends",
       studyConsistency: "Study Consistency",
       streakProgress: "連続記録の推移",
       dayStreakValue: "{days}日連続",
@@ -395,10 +461,10 @@ export const translations: Record<Language, TranslationDictionary> = {
       mostProductiveTime: "最も学習している時間帯: {time}",
       timeDataUnavailable: "正確な完了時刻を取得できる履歴がないため、時間帯の傾向はまだ表示できません。",
       personalRecords: "Personal Records",
-      highestDailyFocus: "1日の最高Focus時間",
+      highestDailyPomo: "1日の最高Pomo時間",
       mostProductiveWeek: "最も学習した週",
       bestStudyStreak: "自己最高連続記録",
-      noPersonalRecords: "自己最高記録を算出できるFocus履歴がまだありません。",
+      noPersonalRecords: "自己最高記録を算出できるPomo履歴がまだありません。",
       personalizedInsights: "Personalized Insights",
       mostActiveWeekday: "最も活発だった曜日の一つは{weekday}です。",
       frequencyIncrease: "学習日は前期間より{days}日増えました。",
@@ -406,16 +472,16 @@ export const translations: Record<Language, TranslationDictionary> = {
       frequencyStable: "学習日数は前期間と同じです。",
       consistencyPositive: "今期間は{days}日間の連続記録を作れています。",
       limitedHistory: "傾向を詳しく判断するには、もう少し学習日の記録が必要です。",
-      notEnoughHistory: "この期間には分析できるFocus履歴がまだありません。記録が増えると傾向を表示します。",
+      notEnoughHistory: "この期間には分析できるPomo履歴がまだありません。記録が増えると傾向を表示します。",
       nextPeriodRecommendations: "Next Period Recommendation",
-      recommendationStart: "まずは都合のよい日に1回のFocusから始めてみましょう。",
-      recommendationAddDay: "次の期間は、無理のない別の日にFocusを1回追加してみましょう。",
+      recommendationStart: "まずは都合のよい日に1回のPomoから始めてみましょう。",
+      recommendationAddDay: "次の期間は、無理のない別の日にPomoを1回追加してみましょう。",
       recommendationBalance: "今の合計時間を保ちながら、学習日を少し分散すると続けやすくなります。",
       recommendationMaintain: "今のペースを維持し、続けやすかった曜日を次の期間にも活用しましょう。",
     },
     studyCard: {
       title: "My Study Card",
-      description: "直近7日間のFocus実績を、PomoTMらしいカードにして共有できます。",
+      description: "直近7日間のポモドーロを、勉強成果カードにして共有できます。",
       createButton: "My Study Cardを作る",
       modalTitle: "My Study Card",
       modalDescription: "表示する実績と画像サイズを選び、プレビューから共有できます。",
@@ -428,19 +494,19 @@ export const translations: Record<Language, TranslationDictionary> = {
       portrait: "Portrait",
       story: "Story",
       customizeLabel: "カードに表示する項目",
-      focusTime: "Focus時間",
-      sessions: "Focus完了回数",
+      PomoTime: "Pomo",
+      sessions: "Pomo完了回数",
       streak: "現在の連続記録",
       gold: "金トマト所持数",
       goldUnavailable: "金トマト所持数を確認できないため、この項目は一時的に選択できません。",
-      appUsageUnavailable: "PomoTMはアプリ利用時間を独立して計測していないため、推測値はカードに表示しません。Focus完了履歴に基づく正確な実績だけを使用します。",
+      appUsageUnavailable: "PomoTMはアプリ利用時間を独立して計測していないため、推測値はカードに表示しません。ポモドーロ完了履歴に基づく正確な実績だけを使用します。",
       postTextLabel: "投稿文",
       resetText: "自動生成文に戻す",
       shareLabel: "画像・投稿文を共有",
       downloadImage: "画像を保存",
       copyImage: "画像をコピー",
       copyText: "投稿文をコピー",
-      shareX: "Xで共有",
+      shareX: "で共有",
       shareInstagram: "Instagram",
       shareLine: "LINEで送る",
       shareApps: "その他のアプリで共有",
@@ -463,17 +529,17 @@ export const translations: Record<Language, TranslationDictionary> = {
       cardTitle: "My Study Report",
       periodValue: "{start} 〜 {end}",
       generatedOn: "作成日: {date}",
-      weeklyProgress: "7日間のFocus Progress",
-      noFocusActivity: "この7日間のFocus完了記録はまだありません",
+      weeklyProgress: "7日間のPomo Progress",
+      noPomoActivity: "この7日間のPomo完了記録はまだありません",
       footerTagline: "集中して、育てて、また続けよう。",
       currentStreak: "現在の連続記録",
-      focusSessions: "Focus完了回数",
+      PomoSessions: "Pomo完了回数",
       goldTomatoes: "金トマト所持数",
       daysValue: "{value}日",
       shareIntro: "PomoTMで今週も目標に向かって集中しました！",
       shareThisWeek: "直近7日間の記録:",
-      shareFocusTime: "Focus時間 {value}",
-      shareSessions: "Focus完了 {value}回",
+      sharePomoTime: "Pomo時間 {value}",
+      shareSessions: "Pomo完了 {value}回",
       shareStreak: "現在 {value}日連続",
       shareGold: "金トマト {value}個",
       shareClosing: "集中を積み重ねて、少しずつ成長しよう。",
@@ -511,6 +577,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacyLink: "プライバシーポリシー",
       close: "閉じる",
       updatedLabel: "最終更新",
+      navigationLabel: "ページナビゲーション",
+      backToHome: "トップページへ戻る",
+      externalPolicyTitle: "外部ポリシー",
+      googleAdsPolicyPrefix: "Googleによる広告関連データとCookieの取扱い、および広告のパーソナライズ設定については、",
+      googleAdsPolicyLink: "Googleの広告ポリシー",
+      googleAdsPolicySuffix: "をご確認ください。",
+      googleServicesPrefix: "Google Analyticsを含むGoogleサービスへの情報送信とGoogleによる利用については、",
+      googleServicesLink: "Googleサービスを使用するサイトやアプリから収集した情報の利用",
+      googleServicesMiddle: "をご確認ください。Google Analyticsによる計測を制限する場合は、",
+      analyticsOptOutLink: "Google Analyticsオプトアウトアドオン",
+      googleServicesSuffix: "も利用できます。",
+      disclaimerTitle: "免責事項",
+      disclaimerParagraphs: [
+        "当サイトでは、掲載する情報の正確性・安全性について十分に配慮していますが、その完全性や最新性を保証するものではありません。",
+        "当サイトの情報を利用したこと、または当サイトから移動したリンク先で生じた損害・トラブルについて、当サイトは一切の責任を負いかねます。あらかじめご了承ください。",
+      ],
       terms: {
         title: "利用規約",
         introduction: "本利用規約は、PomoTM（以下「本サービス」）の利用条件を定めるものです。本サービスを利用することで、本規約に同意したものとみなされます。",
@@ -567,31 +649,31 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacy: {
         title: "プライバシーポリシー",
         introduction: "本ポリシーは、PomoTMにおける利用者情報の取得、利用、保存および保護について説明するものです。",
-        updatedAt: "2026年11月6日",
+        updatedAt: "2026年11月20日",
         sections: [
           {
             title: "1. 取得する情報",
             paragraphs: [
               "Firebase Authenticationを通じて、FirebaseのユーザーID、メールアドレス、メール確認状態、表示名、プロフィール画像、利用した認証方式をブラウザ上で取り扱います。Googleログインでは、Googleの同意画面で許可された基本プロフィール情報を受け取ります。現在の認証フローは、パスワードをPomoTMのAPIまたはCloudflare D1へ送信せず、アプリ独自のlocalStorageにも保存しません。",
-              "端末のlocalStorageには、トマト数、Gold、アイテム、バフ、アンロック、最高標高、カメラ、言語、音声設定、PWA案内の非表示期限、ゲストのFocus完了履歴等を保存します。リポジトリ実装には、認証済みデータの端末キャッシュ、未送信Focus履歴、および生のFirebase UIDではなくSHA-256化した所有者識別子も含まれます。アプリケーションコードはsessionStorage、IndexedDBまたは独自Cookieを直接使用しませんが、Firebase SDKはログイン状態を維持するため独自のブラウザ保存領域を使用します。",
+              "端末のlocalStorageには、トマト数、Gold、アイテム、バフ、アンロック、最高標高、カメラ、言語、音声設定、PWA案内の非表示期限、ゲストのPomo完了履歴等を保存します。リポジトリ実装には、認証済みデータの端末キャッシュ、未送信Pomo履歴、および生のFirebase UIDではなくSHA-256化した所有者識別子も含まれます。アプリケーションコードはsessionStorage、IndexedDBまたは独自Cookieを直接使用しませんが、Firebase SDKはログイン状態を維持するため独自のブラウザ保存領域を使用します。",
               "認証済みPremium APIは、Firebase UID、表示名、メールアドレス、メール確認済みユーザーとして同期した日時と、Premium・Stripe Subscriptionの状態、期間、識別子およびWebhook処理記録をCloudflare D1で取り扱います。Stripe Checkoutを開始した場合、StripeへFirebase UIDを関連付けるmetadata、メールアドレス、表示名を送信します。決済カード番号等はStripeが直接処理し、PomoTMのクライアントまたはD1では保持しません。",
               "認証済みgame-data同期は2026年10月22日にProductionへ配備されました。ログイン後は、検証済みFirebase UIDごとのゲームsnapshot、schema version、revision、作成・更新日時をCloudflare D1のgame_progress tableで取り扱い、端末間同期と競合検出に利用します。",
-              "Study Progressは、Focus完了ごとのSession ID、UTC完了日時、25分のFocus時間、完了状態、およびアカウント固定のIANAタイムゾーンを取り扱います。認証済み履歴用のfocus_sessions table、users.study_time_zone migration、Study APIおよび画面はProduction適用・配備済みです。ログイン後のStudy同期は、検証済みFirebase UIDに所有権を固定してFocus完了履歴を端末間でappend-onlyに同期します。",
+              "Study Progressは、Pomo完了ごとのSession ID、UTC完了日時、25分のPomo時間、完了状態、およびアカウント固定のIANAタイムゾーンを取り扱います。認証済み履歴用のPomo_sessions table、users.study_time_zone migration、Study APIおよび画面はProduction適用・配備済みです。ログイン後のStudy同期は、検証済みFirebase UIDに所有権を固定してPomo完了履歴を端末間でappend-onlyに同期します。",
               "Cloudflare、Firebase Authentication、Firebase App Checkで設定されるreCAPTCHA Enterprise、Googleの広告script、Google Analytics 4等の外部サービスは、通信に伴うIPアドレス、ブラウザ・端末情報、アクセス日時、閲覧ページ、参照元、リクエスト情報等を各社のポリシーに従って取り扱うことがあります。",
             ],
           },
           {
             title: "2. 利用目的",
             paragraphs: [
-              "取得した情報は、本人確認、ログイン状態とメール確認の管理、不正利用防止、端末上のゲーム進行・Study履歴・設定の保存、Focus実績・Calendar・Streak・Reportの集計、Premium資格・Checkout・Subscriptionの管理、アクセス状況の分析とサービス改善、サービス提供、安全性の確保および法令上必要な対応のために利用します。",
-              "現在のRepositoryには問い合わせフォームや問い合わせ送信APIはありません。認証済みgame-data同期はゲーム進行を保存・復元するために利用し、Study同期はProduction適用後にログインした利用者自身のFocus完了履歴を端末間でappend-onlyに同期するために利用します。",
+              "取得した情報は、本人確認、ログイン状態とメール確認の管理、不正利用防止、端末上のゲーム進行・Study履歴・設定の保存、Pomo実績・Calendar・Streak・Reportの集計、Premium資格・Checkout・Subscriptionの管理、アクセス状況の分析とサービス改善、サービス提供、安全性の確保および法令上必要な対応のために利用します。",
+              "現在のRepositoryには問い合わせフォームや問い合わせ送信APIはありません。認証済みgame-data同期はゲーム進行を保存・復元するために利用し、Study同期はログインした利用者自身のPomo完了履歴を端末間でappend-onlyに同期するために利用します。",
               "目的を変更する場合は、変更後の目的が合理的に関連する範囲で行い、必要に応じて本サービス内で案内または同意を取得します。",
             ],
           },
           {
             title: "3. 外部サービスと委託先",
             paragraphs: [
-              "本サービスは、認証にGoogle Firebase Authentication、App Checkが設定されている場合の不正利用対策にGoogle reCAPTCHA Enterprise、静的配信・API・Premium・ゲームデータおよびProduction適用後のStudy履歴保存にCloudflareおよびCloudflare D1、Checkout・決済・Subscription管理にStripeを利用します。各事業者は、それぞれのプライバシーポリシーおよび契約条件に基づいて情報を処理します。",
+              "本サービスは、認証にGoogle Firebase Authentication、App Checkが設定されている場合の不正利用対策にGoogle reCAPTCHA Enterprise、静的配信・API・Premium・ゲームデータおよびStudy履歴保存にCloudflareおよびCloudflare D1、Checkout・決済・Subscription管理にStripeを利用します。各事業者は、それぞれのプライバシーポリシーおよび契約条件に基づいて情報を処理します。",
               "RepositoryはGoogle AdSenseの共通libraryをホーム画面だけで読み込みますが、広告unit、slotおよびadsbygoogle呼出しは未実装です。Privacy、Terms、404等の別ルートではlibraryを読み込まず、空の広告プレースホルダーも表示しません。同じホームURL上のモーダル表示後にAuto Adsを確実に停止できるとは限らず、AdSense管理画面のAuto Ads設定とProductionでの実広告配信は確認していません。Googleへの広告関連リクエストが行われる場合、Googleまたは第三者がCookie、web beacon、IPアドレスその他の識別子を各社のポリシーに従って利用することがあります。",
               "本サービスは、アクセス状況の把握とサービス改善のためGoogle Analytics 4を利用します。RepositoryのRoot Layoutは公開環境変数に正式なMeasurement IDが設定されたbuildで全ページ共通のGoogle tagを一度だけ読み込み、標準のページビュー、セッション、流入元、端末・ブラウザ情報およびIPアドレスから推定される地域等をGoogleへ送信します。Google AnalyticsはCookie等を使用することがあります。PomoTM独自のカスタムイベントは実装していません。Firebase Analyticsは初期化していません。",
             ],
@@ -653,11 +735,11 @@ export const translations: Record<Language, TranslationDictionary> = {
       use: "使用",
       premium: "プレミアム",
       premiumPrice: "月額 ¥240",
-      premiumContinuousPlayback: "休憩終了後に次のFocusを自動開始する連続再生",
-      premiumBoostMode: "Focus中にDebug Modeと同じ1秒間隔で追加供給するBoost Mode",
-      premiumAdvancedInsights: "Focus履歴を詳しく振り返るAdvanced Study Insights",
-      premiumTimerPresets: "50/10・90/15のPremium Timer Presets",
-      premiumBreakMode: "Reward VideoなしでBonus Breakを自動取得",
+      premiumContinuousPlayback: "休憩終了後に次のPomoを自動開始する連続再生",
+      premiumBoostMode: "Pomo中に1秒間隔で追加供給するブーストモード",
+      premiumAdvancedInsights: "Pomo履歴を詳しく振り返るPomo insights",
+      premiumTimerPresets: "50m/10m・90m/15mのユニークタイマー",
+      premiumBreakMode: "広告動画なしでボーナスを自動取得",
       premiumExclusive: "プレミアム限定",
       premiumUpgrade: "プレミアムにアップグレード",
       premiumComingSoon: "決済機能は準備中です",
@@ -673,43 +755,74 @@ export const translations: Record<Language, TranslationDictionary> = {
   },
   en: {
     timer: {
-      focus: "Focus",
+      Pomo: "Pomo",
       break: "Break",
+    },
+    pwaInstall: {
+      close: "Close install prompt",
+      title: "Add PomoTM to your home screen?",
+      description: "Open PomoTM quickly from your home screen.",
+      later: "Not now",
+      prompting: "Opening…",
+      install: "Install PomoTM",
+    },
+    reward: {
+      title: "Nice work!",
+      description: "Watch a short video to start Bonus Tomato Mode?",
+      videoLabel: "REWARD VIDEO",
+      waiting: "Please wait until the video finishes.",
+      watch: "Watch video and unlock bonus",
+      skip: "Skip and take a regular break",
+      itemGet: "ITEM GET!",
+      items: {
+        doubleDrop: {
+          name: "Double Drop",
+          description: "Doubles the tomatoes delivered with each supply drop for 30 minutes.",
+        },
+        balloonBoost: {
+          name: "Balloon & Rocket Boost",
+          description: "Doubles the chance of balloon and rocket events for 30 minutes.",
+        },
+        goldBoost: {
+          name: "Gold Boost",
+          description: "Doubles the chance of Gold Tomatoes for 30 minutes.",
+        },
+      },
     },
     timerPresets: {
       title: "Timer Presets",
-      description: "Choose a Focus and break schedule that fits the work ahead.",
+      description: "Choose a Pomo and break schedule that fits the work ahead.",
       open: "Open timer presets",
       close: "Close timer presets",
       classicName: "Classic Pomodoro",
-      classicDescription: "The familiar 25-minute Focus with a 5-minute break.",
-      deepFocusName: "Deep Focus",
-      deepFocusDescription: "For longer study sessions that call for sustained concentration.",
+      classicDescription: "The familiar 25-minute Pomo with a 5-minute break.",
+      deepPomoName: "Deep Pomo",
+      deepPomoDescription: "For longer study sessions that call for sustained concentration.",
       longStudyName: "Long Study",
       longStudyDescription: "Designed for extended study sessions and demanding assignments.",
-      focusDuration: "{minutes}-minute Focus",
+      PomoDuration: "{minutes}-minute Pomo",
       breakDuration: "{minutes}-minute break",
       minutesShort: "m",
-      durationPattern: "{focus} min Focus / {break} min break",
+      durationPattern: "{Pomo} min Pomo / {break} min break",
       premiumOnly: "Premium only",
       selected: "Selected",
       viewPremium: "View Premium options",
       pauseToChange: "Pause the running timer before changing presets. Your remaining time will not change automatically.",
-      focusModeToChange: "Finish or reset the current break and return to Focus mode before changing presets.",
-      studyProgressNotice: "Study Progress currently records completed 25-minute Focus sessions only. A 50- or 90-minute preset is never rewritten as a 25-minute history entry.",
+      PomoModeToChange: "Finish or reset the current break and return to Pomo mode before changing presets.",
+      studyProgressNotice: "Study Progress currently records completed 25-minute Pomo sessions only. A 50- or 90-minute preset is never rewritten as a 25-minute history entry.",
     },
     header: {
       privacyPolicy: "Privacy Policy",
-      focus25Minutes: "Focus for 25 minutes",
+      Pomo25Minutes: "Pomo for 25 minutes",
       break5Minutes: "Break for 5 minutes",
       start: "Start",
       pause: "Pause",
       reset: "Reset",
       autoSwitch: "Auto Switch",
       premiumFeatureTitle: "Premium feature",
-      autoSwitchPremiumDescription: "Continuous playback is a Premium feature that automatically starts the next Focus after a break ends.",
+      autoSwitchPremiumDescription: "Continuous playback is a Premium feature that automatically starts the next Pomo after a break ends.",
       boostMode: "Boost Mode",
-      boostModeDescription: "Boost Mode is a Premium feature. During Focus, it increases tomato supply to the same one-second interval as Debug Mode.",
+      boostModeDescription: "Boost Mode is a Premium feature. During Pomo sessions, it increases tomato supply to the same one-second interval as Debug Mode.",
       close: "Close",
       debug: "Debug",
       shop: "Item Shop",
@@ -726,13 +839,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     },
     study: {
       openStudyHistory: "Open study history",
-      totalFocusSessions: "Total Focus",
+      totalPomoSessions: "Total Pomo",
       currentStreak: "Current streak",
       title: "Study History",
-      description: "Review your completed Focus sessions in a calendar and report.",
+      description: "Review your completed Pomo sessions in a calendar and report.",
       backToTimer: "Back to timer",
       report: "Study Report",
-      totalFocusTime: "Total Focus Time",
+      totalPomoTime: "Total Pomo Time",
       goldTomatoes: "Gold Tomatoes",
       activeStudyDays: "Active Study Days",
       longestStreak: "Longest Streak",
@@ -744,23 +857,23 @@ export const translations: Record<Language, TranslationDictionary> = {
       daily: "Daily",
       weekly: "Weekly",
       monthly: "Monthly",
-      focusSessions: "Focus Sessions",
-      focusTime: "Focus Time",
-      noActivity: "No completed Focus sessions in this period.",
+      PomoSessions: "Pomo Sessions",
+      PomoTime: "Pomo Time",
+      noActivity: "No completed Pomo sessions in this period.",
       guestNotice: "Guest history stays on this device and is appended by Session ID when you sign in.",
       loading: "Loading study history…",
       syncError: "Study history could not be synchronized. Unsent device records are still preserved.",
       retry: "Retry",
-      premiumInsights: "Advanced Study Insights",
-      premiumInsightsDescription: "Use your completed Focus history to review trends, productivity patterns, consistency, and personal records.",
+      premiumInsights: "Pomo insights",
+      premiumInsightsDescription: "Use your completed Pomo history to review trends, productivity patterns, consistency, and personal records.",
       premiumWeekly: "Weekly Report",
       premiumMonthly: "Monthly Report",
-      premiumLockedTitle: "Advanced Study Insights",
+      premiumLockedTitle: "Pomo insights",
       premiumLockedDescription: "Premium adds weekly and monthly trends, time-of-day and weekday patterns, consistency, and personal records.",
       premiumUpgrade: "Upgrade to Premium",
       premiumChecking: "Checking Premium access…",
       premiumStatusError: "Premium access could not be verified. Please try again later.",
-      focusTrends: "Focus Trends",
+      PomoTrends: "Pomo Trends",
       studyConsistency: "Study Consistency",
       streakProgress: "Streak progress",
       dayStreakValue: "{days}-day streak",
@@ -780,10 +893,10 @@ export const translations: Record<Language, TranslationDictionary> = {
       mostProductiveTime: "Most productive time: {time}",
       timeDataUnavailable: "There are no records with verified completion times available for an accurate time-of-day pattern yet.",
       personalRecords: "Personal Records",
-      highestDailyFocus: "Highest Daily Focus Time",
+      highestDailyPomo: "Highest Daily Pomo Time",
       mostProductiveWeek: "Most Productive Week",
       bestStudyStreak: "Best Study Streak",
-      noPersonalRecords: "There is not enough Focus history to calculate personal records yet.",
+      noPersonalRecords: "There is not enough Pomo history to calculate personal records yet.",
       personalizedInsights: "Personalized Insights",
       mostActiveWeekday: "{weekday} was one of your most active study days.",
       frequencyIncrease: "You studied on {days} more days than in the previous period.",
@@ -791,16 +904,16 @@ export const translations: Record<Language, TranslationDictionary> = {
       frequencyStable: "Your number of active study days matched the previous period.",
       consistencyPositive: "You built a {days}-day streak during this period.",
       limitedHistory: "A few more active study days are needed before detailed trends can be identified.",
-      notEnoughHistory: "There is not enough Focus history in this period to analyze yet. Trends will appear as records grow.",
+      notEnoughHistory: "There is not enough Pomo history in this period to analyze yet. Trends will appear as records grow.",
       nextPeriodRecommendations: "Next Period Recommendation",
-      recommendationStart: "Start with one Focus session on a day that feels manageable.",
-      recommendationAddDay: "Try adding one Focus session on one other manageable day next period.",
+      recommendationStart: "Start with one Pomo session on a day that feels manageable.",
+      recommendationAddDay: "Try adding one Pomo session on one other manageable day next period.",
       recommendationBalance: "Keep a similar total while spreading sessions across another day to make the routine easier to sustain.",
       recommendationMaintain: "Keep your current pace and reuse the weekday that worked well for you next period.",
     },
     studyCard: {
       title: "My Study Card",
-      description: "Turn your last seven days of Focus progress into a shareable PomoTM card.",
+      description: "Turn your last seven days of Pomo progress into a shareable PomoTM card.",
       createButton: "Create My Study Card",
       modalTitle: "My Study Card",
       modalDescription: "Choose what to show and pick an image size, then share the exact preview you see.",
@@ -813,12 +926,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       portrait: "Portrait",
       story: "Story",
       customizeLabel: "Show on my card",
-      focusTime: "Focus Time",
-      sessions: "Focus Sessions",
+      PomoTime: "Pomo Time",
+      sessions: "Pomo Sessions",
       streak: "Current Streak",
       gold: "Gold Tomatoes",
       goldUnavailable: "Your Gold Tomato balance isn't available right now, so this item can't be selected.",
-      appUsageUnavailable: "PomoTM does not track total app usage time separately, so the card does not show an estimate. It only uses verified completed Focus history.",
+      appUsageUnavailable: "PomoTM does not track total app usage time separately, so the card does not show an estimate. It only uses verified completed Pomo history.",
       postTextLabel: "Post text",
       resetText: "Reset text",
       shareLabel: "Share your image and post",
@@ -848,17 +961,17 @@ export const translations: Record<Language, TranslationDictionary> = {
       cardTitle: "My Study Report",
       periodValue: "{start} – {end}",
       generatedOn: "Created {date}",
-      weeklyProgress: "7-Day Focus Progress",
-      noFocusActivity: "No completed Focus sessions in the last seven days yet",
-      footerTagline: "Focus. Grow. Repeat.",
+      weeklyProgress: "7-Day Pomo Progress",
+      noPomoActivity: "No completed Pomo sessions in the last seven days yet",
+      footerTagline: "Pomo. Grow. Repeat.",
       currentStreak: "Current Streak",
-      focusSessions: "Focus Sessions",
+      PomoSessions: "Pomo Sessions",
       goldTomatoes: "Gold Tomatoes",
       daysValue: "{value} days",
-      shareIntro: "I've been focusing on my goals with PomoTM!",
+      shareIntro: "I've been making progress on my goals with PomoTM!",
       shareThisWeek: "My last 7 days:",
-      shareFocusTime: "{value} Focus Time",
-      shareSessions: "{value} Focus Sessions",
+      sharePomoTime: "{value} Pomo Time",
+      shareSessions: "{value} Pomo Sessions",
       shareStreak: "{value}-Day Study Streak",
       shareGold: "{value} Gold Tomatoes",
       shareClosing: "Keep studying, keep growing!",
@@ -896,6 +1009,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacyLink: "Privacy Policy",
       close: "Close",
       updatedLabel: "Last updated",
+      navigationLabel: "Page navigation",
+      backToHome: "Back to home",
+      externalPolicyTitle: "External Policies",
+      googleAdsPolicyPrefix: "For details about how Google handles advertising data and cookies, and how to manage ad personalization, see ",
+      googleAdsPolicyLink: "Google's advertising policies",
+      googleAdsPolicySuffix: ".",
+      googleServicesPrefix: "To learn how Google uses information from sites or apps that use its services, see ",
+      googleServicesLink: "How Google uses information from sites or apps that use our services",
+      googleServicesMiddle: ". To limit Google Analytics measurement, you can also use the ",
+      analyticsOptOutLink: "Google Analytics Opt-out Browser Add-on",
+      googleServicesSuffix: ".",
+      disclaimerTitle: "Disclaimer",
+      disclaimerParagraphs: [
+        "We take reasonable care to keep the information on this site accurate and safe, but we do not guarantee that it is complete or current.",
+        "To the extent permitted by law, PomoTM is not responsible for loss or disputes arising from use of this site's information or from third-party sites reached through its links.",
+      ],
       terms: {
         title: "Terms of Service",
         introduction: "These Terms of Service govern your use of PomoTM (the “Service”). By using the Service, you agree to these Terms.",
@@ -952,31 +1081,31 @@ export const translations: Record<Language, TranslationDictionary> = {
       privacy: {
         title: "Privacy Policy",
         introduction: "This Policy explains how PomoTM collects, uses, stores, and protects information about its users.",
-        updatedAt: "November 6, 2026",
+        updatedAt: "November 20, 2026",
         sections: [
           {
             title: "1. Information We Collect",
             paragraphs: [
               "Through Firebase Authentication, the browser handles a Firebase user ID, email address, email-verification status, display name, profile image, and authentication provider. If you choose Google sign-in, we receive the basic profile information approved on Google’s consent screen. The current authentication flow does not send passwords to the PomoTM API or Cloudflare D1 and does not store them in application-owned localStorage.",
-              "Browser localStorage stores tomato counts, Gold, items, buffs, unlocks, maximum altitude, camera state, language, sound settings, the PWA prompt dismissal time, and guest Focus-completion history. The repository implementation also includes an authenticated-data device cache, unsent Focus history, and an owner identifier derived from the Firebase UID with SHA-256 rather than storing the raw UID in its key. Application code does not directly use sessionStorage, IndexedDB, or its own cookies, although the Firebase SDK uses its own browser storage to keep users signed in.",
+              "Browser localStorage stores tomato counts, Gold, items, buffs, unlocks, maximum altitude, camera state, language, sound settings, the PWA prompt dismissal time, and guest Pomo-completion history. The repository implementation also includes an authenticated-data device cache, unsent Pomo history, and an owner identifier derived from the Firebase UID with SHA-256 rather than storing the raw UID in its key. Application code does not directly use sessionStorage, IndexedDB, or its own cookies, although the Firebase SDK uses its own browser storage to keep users signed in.",
               "The authenticated Premium API handles the Firebase UID, display name, email address, the time the verified user was synchronized, Premium and Stripe Subscription status, periods, identifiers, and webhook-processing records in Cloudflare D1. When Stripe Checkout is started, Stripe receives Firebase UID metadata, the email address, and the display name. Stripe directly processes payment-card details; PomoTM’s client and D1 do not store them.",
               "Authenticated game-data synchronization was deployed to Production on October 22, 2026. After sign-in, the Service handles a game snapshot, schema version, revision, and creation and update times for each verified Firebase UID in Cloudflare D1's game_progress table for cross-device synchronization and conflict detection.",
-              "Study Progress handles a Session ID, UTC completion time, 25-minute Focus duration, completion status, and an account-pinned IANA time zone for each completed Focus. The focus_sessions table, users.study_time_zone migration, Study API, and UI have been applied and deployed to Production. After sign-in, Study synchronization binds ownership to the verified Firebase UID and appends completed Focus history across devices.",
+              "Study Progress handles a Session ID, UTC completion time, 25-minute Pomo duration, completion status, and an account-pinned IANA time zone for each completed Pomo. The Pomo_sessions table, users.study_time_zone migration, Study API, and UI have been applied and deployed to Production. After sign-in, Study synchronization binds ownership to the verified Firebase UID and appends completed Pomo history across devices.",
               "External services such as Cloudflare, Firebase Authentication, reCAPTCHA Enterprise when configured for Firebase App Check, Google’s advertising script, and Google Analytics 4 may handle IP addresses, browser or device information, access times, viewed pages, referrers, request details, and similar technical data under their own policies.",
             ],
           },
           {
             title: "2. How We Use Information",
             paragraphs: [
-              "Information is used to authenticate users, maintain sign-in and email-verification state, prevent abuse, save game progress, Study history, and settings on the device, calculate Focus totals, calendars, streaks, and reports, manage Premium eligibility, Checkout and Subscriptions, analyze access and improve the Service, operate and secure the Service, and satisfy legal obligations.",
-              "The current repository has no contact form or inquiry-submission API. Authenticated game-data synchronization saves and restores game progress. After the Production migration and deployment, Study synchronization will append the signed-in user's completed Focus history across devices.",
+              "Information is used to authenticate users, maintain sign-in and email-verification state, prevent abuse, save game progress, Study history, and settings on the device, calculate Pomo totals, calendars, streaks, and reports, manage Premium eligibility, Checkout and Subscriptions, analyze access and improve the Service, operate and secure the Service, and satisfy legal obligations.",
+              "The current repository has no contact form or inquiry-submission API. Authenticated game-data synchronization saves and restores game progress. Study synchronization appends the signed-in user's completed Pomo history across devices.",
               "If a purpose changes, the new purpose will remain reasonably related to the original purpose, and notice or consent will be provided when required.",
             ],
           },
           {
             title: "3. Service Providers",
             paragraphs: [
-              "The Service uses Google Firebase Authentication for identity, Google reCAPTCHA Enterprise for abuse protection when Firebase App Check is configured, Cloudflare and Cloudflare D1 for static delivery, APIs, Premium data, game data, and Study history after its Production migration, and Stripe for Checkout, payment, and Subscription management. Each provider processes information under its own privacy policy and contractual terms.",
+              "The Service uses Google Firebase Authentication for identity, Google reCAPTCHA Enterprise for abuse protection when Firebase App Check is configured, Cloudflare and Cloudflare D1 for static delivery, APIs, Premium data, game data, and Study history, and Stripe for Checkout, payment, and Subscription management. Each provider processes information under its own privacy policy and contractual terms.",
               "The repository loads the common Google AdSense library only on the home screen, but no ad unit, slot, or adsbygoogle call is implemented. Other routes such as Privacy, Terms, and 404 do not load the library or display an empty ad placeholder. Auto Ads cannot necessarily be stopped after a modal opens on the same home URL, and neither the Auto Ads settings in the AdSense console nor actual ad delivery in Production has been verified. When an advertising request is made to Google, Google or third parties may use cookies, web beacons, IP addresses, or other identifiers under their policies.",
               "The Service uses Google Analytics 4 to understand access and improve the Service. In builds where the official Measurement ID is set in the public environment variable, the repository’s Root Layout loads the shared Google tag once for all pages and sends standard page views, sessions, traffic sources, device and browser information, and approximate region inferred from the IP address to Google. Google Analytics may use cookies and similar technologies. No PomoTM-specific custom events are implemented. Firebase Analytics is not initialized.",
             ],
@@ -1038,11 +1167,11 @@ export const translations: Record<Language, TranslationDictionary> = {
       use: "Use",
       premium: "Premium",
       premiumPrice: "¥240 / month",
-      premiumContinuousPlayback: "Continuous playback that starts the next Focus after each break",
+      premiumContinuousPlayback: "Continuous playback that starts the next Pomo after each break",
       premiumBoostMode: "Boost Mode with the same one-second extra supply interval as Debug Mode",
-      premiumAdvancedInsights: "Advanced Study Insights based on your completed Focus history",
-      premiumTimerPresets: "Premium 50/10 and 90/15 timer presets",
-      premiumBreakMode: "Automatic Bonus Breaks without the Reward Video step",
+      premiumAdvancedInsights: "Pomo insights based on your completed Pomo history",
+      premiumTimerPresets: "Premium 50m/10m and 90m/15m timer presets",
+      premiumBreakMode: "Automatic bonus breaks without the reward video step",
       premiumExclusive: "Premium only",
       premiumUpgrade: "Upgrade to Premium",
       premiumComingSoon: "Payments coming soon",

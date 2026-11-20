@@ -20,7 +20,7 @@ export type PhysicsCanvasProps = {
   soundEnabled?: boolean;
   suspended?: boolean;
   isBonusBreakMode?: boolean;
-  timerMode: "focus" | "break";
+  timerMode: "Pomo" | "break";
   isTimerRunning: boolean;
   initialMaxAltitude?: number;
   onAltitudeChange: (altitude: number) => void;

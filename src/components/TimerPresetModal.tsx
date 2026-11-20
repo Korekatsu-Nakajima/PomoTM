@@ -36,12 +36,12 @@ export function TimerPresetModal({
   const canApply = canApplyTimerPresetNow(running, mode);
   const names = {
     classic: copy.classicName,
-    deepFocus: copy.deepFocusName,
+    deepPomo: copy.deepPomoName,
     longStudy: copy.longStudyName,
   };
   const descriptions = {
     classic: copy.classicDescription,
-    deepFocus: copy.deepFocusDescription,
+    deepPomo: copy.deepPomoDescription,
     longStudy: copy.longStudyDescription,
   };
 
@@ -79,7 +79,7 @@ export function TimerPresetModal({
                     {selected && <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-300"><Check size={14} aria-hidden="true" />{copy.selected}</span>}
                   </span>
                 </span>
-                <span className="mt-2 block text-sm font-bold tabular-nums text-neutral-200">{copy.durationPattern.replace("{focus}", String(preset.durations.focus / 60)).replace("{break}", String(preset.durations.break / 60))}</span>
+                <span className="mt-2 block text-sm font-bold tabular-nums text-neutral-200">{copy.durationPattern.replace("{Pomo}", String(preset.durations.Pomo / 60)).replace("{break}", String(preset.durations.break / 60))}</span>
                 <span className="mt-1 block text-sm leading-5 text-neutral-400">{descriptions[preset.id]}</span>
                 {premiumLocked && <span className="mt-3 block text-xs font-black text-emerald-300">{copy.viewPremium}</span>}
               </button>
@@ -87,7 +87,7 @@ export function TimerPresetModal({
           })}
         </div>
 
-        {!canApply && <p className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{running ? copy.pauseToChange : copy.focusModeToChange}</p>}
+        {!canApply && <p className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{running ? copy.pauseToChange : copy.PomoModeToChange}</p>}
         <p className="mt-4 text-xs leading-5 text-neutral-400">{copy.studyProgressNotice}</p>
       </section>
     </div>

@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import { withExclusiveBrowserLock } from "@/lib/browserLock";
 import { hashUserId, hashUserIdSync } from "@/lib/ownerHash";
-import { appendAccountFocusSessions, createFocusSessionRecord, fetchAccountStudyProgress } from "@/lib/studyProgress";
+import { appendAccountPomoSessions, createPomoSessionRecord, fetchAccountStudyProgress } from "@/lib/studyProgress";
 import { createStudyImportTransaction, executeStudyImport, retainUnimportedSessions, STUDY_IMPORT_STORAGE_KEY, type StudyImportTransaction } from "@/lib/studyImport";
-import { ACCOUNT_OUTBOX_PREFIX, drainPendingFocusSessions, GUEST_STUDY_STORAGE_KEY, isFocusSessionRecord, readStoredStudySessions, stagePendingFocusSession, uniqueStudySessions, writeStoredStudySessions } from "@/lib/studyPersistence";
-import { aggregateStudySessions, isValidIanaTimeZone, summarizeStudyDaily, type FocusSessionRecord, type StudyProgressData } from "@/lib/studyProgressCore";
+import { ACCOUNT_OUTBOX_PREFIX, drainPendingPomoSessions, GUEST_STUDY_STORAGE_KEY, isPomoSessionRecord, readStoredStudySessions, stagePendingPomoSession, uniqueStudySessions, writeStoredStudySessions } from "@/lib/studyPersistence";
+import { aggregateStudySessions, isValidIanaTimeZone, summarizeStudyDaily, type PomoSessionRecord, type StudyProgressData } from "@/lib/studyProgressCore";
 
 const STUDY_STORAGE_LOCK = "study-storage";
-const EMPTY_PROGRESS: StudyProgressData = { timeZone: "UTC", daily: [], hourly: [], summary: { totalFocusSessions: 0, totalFocusSeconds: 0, activeStudyDays: 0, currentStreak: 0, longestStreak: 0 } };
+const EMPTY_PROGRESS: StudyProgressData = { timeZone: "UTC", daily: [], hourly: [], summary: { totalPomoSessions: 0, totalPomoSeconds: 0, activeStudyDays: 0, currentStreak: 0, longestStreak: 0 } };
 
 type UseStudyProgressOptions = { authUser: User | null; authResolved: boolean };
 
@@ -18,7 +18,7 @@ export type GuestStudyImportRequest = {
   accountLabel: string;
   uidHint: string;
   sessionCount: number;
-  totalFocusSeconds: number;
+  totalPomoSeconds: number;
   status: "awaiting-confirmation" | "importing" | "failed" | "blocked-by-another-account";
 };
 
@@ -27,7 +27,7 @@ export type StudyProgressState = StudyProgressData & {
   syncError: boolean;
   isAccountData: boolean;
   guestImport: GuestStudyImportRequest | null;
-  recordFocusCompletion: () => void;
+  recordPomoCompletion: () => void;
   retrySync: () => void;
   confirmGuestImport: () => Promise<void>;
   cancelGuestImport: () => void;
@@ -57,7 +57,7 @@ function readImportTransaction(storage: Storage): StudyImportTransaction | null 
     if (value.version !== 1 || typeof value.targetOwnerHash !== "string" || !/^[a-f0-9]{64}$/.test(value.targetOwnerHash)
       || !isValidIanaTimeZone(value.timeZone) || typeof value.createdAt !== "string" || typeof value.updatedAt !== "string"
       || !Number.isSafeInteger(value.nextSessionIndex) || Number(value.nextSessionIndex) < 0 || !Array.isArray(value.sessions)
-      || !value.sessions.every(isFocusSessionRecord) || Number(value.nextSessionIndex) > value.sessions.length) return null;
+      || !value.sessions.every(isPomoSessionRecord) || Number(value.nextSessionIndex) > value.sessions.length) return null;
     return { ...value, sessions: uniqueStudySessions(value.sessions) } as StudyImportTransaction;
   } catch {
     return null;
@@ -73,13 +73,13 @@ function writeImportTransaction(storage: Storage, transaction: StudyImportTransa
   }
 }
 
-function makeImportRequest(user: User, sessions: readonly FocusSessionRecord[], status: GuestStudyImportRequest["status"]): GuestStudyImportRequest {
+function makeImportRequest(user: User, sessions: readonly PomoSessionRecord[], status: GuestStudyImportRequest["status"]): GuestStudyImportRequest {
   const hint = user.uid.length <= 10 ? `${user.uid.slice(0, 2)}…${user.uid.slice(-2)}` : `${user.uid.slice(0, 6)}…${user.uid.slice(-4)}`;
   return {
     accountLabel: user.displayName?.trim() || user.email?.trim() || "Authenticated account",
     uidHint: hint,
     sessionCount: sessions.length,
-    totalFocusSeconds: sessions.reduce((total, session) => total + session.focusDurationSeconds, 0),
+    totalPomoSeconds: sessions.reduce((total, session) => total + session.PomoDurationSeconds, 0),
     status,
   };
 }
@@ -130,7 +130,7 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
       ownerHashRef.current = null;
       dismissedUidRef.current = null;
       void withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => (
-        drainPendingFocusSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY)
+        drainPendingPomoSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY)
       )).then((guestSessions) => {
         if (generation !== generationRef.current || authUserRef.current) return;
         setGuestImport(null);
@@ -161,7 +161,7 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
       if (generation !== generationRef.current || authUserRef.current?.uid !== currentUser.uid) return;
       ownerHashRef.current = { uid: currentUser.uid, hash: ownerHash };
       const guestSessions = await withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => (
-        drainPendingFocusSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY)
+        drainPendingPomoSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY)
       ));
       if (generation !== generationRef.current || authUserRef.current?.uid !== currentUser.uid) return;
       const transaction = readImportTransaction(localStorage);
@@ -171,10 +171,10 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
 
       const outboxKey = `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`;
       await withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => {
-        const pendingSessions = drainPendingFocusSessions(localStorage, ownerHash, outboxKey);
+        const pendingSessions = drainPendingPomoSessions(localStorage, ownerHash, outboxKey);
         for (let index = 0; index < pendingSessions.length; index += 100) {
           if (authUserRef.current?.uid !== currentUser.uid) return;
-          await appendAccountFocusSessions(currentUser, currentBrowserTimeZone, pendingSessions.slice(index, index + 100));
+          await appendAccountPomoSessions(currentUser, currentBrowserTimeZone, pendingSessions.slice(index, index + 100));
         }
         if (authUserRef.current?.uid !== currentUser.uid) return;
         removeStoredSessionIds(localStorage, outboxKey, new Set(pendingSessions.map((session) => session.sessionId)));
@@ -214,7 +214,7 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
         const verifiedProgress = await executeStudyImport(transaction, {
           targetOwnerHash: currentOwnerHash,
           isTargetCurrent: () => authUserRef.current?.uid === currentUser.uid,
-          upload: (sessions) => appendAccountFocusSessions(currentUser, transaction.timeZone, sessions),
+          upload: (sessions) => appendAccountPomoSessions(currentUser, transaction.timeZone, sessions),
           verify: () => fetchAccountStudyProgress(currentUser, transaction.timeZone),
           persist: (updated) => writeImportTransaction(localStorage, updated),
         });
@@ -235,8 +235,8 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
     }
   }, []);
 
-  const recordFocusCompletion = useCallback(() => {
-    const session = createFocusSessionRecord();
+  const recordPomoCompletion = useCallback(() => {
+    const session = createPomoSessionRecord();
     const operationUser = authUserRef.current;
     const ownerHash = operationUser
       ? ownerHashRef.current?.uid === operationUser.uid
@@ -244,13 +244,13 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
         : hashUserIdSync(operationUser.uid)
       : null;
     try {
-      stagePendingFocusSession(localStorage, ownerHash, session);
+      stagePendingPomoSession(localStorage, ownerHash, session);
     } catch {
       setSyncError(true);
     }
     void withExclusiveBrowserLock(STUDY_STORAGE_LOCK, async () => {
       if (!operationUser) {
-        const sessions = drainPendingFocusSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY);
+        const sessions = drainPendingPomoSessions(localStorage, null, GUEST_STUDY_STORAGE_KEY);
         if (authUserRef.current) return;
         const zone = browserTimeZone();
         timeZoneRef.current = zone;
@@ -259,11 +259,11 @@ export function useStudyProgress({ authUser, authResolved }: UseStudyProgressOpt
       }
       if (!ownerHash) throw new Error("Authenticated study session owner is unavailable.");
       const outboxKey = `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`;
-      drainPendingFocusSessions(localStorage, ownerHash, outboxKey);
+      drainPendingPomoSessions(localStorage, ownerHash, outboxKey);
       ownerHashRef.current = { uid: operationUser.uid, hash: ownerHash };
       if (authUserRef.current?.uid === operationUser.uid) setRetryVersion((value) => value + 1);
     }).catch(() => setSyncError(true));
   }, []);
 
-  return { ...progress, loading, syncError, isAccountData: Boolean(authUser), guestImport, recordFocusCompletion, retrySync, confirmGuestImport, cancelGuestImport };
+  return { ...progress, loading, syncError, isAccountData: Boolean(authUser), guestImport, recordPomoCompletion, retrySync, confirmGuestImport, cancelGuestImport };
 }

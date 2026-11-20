@@ -1,9 +1,9 @@
 import type { TimerMode } from "@/lib/config";
 
-export type TimerPresetId = "classic" | "deepFocus" | "longStudy";
+export type TimerPresetId = "classic" | "deepPomo" | "longStudy";
 
 export type TimerDurations = {
-  focus: number;
+  Pomo: number;
   break: number;
 };
 
@@ -14,9 +14,9 @@ export type TimerPreset = {
 };
 
 export const TIMER_PRESETS: readonly TimerPreset[] = [
-  { id: "classic", durations: { focus: 25 * 60, break: 5 * 60 }, premium: false },
-  { id: "deepFocus", durations: { focus: 50 * 60, break: 10 * 60 }, premium: true },
-  { id: "longStudy", durations: { focus: 90 * 60, break: 15 * 60 }, premium: true },
+  { id: "classic", durations: { Pomo: 25 * 60, break: 5 * 60 }, premium: false },
+  { id: "deepPomo", durations: { Pomo: 50 * 60, break: 10 * 60 }, premium: true },
+  { id: "longStudy", durations: { Pomo: 90 * 60, break: 15 * 60 }, premium: true },
 ] as const;
 
 export function getTimerPreset(id: TimerPresetId): TimerPreset {
@@ -30,9 +30,9 @@ export function canUseTimerPreset(preset: TimerPreset, isPremium: boolean): bool
 }
 
 export function canApplyTimerPresetNow(running: boolean, mode: TimerMode): boolean {
-  return !running && mode === "focus";
+  return !running && mode === "Pomo";
 }
 
-export function qualifiesForStudyProgressDuration(focusSeconds: number): boolean {
-  return focusSeconds === 25 * 60;
+export function qualifiesForStudyProgressDuration(PomoSeconds: number): boolean {
+  return PomoSeconds === 25 * 60;
 }

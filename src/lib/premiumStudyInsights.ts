@@ -7,7 +7,7 @@ export type StudyRecommendation = "start" | "addDay" | "balance" | "maintain";
 export type StudyTrendPoint = {
   start: string;
   end: string;
-  focusSeconds: number;
+  PomoSeconds: number;
 };
 
 export type StudyStreakPoint = {
@@ -16,8 +16,8 @@ export type StudyStreakPoint = {
 };
 
 export type StudyPersonalRecords = {
-  highestDailyFocus: { date: string; focusSeconds: number } | null;
-  mostProductiveWeek: { start: string; end: string; focusSeconds: number } | null;
+  highestDailyPomo: { date: string; PomoSeconds: number } | null;
+  mostProductiveWeek: { start: string; end: string; PomoSeconds: number } | null;
   bestStudyStreak: number;
 };
 
@@ -27,14 +27,14 @@ export type PremiumStudyInsightReport = {
   end: string;
   previousStart: string;
   previousEnd: string;
-  totalFocusSeconds: number;
-  completedFocusSessions: number;
+  totalPomoSeconds: number;
+  completedPomoSessions: number;
   activeStudyDays: number;
   longestStreak: number;
   averageDailyStudySeconds: number;
-  previousFocusSeconds: number;
+  previousPomoSeconds: number;
   previousActiveStudyDays: number;
-  focusSecondsDifference: number;
+  PomoSecondsDifference: number;
   activeDaysDifference: number;
   comparisonPercent: number | null;
   timeTrend: StudyTimeTrend;
@@ -44,8 +44,8 @@ export type PremiumStudyInsightReport = {
   dailyTrend: StudyTrendPoint[];
   weeklyTrend: StudyTrendPoint[];
   monthlyTrend: StudyTrendPoint[];
-  weekdayFocusSeconds: number[];
-  hourlyFocusSeconds: number[];
+  weekdayPomoSeconds: number[];
+  hourlyPomoSeconds: number[];
   mostProductiveHour: number | null;
   hasHourlyData: boolean;
   personalRecords: StudyPersonalRecords;
@@ -110,7 +110,7 @@ function monthTrend(
     return {
       start: dates[0],
       end: dates[dates.length - 1],
-      focusSeconds: dates.reduce((total, date) => total + (recordsByDate.get(date)?.focusSeconds ?? 0), 0),
+      PomoSeconds: dates.reduce((total, date) => total + (recordsByDate.get(date)?.PomoSeconds ?? 0), 0),
     };
   });
 }
@@ -120,24 +120,24 @@ function personalRecords(
   todayKey: string,
   verifiedLongestStreak?: number,
 ): StudyPersonalRecords {
-  const recorded = daily.filter((entry) => entry.date <= todayKey && entry.focusSeconds > 0);
-  const highestDailyFocus = recorded.reduce<StudyPersonalRecords["highestDailyFocus"]>((best, entry) => (
-    !best || entry.focusSeconds > best.focusSeconds
-      ? { date: entry.date, focusSeconds: entry.focusSeconds }
+  const recorded = daily.filter((entry) => entry.date <= todayKey && entry.PomoSeconds > 0);
+  const highestDailyPomo = recorded.reduce<StudyPersonalRecords["highestDailyPomo"]>((best, entry) => (
+    !best || entry.PomoSeconds > best.PomoSeconds
+      ? { date: entry.date, PomoSeconds: entry.PomoSeconds }
       : best
   ), null);
   const weeks = new Map<string, number>();
   for (const entry of recorded) {
     const start = shiftDateKey(entry.date, -weekday(entry.date));
-    weeks.set(start, (weeks.get(start) ?? 0) + entry.focusSeconds);
+    weeks.set(start, (weeks.get(start) ?? 0) + entry.PomoSeconds);
   }
-  const mostProductiveWeek = [...weeks.entries()].reduce<StudyPersonalRecords["mostProductiveWeek"]>((best, [start, focusSeconds]) => (
-    !best || focusSeconds > best.focusSeconds
-      ? { start, end: shiftDateKey(start, 6), focusSeconds }
+  const mostProductiveWeek = [...weeks.entries()].reduce<StudyPersonalRecords["mostProductiveWeek"]>((best, [start, PomoSeconds]) => (
+    !best || PomoSeconds > best.PomoSeconds
+      ? { start, end: shiftDateKey(start, 6), PomoSeconds }
       : best
   ), null);
   return {
-    highestDailyFocus,
+    highestDailyPomo,
     mostProductiveWeek,
     bestStudyStreak: verifiedLongestStreak ?? longestStreak(recorded.map((entry) => entry.date)),
   };
@@ -145,7 +145,7 @@ function personalRecords(
 
 function streakTrend(daily: readonly StudyDailyRecord[], dates: readonly string[]): StudyStreakPoint[] {
   if (dates.length === 0) return [];
-  const activeDates = new Set(daily.filter((entry) => entry.focusSessions > 0).map((entry) => entry.date));
+  const activeDates = new Set(daily.filter((entry) => entry.PomoSessions > 0).map((entry) => entry.date));
   let run = 0;
   for (let date = shiftDateKey(dates[0], -1); activeDates.has(date); date = shiftDateKey(date, -1)) {
     run += 1;
@@ -177,9 +177,9 @@ function dateKeys(start: string, end: string): string[] {
 
 function sumRecords(records: readonly StudyDailyRecord[]) {
   return {
-    focusSeconds: records.reduce((total, entry) => total + entry.focusSeconds, 0),
-    focusSessions: records.reduce((total, entry) => total + entry.focusSessions, 0),
-    activeDays: records.filter((entry) => entry.focusSessions > 0).length,
+    PomoSeconds: records.reduce((total, entry) => total + entry.PomoSeconds, 0),
+    PomoSessions: records.reduce((total, entry) => total + entry.PomoSessions, 0),
+    activeDays: records.filter((entry) => entry.PomoSessions > 0).length,
   };
 }
 
@@ -208,9 +208,9 @@ function weeklyTrend(
     const group = groups.get(weekStart) ?? {
       start: date < start ? start : date,
       end: shiftDateKey(weekStart, 6) > end ? end : shiftDateKey(weekStart, 6),
-      focusSeconds: 0,
+      PomoSeconds: 0,
     };
-    group.focusSeconds += recordsByDate.get(date)?.focusSeconds ?? 0;
+    group.PomoSeconds += recordsByDate.get(date)?.PomoSeconds ?? 0;
     groups.set(weekStart, group);
   }
   return [...groups.values()];
@@ -231,47 +231,47 @@ export function buildPremiumStudyInsightReport(
   const elapsedDates = dateKeys(fullRange.start, end);
   const comparisonRange = previousRange(period, fullRange.start, elapsedDates.length);
   const currentRecords = daily.filter((entry) => (
-    entry.date >= fullRange.start && entry.date <= end && entry.focusSessions > 0
+    entry.date >= fullRange.start && entry.date <= end && entry.PomoSessions > 0
   ));
   const previousRecords = daily.filter((entry) => (
-    entry.date >= comparisonRange.start && entry.date <= comparisonRange.end && entry.focusSessions > 0
+    entry.date >= comparisonRange.start && entry.date <= comparisonRange.end && entry.PomoSessions > 0
   ));
   const current = sumRecords(currentRecords);
   const previous = sumRecords(previousRecords);
-  const focusSecondsDifference = current.focusSeconds - previous.focusSeconds;
+  const PomoSecondsDifference = current.PomoSeconds - previous.PomoSeconds;
   const activeDaysDifference = current.activeDays - previous.activeDays;
-  const comparisonPercent = previous.focusSeconds > 0
-    ? Math.round(Math.abs(focusSecondsDifference) / previous.focusSeconds * 100)
+  const comparisonPercent = previous.PomoSeconds > 0
+    ? Math.round(Math.abs(PomoSecondsDifference) / previous.PomoSeconds * 100)
     : null;
-  const timeTrend: StudyTimeTrend = current.focusSeconds === 0 && previous.focusSeconds === 0
+  const timeTrend: StudyTimeTrend = current.PomoSeconds === 0 && previous.PomoSeconds === 0
     ? "none"
-    : previous.focusSeconds === 0
+    : previous.PomoSeconds === 0
       ? "new"
-      : focusSecondsDifference > 0
+      : PomoSecondsDifference > 0
         ? "increase"
-        : focusSecondsDifference < 0
+        : PomoSecondsDifference < 0
           ? "decrease"
           : "stable";
   const recordsByDate = new Map(currentRecords.map((entry) => [entry.date, entry]));
   const allRecordsByDate = new Map(daily.map((entry) => [entry.date, entry]));
-  const weekdayFocusSeconds = Array.from({ length: 7 }, () => 0);
-  for (const entry of currentRecords) weekdayFocusSeconds[weekday(entry.date)] += entry.focusSeconds;
-  const maximumWeekdaySeconds = Math.max(...weekdayFocusSeconds);
+  const weekdayPomoSeconds = Array.from({ length: 7 }, () => 0);
+  for (const entry of currentRecords) weekdayPomoSeconds[weekday(entry.date)] += entry.PomoSeconds;
+  const maximumWeekdaySeconds = Math.max(...weekdayPomoSeconds);
   const mostActiveWeekday = maximumWeekdaySeconds > 0
-    ? weekdayFocusSeconds.indexOf(maximumWeekdaySeconds)
+    ? weekdayPomoSeconds.indexOf(maximumWeekdaySeconds)
     : null;
   const currentLongestStreak = longestStreak(currentRecords.map((entry) => entry.date));
-  const hourlyFocusSeconds = Array.from({ length: 24 }, () => 0);
+  const hourlyPomoSeconds = Array.from({ length: 24 }, () => 0);
   for (const entry of hourly) {
     if (entry.date >= fullRange.start && entry.date <= end && entry.hour >= 0 && entry.hour <= 23) {
-      hourlyFocusSeconds[entry.hour] += entry.focusSeconds;
+      hourlyPomoSeconds[entry.hour] += entry.PomoSeconds;
     }
   }
-  const maximumHourlySeconds = Math.max(...hourlyFocusSeconds);
+  const maximumHourlySeconds = Math.max(...hourlyPomoSeconds);
   const mostProductiveHour = maximumHourlySeconds > 0
-    ? hourlyFocusSeconds.indexOf(maximumHourlySeconds)
+    ? hourlyPomoSeconds.indexOf(maximumHourlySeconds)
     : null;
-  const recommendation: StudyRecommendation = current.focusSessions === 0
+  const recommendation: StudyRecommendation = current.PomoSessions === 0
     ? "start"
     : current.activeDays < 2
       ? "addDay"
@@ -285,14 +285,14 @@ export function buildPremiumStudyInsightReport(
     end,
     previousStart: comparisonRange.start,
     previousEnd: comparisonRange.end,
-    totalFocusSeconds: current.focusSeconds,
-    completedFocusSessions: current.focusSessions,
+    totalPomoSeconds: current.PomoSeconds,
+    completedPomoSessions: current.PomoSessions,
     activeStudyDays: current.activeDays,
     longestStreak: currentLongestStreak,
-    averageDailyStudySeconds: Math.round(current.focusSeconds / elapsedDates.length),
-    previousFocusSeconds: previous.focusSeconds,
+    averageDailyStudySeconds: Math.round(current.PomoSeconds / elapsedDates.length),
+    previousPomoSeconds: previous.PomoSeconds,
     previousActiveStudyDays: previous.activeDays,
-    focusSecondsDifference,
+    PomoSecondsDifference,
     activeDaysDifference,
     comparisonPercent,
     timeTrend,
@@ -302,12 +302,12 @@ export function buildPremiumStudyInsightReport(
     dailyTrend: elapsedDates.map((date) => ({
       start: date,
       end: date,
-      focusSeconds: recordsByDate.get(date)?.focusSeconds ?? 0,
+      PomoSeconds: recordsByDate.get(date)?.PomoSeconds ?? 0,
     })),
     weeklyTrend: weeklyTrend(recordsByDate, fullRange.start, end),
     monthlyTrend: monthTrend(allRecordsByDate, safeAnchor),
-    weekdayFocusSeconds,
-    hourlyFocusSeconds,
+    weekdayPomoSeconds,
+    hourlyPomoSeconds,
     mostProductiveHour,
     hasHourlyData: mostProductiveHour !== null,
     personalRecords: personalRecords(daily, todayKey, verifiedLongestStreak),

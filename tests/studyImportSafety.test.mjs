@@ -9,11 +9,11 @@ import {
 
 const OWNER_A = "a".repeat(64);
 const OWNER_B = "b".repeat(64);
-const emptyProgress = { timeZone: "Asia/Tokyo", daily: [], summary: { totalFocusSessions: 0, totalFocusSeconds: 0, activeStudyDays: 0, currentStreak: 0, longestStreak: 0 } };
+const emptyProgress = { timeZone: "Asia/Tokyo", daily: [], summary: { totalPomoSessions: 0, totalPomoSeconds: 0, activeStudyDays: 0, currentStreak: 0, longestStreak: 0 } };
 
 function session(index) {
   const tail = index.toString(16).padStart(12, "0");
-  return { sessionId: `00000000-0000-4000-8000-${tail}`, completedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(), focusDurationSeconds: 1500, completionStatus: "completed" };
+  return { sessionId: `00000000-0000-4000-8000-${tail}`, completedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(), PomoDurationSeconds: 1500, completionStatus: "completed" };
 }
 
 function dependencies(overrides = {}) {
@@ -56,21 +56,23 @@ for (const accountType of ["new Google", "existing Google", "existing Email"]) {
 test("existing account history is returned without replacing imported session identity", async () => {
   const imported = session(1);
   const transaction = createStudyImportTransaction(OWNER_A, "America/New_York", [imported]);
-  const merged = { ...emptyProgress, timeZone: "America/New_York", summary: { ...emptyProgress.summary, totalFocusSessions: 9, totalFocusSeconds: 13_500 } };
+  const merged = { ...emptyProgress, timeZone: "America/New_York", summary: { ...emptyProgress.summary, totalPomoSessions: 9, totalPomoSeconds: 13_500 } };
   const deps = dependencies({ verify: async () => merged });
   const result = await executeStudyImport(transaction, deps.value);
-  assert.equal(result.summary.totalFocusSessions, 9);
+  assert.equal(result.summary.totalPomoSessions, 9);
   assert.equal(deps.uploaded[0][0], imported.sessionId);
 });
 
 test("duplicate session IDs remain safe when the server accepts zero duplicates", async () => {
   const duplicate = session(4);
   const transaction = createStudyImportTransaction(OWNER_A, "UTC", [duplicate]);
-  const deps = dependencies({ upload: async (chunk) => {
-    const verifiedSessionIds = chunk.map((entry) => entry.sessionId);
-    deps.uploaded.push(verifiedSessionIds);
-    return { verifiedSessionIds };
-  } });
+  const deps = dependencies({
+    upload: async (chunk) => {
+      const verifiedSessionIds = chunk.map((entry) => entry.sessionId);
+      deps.uploaded.push(verifiedSessionIds);
+      return { verifiedSessionIds };
+    }
+  });
   await executeStudyImport(transaction, deps.value);
   transaction.nextSessionIndex = 0;
   await executeStudyImport(transaction, deps.value);
@@ -89,11 +91,13 @@ for (const [label, failedCall, expectedIndex] of [["first", 1, 0], ["middle", 2,
   test(`${label} chunk failure preserves a resumable cursor`, async () => {
     let calls = 0;
     const transaction = createStudyImportTransaction(OWNER_A, "UTC", Array.from({ length: 250 }, (_, index) => session(index)));
-    const deps = dependencies({ upload: async (chunk) => {
-      calls += 1;
-      if (calls === failedCall) throw new Error("network");
-      return { verifiedSessionIds: chunk.map((entry) => entry.sessionId) };
-    } });
+    const deps = dependencies({
+      upload: async (chunk) => {
+        calls += 1;
+        if (calls === failedCall) throw new Error("network");
+        return { verifiedSessionIds: chunk.map((entry) => entry.sessionId) };
+      }
+    });
     await assert.rejects(executeStudyImport(transaction, deps.value), /network/);
     assert.equal(transaction.nextSessionIndex, expectedIndex);
     assert.equal(transaction.sessions.length, 250);
@@ -139,11 +143,13 @@ test("an aggregate GET cannot replace a missing session receipt", async () => {
 test("retry resumes after acknowledged chunks without changing IDs", async () => {
   const transaction = createStudyImportTransaction(OWNER_A, "UTC", Array.from({ length: 150 }, (_, index) => session(index)));
   let calls = 0;
-  const first = dependencies({ upload: async (chunk) => {
-    calls += 1;
-    if (calls === 2) throw new Error("interrupted");
-    return { verifiedSessionIds: chunk.map((entry) => entry.sessionId) };
-  } });
+  const first = dependencies({
+    upload: async (chunk) => {
+      calls += 1;
+      if (calls === 2) throw new Error("interrupted");
+      return { verifiedSessionIds: chunk.map((entry) => entry.sessionId) };
+    }
+  });
   await assert.rejects(executeStudyImport(transaction, first.value));
   const retry = dependencies();
   await executeStudyImport(transaction, retry.value);
@@ -155,10 +161,12 @@ test("retry resumes after acknowledged chunks without changing IDs", async () =>
 test("logout during import stops before a later chunk", async () => {
   let current = true;
   const transaction = createStudyImportTransaction(OWNER_A, "UTC", Array.from({ length: 101 }, (_, index) => session(index)));
-  const deps = dependencies({ isTargetCurrent: () => current, upload: async (chunk) => {
-    current = false;
-    return { verifiedSessionIds: chunk.map((entry) => entry.sessionId) };
-  } });
+  const deps = dependencies({
+    isTargetCurrent: () => current, upload: async (chunk) => {
+      current = false;
+      return { verifiedSessionIds: chunk.map((entry) => entry.sessionId) };
+    }
+  });
   await assert.rejects(executeStudyImport(transaction, deps.value), StudyImportAccountChangedError);
   assert.equal(transaction.nextSessionIndex, 0);
 });

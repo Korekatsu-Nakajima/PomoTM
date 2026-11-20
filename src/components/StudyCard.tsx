@@ -44,7 +44,7 @@ type StudyCardProps = {
 
 type OperationStatus = { tone: "success" | "info" | "error"; message: string } | null;
 
-function formatFocusTime(seconds: number, language: Language): string {
+function formatPomoTime(seconds: number, language: Language): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (language === "ja") return hours > 0 ? `${hours}時間 ${minutes}分` : `${minutes}分`;
@@ -82,11 +82,11 @@ function buildShareText(
 ): string {
   const locale = language === "ja" ? "ja-JP" : "en-US";
   const lines = metrics.map((metric) => {
-    if (metric === "focusTime") {
-      return fillTemplate(copy.shareFocusTime, { value: formatFocusTime(summary.totalFocusSeconds, language) });
+    if (metric === "PomoTime") {
+      return fillTemplate(copy.sharePomoTime, { value: formatPomoTime(summary.totalPomoSeconds, language) });
     }
     if (metric === "sessions") {
-      return fillTemplate(copy.shareSessions, { value: summary.completedFocusSessions.toLocaleString(locale) });
+      return fillTemplate(copy.shareSessions, { value: summary.completedPomoSessions.toLocaleString(locale) });
     }
     if (metric === "streak") {
       return fillTemplate(copy.shareStreak, { value: summary.currentStreak.toLocaleString(locale) });
@@ -125,11 +125,11 @@ export function StudyCard({
   );
   const locale = language === "ja" ? "ja-JP" : "en-US";
   const imageMetrics = useMemo<StudyCardImageMetric[]>(() => metrics.map((metric) => {
-    if (metric === "focusTime") {
-      return { label: copy.focusTime, value: formatFocusTime(summary.totalFocusSeconds, language), accent: "tomato" };
+    if (metric === "PomoTime") {
+      return { label: copy.PomoTime, value: formatPomoTime(summary.totalPomoSeconds, language), accent: "tomato" };
     }
     if (metric === "sessions") {
-      return { label: copy.focusSessions, value: summary.completedFocusSessions.toLocaleString(locale), accent: "green" };
+      return { label: copy.PomoSessions, value: summary.completedPomoSessions.toLocaleString(locale), accent: "green" };
     }
     if (metric === "streak") {
       return {
@@ -158,7 +158,7 @@ export function StudyCard({
     period: periodLabel,
     generatedOn: fillTemplate(copy.generatedOn, { date: formatDateKey(todayKey, language, "long") }),
     weeklyProgress: copy.weeklyProgress,
-    noFocusActivity: copy.noFocusActivity,
+    noPomoActivity: copy.noPomoActivity,
     footerTagline: copy.footerTagline,
     dayLabels: summary.days.map((day) => new Intl.DateTimeFormat(locale, {
       weekday: "narrow",
@@ -368,7 +368,7 @@ export function StudyCard({
                 <fieldset>
                   <legend className="text-sm font-black">{copy.customizeLabel}</legend>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                    {(["focusTime", "sessions", "streak", "gold"] as const).map((metric) => {
+                    {(["PomoTime", "sessions", "streak", "gold"] as const).map((metric) => {
                       const unavailable = metric === "gold" && goldTomatoes === null;
                       const lastSelected = selection[metric] && availableMetricCount === 1;
                       return (
@@ -388,7 +388,7 @@ export function StudyCard({
                     <label htmlFor="study-card-share-text" className="text-sm font-black">{copy.postTextLabel}</label>
                     <button type="button" className="inline-flex items-center gap-1 text-xs font-black text-orange-700 hover:text-orange-600 dark:text-orange-300" onClick={() => setEditedShareText("")}><RotateCcw size={13} />{copy.resetText}</button>
                   </div>
-                  <textarea id="study-card-share-text" className="mt-2 min-h-40 w-full resize-y rounded-xl border border-neutral-200 bg-white p-3 text-sm leading-6 outline-none transition focus:border-orange-500 dark:border-neutral-800 dark:bg-neutral-900" value={shareText} onChange={(event) => setEditedShareText(event.target.value)} />
+                  <textarea id="study-card-share-text" className="mt-2 min-h-40 w-full resize-y rounded-xl border border-neutral-200 bg-white p-3 text-sm leading-6 outline-none transition Pomo:border-orange-500 dark:border-neutral-800 dark:bg-neutral-900" value={shareText} onChange={(event) => setEditedShareText(event.target.value)} />
                 </div>
 
                 <div>

@@ -1,51 +1,51 @@
-import type { FocusSessionRecord } from "./studyProgressCore";
+import type { PomoSessionRecord } from "./studyProgressCore";
 
-const EXPECTED_FOCUS_SESSION_DURATION_SECONDS = 25 * 60;
+const EXPECTED_Pomo_SESSION_DURATION_SECONDS = 25 * 60;
 
 export const GUEST_STUDY_STORAGE_KEY = "pomotm:study-sessions:v1";
 export const ACCOUNT_OUTBOX_PREFIX = "pomotm:study-session-outbox:v1:";
 export const STUDY_PENDING_PREFIX = "pomotm:study-session-pending:v1:";
 const MAX_STORED_SESSIONS = 50_000;
 
-type StoredSessions = { version: 1; sessions: FocusSessionRecord[] };
-type PendingFocusSession = {
+type StoredSessions = { version: 1; sessions: PomoSessionRecord[] };
+type PendingPomoSession = {
   version: 1;
   owner: "guest" | string;
-  session: FocusSessionRecord;
+  session: PomoSessionRecord;
 };
 
-const volatilePendingFocusSessions = new Map<string, PendingFocusSession>();
+const volatilePendingPomoSessions = new Map<string, PendingPomoSession>();
 
 export type StudyStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-export function isFocusSessionRecord(value: unknown): value is FocusSessionRecord {
+export function isPomoSessionRecord(value: unknown): value is PomoSessionRecord {
   if (!value || typeof value !== "object") return false;
-  const session = value as Partial<FocusSessionRecord>;
+  const session = value as Partial<PomoSessionRecord>;
   return typeof session.sessionId === "string"
     && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(session.sessionId)
     && typeof session.completedAt === "string"
     && Number.isFinite(Date.parse(session.completedAt))
-    && session.focusDurationSeconds === EXPECTED_FOCUS_SESSION_DURATION_SECONDS
+    && session.PomoDurationSeconds === EXPECTED_Pomo_SESSION_DURATION_SECONDS
     && session.completionStatus === "completed";
 }
 
-export function uniqueStudySessions(sessions: readonly FocusSessionRecord[]): FocusSessionRecord[] {
+export function uniqueStudySessions(sessions: readonly PomoSessionRecord[]): PomoSessionRecord[] {
   return [...new Map(sessions.map((session) => [session.sessionId, session])).values()].slice(-MAX_STORED_SESSIONS);
 }
 
-export function readStoredStudySessions(storage: StudyStorage, key: string): FocusSessionRecord[] {
+export function readStoredStudySessions(storage: StudyStorage, key: string): PomoSessionRecord[] {
   try {
     const value: unknown = JSON.parse(storage.getItem(key) ?? "null");
     if (!value || typeof value !== "object") return [];
     const stored = value as Partial<StoredSessions>;
     if (stored.version !== 1 || !Array.isArray(stored.sessions)) return [];
-    return uniqueStudySessions(stored.sessions.filter(isFocusSessionRecord));
+    return uniqueStudySessions(stored.sessions.filter(isPomoSessionRecord));
   } catch {
     return [];
   }
 }
 
-export function writeStoredStudySessions(storage: StudyStorage, key: string, sessions: readonly FocusSessionRecord[]): void {
+export function writeStoredStudySessions(storage: StudyStorage, key: string, sessions: readonly PomoSessionRecord[]): void {
   const value = { version: 1, sessions: uniqueStudySessions(sessions) } satisfies StoredSessions;
   storage.setItem(key, JSON.stringify(value));
   const verified = readStoredStudySessions(storage, key);
@@ -63,53 +63,53 @@ function pendingKey(ownerHash: string | null, sessionId: string): string {
   return `${STUDY_PENDING_PREFIX}${pendingOwner(ownerHash)}:${sessionId}`;
 }
 
-function readPendingFocusSession(storage: StudyStorage, key: string): PendingFocusSession | null {
+function readPendingPomoSession(storage: StudyStorage, key: string): PendingPomoSession | null {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(key) ?? "null");
     if (!parsed || typeof parsed !== "object") return null;
-    const value = parsed as Partial<PendingFocusSession>;
-    if (value.version !== 1 || typeof value.owner !== "string" || !isFocusSessionRecord(value.session)) return null;
-    return value as PendingFocusSession;
+    const value = parsed as Partial<PendingPomoSession>;
+    if (value.version !== 1 || typeof value.owner !== "string" || !isPomoSessionRecord(value.session)) return null;
+    return value as PendingPomoSession;
   } catch {
     return null;
   }
 }
 
-export function stagePendingFocusSession(
+export function stagePendingPomoSession(
   storage: StudyStorage,
   ownerHash: string | null,
-  session: FocusSessionRecord,
+  session: PomoSessionRecord,
 ): void {
   const key = pendingKey(ownerHash, session.sessionId);
-  const value: PendingFocusSession = { version: 1, owner: pendingOwner(ownerHash), session };
+  const value: PendingPomoSession = { version: 1, owner: pendingOwner(ownerHash), session };
   try {
     storage.setItem(key, JSON.stringify(value));
-    const verified = readPendingFocusSession(storage, key);
+    const verified = readPendingPomoSession(storage, key);
     if (!verified || verified.owner !== value.owner || JSON.stringify(verified.session) !== JSON.stringify(session)) {
-      throw new Error("Pending focus session could not be verified.");
+      throw new Error("Pending Pomo session could not be verified.");
     }
-    volatilePendingFocusSessions.delete(key);
+    volatilePendingPomoSessions.delete(key);
   } catch (error) {
-    volatilePendingFocusSessions.set(key, value);
+    volatilePendingPomoSessions.set(key, value);
     throw error;
   }
 }
 
-export function drainPendingFocusSessions(
+export function drainPendingPomoSessions(
   storage: StudyStorage,
   ownerHash: string | null,
   destinationKey: string,
-): FocusSessionRecord[] {
+): PomoSessionRecord[] {
   const owner = pendingOwner(ownerHash);
   const prefix = `${STUDY_PENDING_PREFIX}${owner}:`;
-  for (const [key, value] of volatilePendingFocusSessions) {
+  for (const [key, value] of volatilePendingPomoSessions) {
     if (!key.startsWith(prefix)) continue;
     storage.setItem(key, JSON.stringify(value));
-    const verified = readPendingFocusSession(storage, key);
+    const verified = readPendingPomoSession(storage, key);
     if (!verified || JSON.stringify(verified) !== JSON.stringify(value)) {
-      throw new Error("Pending focus session recovery could not be verified.");
+      throw new Error("Pending Pomo session recovery could not be verified.");
     }
-    volatilePendingFocusSessions.delete(key);
+    volatilePendingPomoSessions.delete(key);
   }
   const keys: string[] = [];
   for (let index = 0; index < storage.length; index += 1) {
@@ -117,8 +117,8 @@ export function drainPendingFocusSessions(
     if (key?.startsWith(prefix)) keys.push(key);
   }
   const pending = keys
-    .map((key) => ({ key, value: readPendingFocusSession(storage, key) }))
-    .filter((entry): entry is { key: string; value: PendingFocusSession } => entry.value?.owner === owner);
+    .map((key) => ({ key, value: readPendingPomoSession(storage, key) }))
+    .filter((entry): entry is { key: string; value: PendingPomoSession } => entry.value?.owner === owner);
   if (pending.length === 0) return readStoredStudySessions(storage, destinationKey);
 
   const sessions = uniqueStudySessions([

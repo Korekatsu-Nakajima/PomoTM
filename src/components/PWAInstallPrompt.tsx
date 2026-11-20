@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Download, X } from "lucide-react";
+import { useStoredLanguage } from "@/hooks/useStoredLanguage";
+import { translations } from "@/utils/translations";
 
 type BeforeInstallPromptChoice = {
   outcome: "accepted" | "dismissed";
@@ -45,6 +47,8 @@ const rememberDismissal = () => {
 };
 
 export function PWAInstallPrompt() {
+  const language = useStoredLanguage();
+  const copy = translations[language].pwaInstall;
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [visible, setVisible] = useState(false);
   const [prompting, setPrompting] = useState(false);
@@ -104,7 +108,7 @@ export function PWAInstallPrompt() {
     >
       <button
         type="button"
-        aria-label="インストール案内を閉じる"
+        aria-label={copy.close}
         className="absolute right-2 top-2 inline-flex size-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-white/10 hover:text-white"
         onClick={closePrompt}
       >
@@ -116,10 +120,10 @@ export function PWAInstallPrompt() {
         </div>
         <div className="min-w-0">
           <h2 id="pwa-install-title" className="text-sm font-black sm:text-base">
-            アプリ化（ホーム画面に追加）しますか？
+            {copy.title}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-300 sm:text-sm">
-            PomoTMをホーム画面からすぐに開けるようになります。
+            {copy.description}
           </p>
         </div>
       </div>
@@ -129,7 +133,7 @@ export function PWAInstallPrompt() {
           className="rounded-full px-4 py-2 text-xs font-bold text-slate-300 transition hover:bg-white/10 hover:text-white sm:text-sm"
           onClick={closePrompt}
         >
-          後で
+          {copy.later}
         </button>
         <button
           type="button"
@@ -138,7 +142,7 @@ export function PWAInstallPrompt() {
           onClick={installApp}
         >
           <Download size={16} aria-hidden="true" />
-          {prompting ? "確認中…" : "アプリをインストールする"}
+          {prompting ? copy.prompting : copy.install}
         </button>
       </div>
     </aside>

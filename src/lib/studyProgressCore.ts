@@ -1,28 +1,28 @@
-export const FOCUS_SESSION_DURATION_SECONDS = 25 * 60;
+export const Pomo_SESSION_DURATION_SECONDS = 25 * 60;
 
-export type FocusSessionRecord = {
+export type PomoSessionRecord = {
   sessionId: string;
   completedAt: string;
-  focusDurationSeconds: typeof FOCUS_SESSION_DURATION_SECONDS;
+  PomoDurationSeconds: typeof Pomo_SESSION_DURATION_SECONDS;
   completionStatus: "completed";
 };
 
 export type StudyDailyRecord = {
   date: string;
-  focusSessions: number;
-  focusSeconds: number;
+  PomoSessions: number;
+  PomoSeconds: number;
 };
 
 export type StudyHourlyRecord = {
   date: string;
   hour: number;
-  focusSessions: number;
-  focusSeconds: number;
+  PomoSessions: number;
+  PomoSeconds: number;
 };
 
 export type StudySummary = {
-  totalFocusSessions: number;
-  totalFocusSeconds: number;
+  totalPomoSessions: number;
+  totalPomoSeconds: number;
   activeStudyDays: number;
   currentStreak: number;
   longestStreak: number;
@@ -123,7 +123,7 @@ export function calculateStreaks(dateKeys: Iterable<string>, todayKey: string): 
 }
 
 export function aggregateStudySessions(
-  sessions: readonly FocusSessionRecord[],
+  sessions: readonly PomoSessionRecord[],
   timeZone: string,
   now: Date = new Date(),
 ): StudyProgressData {
@@ -135,14 +135,14 @@ export function aggregateStudySessions(
   for (const session of sessions) {
     if (seenSessionIds.has(session.sessionId)
       || session.completionStatus !== "completed"
-      || session.focusDurationSeconds !== FOCUS_SESSION_DURATION_SECONDS) continue;
+      || session.PomoDurationSeconds !== Pomo_SESSION_DURATION_SECONDS) continue;
     const completedAt = new Date(session.completedAt);
     if (!Number.isFinite(completedAt.getTime()) || completedAt.getTime() > now.getTime()) continue;
     seenSessionIds.add(session.sessionId);
     const date = dateKeyInTimeZone(completedAt, timeZone);
-    const current = dailyMap.get(date) ?? { date, focusSessions: 0, focusSeconds: 0 };
-    current.focusSessions += 1;
-    current.focusSeconds += session.focusDurationSeconds;
+    const current = dailyMap.get(date) ?? { date, PomoSessions: 0, PomoSeconds: 0 };
+    current.PomoSessions += 1;
+    current.PomoSeconds += session.PomoDurationSeconds;
     dailyMap.set(date, current);
 
     const hour = hourInTimeZone(completedAt, timeZone);
@@ -150,11 +150,11 @@ export function aggregateStudySessions(
     const hourly = hourlyMap.get(hourlyKey) ?? {
       date,
       hour,
-      focusSessions: 0,
-      focusSeconds: 0,
+      PomoSessions: 0,
+      PomoSeconds: 0,
     };
-    hourly.focusSessions += 1;
-    hourly.focusSeconds += session.focusDurationSeconds;
+    hourly.PomoSessions += 1;
+    hourly.PomoSeconds += session.PomoDurationSeconds;
     hourlyMap.set(hourlyKey, hourly);
   }
 
@@ -175,10 +175,10 @@ export function summarizeStudyDaily(
   const todayKey = dateKeyInTimeZone(now, timeZone);
   const daily = dailyRecords
     .filter((entry) => DATE_KEY_PATTERN.test(entry.date)
-      && Number.isSafeInteger(entry.focusSessions)
-      && entry.focusSessions >= 0
-      && Number.isSafeInteger(entry.focusSeconds)
-      && entry.focusSeconds >= 0
+      && Number.isSafeInteger(entry.PomoSessions)
+      && entry.PomoSessions >= 0
+      && Number.isSafeInteger(entry.PomoSeconds)
+      && entry.PomoSeconds >= 0
       && entry.date <= todayKey)
     .map((entry) => ({ ...entry }))
     .sort((first, second) => first.date.localeCompare(second.date));
@@ -189,10 +189,10 @@ export function summarizeStudyDaily(
       && Number.isInteger(entry.hour)
       && entry.hour >= 0
       && entry.hour <= 23
-      && Number.isSafeInteger(entry.focusSessions)
-      && entry.focusSessions >= 0
-      && Number.isSafeInteger(entry.focusSeconds)
-      && entry.focusSeconds >= 0)
+      && Number.isSafeInteger(entry.PomoSessions)
+      && entry.PomoSessions >= 0
+      && Number.isSafeInteger(entry.PomoSeconds)
+      && entry.PomoSeconds >= 0)
     .map((entry) => ({ ...entry }))
     .sort((first, second) => first.date.localeCompare(second.date) || first.hour - second.hour);
   return {
@@ -200,8 +200,8 @@ export function summarizeStudyDaily(
     daily,
     hourly,
     summary: {
-      totalFocusSessions: daily.reduce((total, entry) => total + entry.focusSessions, 0),
-      totalFocusSeconds: daily.reduce((total, entry) => total + entry.focusSeconds, 0),
+      totalPomoSessions: daily.reduce((total, entry) => total + entry.PomoSessions, 0),
+      totalPomoSeconds: daily.reduce((total, entry) => total + entry.PomoSeconds, 0),
       activeStudyDays: daily.length,
       ...streaks,
     },

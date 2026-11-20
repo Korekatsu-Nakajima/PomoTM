@@ -30,8 +30,8 @@ const copy = {
     description: "Confirm the destination. Signing in does not move history until you approve this import.",
     account: "Destination account",
     uid: "Firebase UID (confirmation)",
-    sessions: "Focus completions",
-    total: "Total focus time",
+    sessions: "Pomo completions",
+    total: "Total Pomo time",
     import: "Import to this account",
     retry: "Retry import",
     later: "Not now",
@@ -91,7 +91,7 @@ export function GuestStudyImportModal({ progress }: { progress: StudyProgressSta
           <div className="flex justify-between gap-4"><dt className="text-neutral-400">{text.account}</dt><dd className="min-w-0 truncate font-bold">{request.accountLabel}</dd></div>
           <div className="flex justify-between gap-4"><dt className="text-neutral-400">{text.uid}</dt><dd className="font-mono font-bold">{request.uidHint}</dd></div>
           <div className="flex justify-between gap-4"><dt className="text-neutral-400">{text.sessions}</dt><dd className="font-bold">{text.sessionCount(request.sessionCount)}</dd></div>
-          <div className="flex justify-between gap-4"><dt className="text-neutral-400">{text.total}</dt><dd className="font-bold">{text.minutes(Math.round(request.totalFocusSeconds / 60))}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="text-neutral-400">{text.total}</dt><dd className="font-bold">{text.minutes(Math.round(request.totalPomoSeconds / 60))}</dd></div>
         </dl>
 
         {(failed || blocked) && <p className="mt-4 flex gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100" role="alert"><AlertTriangle className="mt-0.5 shrink-0" size={18} />{blocked ? text.blocked : text.failed}</p>}

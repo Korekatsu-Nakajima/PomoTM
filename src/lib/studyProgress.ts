@@ -4,9 +4,9 @@ import { getToken as getAppCheckToken } from "firebase/app-check";
 import type { User } from "firebase/auth";
 import { appCheck } from "@/lib/firebase";
 import {
-  FOCUS_SESSION_DURATION_SECONDS,
+  Pomo_SESSION_DURATION_SECONDS,
   isValidIanaTimeZone,
-  type FocusSessionRecord,
+  type PomoSessionRecord,
   type StudyDailyRecord,
   type StudyHourlyRecord,
   type StudyProgressData,
@@ -33,7 +33,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isSummary(value: unknown): value is StudySummary {
   if (!isRecord(value)) return false;
-  return ["totalFocusSessions", "totalFocusSeconds", "activeStudyDays", "currentStreak", "longestStreak"]
+  return ["totalPomoSessions", "totalPomoSeconds", "activeStudyDays", "currentStreak", "longestStreak"]
     .every((key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0);
 }
 
@@ -41,10 +41,10 @@ function isDailyRecord(value: unknown): value is StudyDailyRecord {
   return isRecord(value)
     && typeof value.date === "string"
     && /^\d{4}-\d{2}-\d{2}$/.test(value.date)
-    && Number.isSafeInteger(value.focusSessions)
-    && Number(value.focusSessions) >= 0
-    && Number.isSafeInteger(value.focusSeconds)
-    && Number(value.focusSeconds) >= 0;
+    && Number.isSafeInteger(value.PomoSessions)
+    && Number(value.PomoSessions) >= 0
+    && Number.isSafeInteger(value.PomoSeconds)
+    && Number(value.PomoSeconds) >= 0;
 }
 
 function isHourlyRecord(value: unknown): value is StudyHourlyRecord {
@@ -54,10 +54,10 @@ function isHourlyRecord(value: unknown): value is StudyHourlyRecord {
     && Number.isInteger(value.hour)
     && Number(value.hour) >= 0
     && Number(value.hour) <= 23
-    && Number.isSafeInteger(value.focusSessions)
-    && Number(value.focusSessions) >= 0
-    && Number.isSafeInteger(value.focusSeconds)
-    && Number(value.focusSeconds) >= 0;
+    && Number.isSafeInteger(value.PomoSessions)
+    && Number(value.PomoSessions) >= 0
+    && Number.isSafeInteger(value.PomoSeconds)
+    && Number(value.PomoSeconds) >= 0;
 }
 
 function parseProgressData(value: unknown): StudyProgressData {
@@ -110,11 +110,11 @@ async function readError(response: Response): Promise<StudyProgressApiError> {
   );
 }
 
-export function createFocusSessionRecord(): FocusSessionRecord {
+export function createPomoSessionRecord(): PomoSessionRecord {
   return {
     sessionId: crypto.randomUUID(),
     completedAt: new Date().toISOString(),
-    focusDurationSeconds: FOCUS_SESSION_DURATION_SECONDS,
+    PomoDurationSeconds: Pomo_SESSION_DURATION_SECONDS,
     completionStatus: "completed",
   };
 }
@@ -133,10 +133,10 @@ export async function fetchAccountStudyProgress(
   return parseProgressData(await response.json());
 }
 
-export async function appendAccountFocusSessions(
+export async function appendAccountPomoSessions(
   user: User,
   browserTimeZone: string,
-  sessions: readonly FocusSessionRecord[],
+  sessions: readonly PomoSessionRecord[],
 ): Promise<{ timeZone: string; accepted: number; verifiedSessionIds: string[] }> {
   if (sessions.length < 1 || sessions.length > 100) {
     throw new StudyProgressApiError("invalid_study_sessions", "Study session batch size is invalid.");

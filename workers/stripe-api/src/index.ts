@@ -1,8 +1,8 @@
 import {
   aggregateStudySessions,
-  FOCUS_SESSION_DURATION_SECONDS,
+  Pomo_SESSION_DURATION_SECONDS,
   isValidIanaTimeZone,
-  type FocusSessionRecord,
+  type PomoSessionRecord,
 } from "../../../src/lib/studyProgressCore";
 import { verifyStripeSignature } from "./stripeSignature";
 import { verifyStoredStudySessions } from "./studyVerification";
@@ -138,7 +138,7 @@ type GameDataRow = {
 type StudySessionRow = {
   session_id: string;
   completed_at: string;
-  focus_duration_seconds: number;
+  Pomo_duration_seconds: number;
   completion_status: "completed";
 };
 
@@ -583,13 +583,13 @@ async function ensureStudyTimeZone(
   return stored.study_time_zone;
 }
 
-function isStudySessionInput(value: unknown): value is FocusSessionRecord {
+function isStudySessionInput(value: unknown): value is PomoSessionRecord {
   if (!isRecord(value)
-    || !hasExactKeys(value, ["sessionId", "completedAt", "focusDurationSeconds", "completionStatus"])
+    || !hasExactKeys(value, ["sessionId", "completedAt", "PomoDurationSeconds", "completionStatus"])
     || typeof value.sessionId !== "string"
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.sessionId)
     || typeof value.completedAt !== "string"
-    || value.focusDurationSeconds !== FOCUS_SESSION_DURATION_SECONDS
+    || value.PomoDurationSeconds !== Pomo_SESSION_DURATION_SECONDS
     || value.completionStatus !== "completed") {
     return false;
   }
@@ -600,7 +600,7 @@ function isStudySessionInput(value: unknown): value is FocusSessionRecord {
     && completedAt <= Date.now() + FUTURE_STUDY_COMPLETION_TOLERANCE_MS;
 }
 
-async function readStudySessionBody(request: Request): Promise<FocusSessionRecord[]> {
+async function readStudySessionBody(request: Request): Promise<PomoSessionRecord[]> {
   if (request.headers.get("Content-Type")?.split(";", 1)[0] !== "application/json") {
     throw new HttpError(415, "unsupported_media_type", "Content-Type must be application/json.");
   }
@@ -633,15 +633,15 @@ async function handleStudyProgressRead(request: Request, env: Env, origin: strin
   await upsertUser(database, user);
   const timeZone = await ensureStudyTimeZone(database, user.uid, browserTimeZone);
   const result = await database.prepare(`
-    SELECT session_id, completed_at, focus_duration_seconds, completion_status
-    FROM focus_sessions
+    SELECT session_id, completed_at, Pomo_duration_seconds, completion_status
+    FROM Pomo_sessions
     WHERE user_id = ? AND completion_status = 'completed'
     ORDER BY completed_at ASC, session_id ASC
   `).bind(user.uid).all<StudySessionRow>();
-  const sessions: FocusSessionRecord[] = result.results.map((row) => ({
+  const sessions: PomoSessionRecord[] = result.results.map((row) => ({
     sessionId: row.session_id,
     completedAt: row.completed_at,
-    focusDurationSeconds: FOCUS_SESSION_DURATION_SECONDS,
+    PomoDurationSeconds: Pomo_SESSION_DURATION_SECONDS,
     completionStatus: row.completion_status,
   }));
   return jsonResponse(aggregateStudySessions(sessions, timeZone), 200, origin);
@@ -655,8 +655,8 @@ async function handleStudySessionAppend(request: Request, env: Env, origin: stri
   await upsertUser(database, user);
   const timeZone = await ensureStudyTimeZone(database, user.uid, browserTimeZone);
   const results = await database.batch(sessions.map((session) => database.prepare(`
-    INSERT INTO focus_sessions (
-      user_id, session_id, completed_at, focus_duration_seconds,
+    INSERT INTO Pomo_sessions (
+      user_id, session_id, completed_at, Pomo_duration_seconds,
       completion_status, created_at
     ) VALUES (?, ?, ?, ?, 'completed', CURRENT_TIMESTAMP)
     ON CONFLICT(user_id, session_id) DO NOTHING
@@ -664,7 +664,7 @@ async function handleStudySessionAppend(request: Request, env: Env, origin: stri
     user.uid,
     session.sessionId,
     session.completedAt,
-    session.focusDurationSeconds,
+    session.PomoDurationSeconds,
   )));
   const accepted = results.reduce((total, result) => total + (result.meta?.changes ?? 0), 0);
   const verifiedSessionIds = await verifyStoredStudySessions(database, user.uid, sessions);

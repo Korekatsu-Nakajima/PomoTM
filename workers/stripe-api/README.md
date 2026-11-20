@@ -34,7 +34,7 @@ Set the static app build variable `NEXT_PUBLIC_PREMIUM_API_BASE_URL` to the depl
 
 `migrations/0002_game_progress.sql` added the UID-owned, revision-protected `game_progress` table required by `/game-data` and `/game-data/claim`. It was applied and read-only verified on 2026-10-22 JST; exact live classification remains in the canonical infrastructure record.
 
-`migrations/0003_study_progress.sql` proposes nullable `users.study_time_zone`, UID-owned `focus_sessions`, a composite `(user_id, session_id)` primary key, and `(user_id, completed_at)` index. It is unapplied and the Study routes are not deployed to Production as of 2026-11-06. Do not deploy this Worker or the Study frontend until the live schema has been rechecked, the migration has explicit write authorization, the exact file has been applied, and the resulting column/table/index/constraints have been reverified read-only.
+`migrations/0003_study_progress.sql` defines nullable `users.study_time_zone`, UID-owned Study sessions, a composite `(user_id, session_id)` primary key, and a `(user_id, completed_at)` index. The canonical infrastructure record documents that the SHA-256-reviewed migration was applied and read-only verified on 2026-11-17 JST, followed by the backend-first Study API and frontend release. Do not reapply this migration. Production schema facts, current deployment evidence, and the remaining authenticated-E2E gap are maintained only in the canonical infrastructure record; this repository file is not proof of current live state.
 
 ## Authenticated game-data API
 
@@ -48,7 +48,7 @@ Set the static app build variable `NEXT_PUBLIC_PREMIUM_API_BASE_URL` to the depl
 ## Authenticated Study API
 
 - `GET /study-progress` returns only the authenticated user's account time zone, daily aggregates, and report totals.
-- `POST /study-sessions` appends at most 100 completed 25-minute Focus sessions. `(user_id, session_id)` prevents double registration during retries and Guest import.
+- `POST /study-sessions` appends at most 100 completed 25-minute Pomo sessions. `(user_id, session_id)` prevents double registration during retries and Guest import.
 - The client never supplies a UID. The Worker derives ownership from the verified Firebase ID token and also requires App Check and an exact allowed Origin.
 - The first valid browser IANA zone initializes `users.study_time_zone` only while it is NULL. Later devices read the saved zone and cannot overwrite it through these endpoints.
 - Completion times remain canonical UTC ISO-8601. Calendar and streak calculations use `Intl.DateTimeFormat` with the stored IANA zone so DST is respected; fixed offsets are not used.

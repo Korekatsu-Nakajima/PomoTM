@@ -1,9 +1,9 @@
 export const CONFIG = {
-  durations: { focus: 25 * 60, break: 5 * 60 },
-  focusDropDelay: { min: 5_000, max: 10_000 },
+  durations: { Pomo: 25 * 60, break: 5 * 60 },
+  PomoDropDelay: { min: 5_000, max: 10_000 },
   debugDropInterval: 1_000,
   goldenChance: 0.01,
-  storageKey: "tomato-focus:v1",
+  storageKey: "tomato-Pomo:v1",
   maxRestoredBodies: 80,
   tomatoImageUrl: "",
   world: {

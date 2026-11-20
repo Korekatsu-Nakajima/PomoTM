@@ -186,14 +186,14 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
     };
 
     const intervalId = window.setInterval(() => void refreshVerificationState(), 5000);
-    window.addEventListener("focus", refreshVerificationState);
+    window.addEventListener("Pomo", refreshVerificationState);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     void refreshVerificationState();
 
     return () => {
       disposed = true;
       window.clearInterval(intervalId);
-      window.removeEventListener("focus", refreshVerificationState);
+      window.removeEventListener("Pomo", refreshVerificationState);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, [awaitingVerificationInSession, isOpen]);
@@ -411,8 +411,8 @@ export function AuthModal({ isOpen, onClose, isBreak, language }: AuthModalProps
     ? "border-neutral-300 bg-white text-neutral-950"
     : "border-neutral-700 bg-neutral-900 text-white";
   const inputClass = isBreak
-    ? "border-neutral-300 bg-neutral-50 text-neutral-950 placeholder:text-neutral-400 focus:border-emerald-500"
-    : "border-neutral-700 bg-neutral-950 text-white placeholder:text-neutral-500 focus:border-red-400";
+    ? "border-neutral-300 bg-neutral-50 text-neutral-950 placeholder:text-neutral-400 Pomo:border-emerald-500"
+    : "border-neutral-700 bg-neutral-950 text-white placeholder:text-neutral-500 Pomo:border-red-400";
   const secondaryButtonClass = isBreak
     ? "border-neutral-300 bg-neutral-100 text-neutral-800 hover:bg-neutral-200"
     : "border-neutral-700 bg-neutral-800 text-neutral-100 hover:bg-neutral-700";

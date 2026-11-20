@@ -26,7 +26,7 @@ function initialLanguage(): Language {
   }
 }
 
-function formatFocusTime(seconds: number, language: Language): string {
+function formatPomoTime(seconds: number, language: Language): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (language === "ja") return hours > 0 ? `${hours}時間 ${minutes}分` : `${minutes}分`;
@@ -96,8 +96,8 @@ export default function StudyPage() {
     return {
       start,
       end,
-      sessions: records.reduce((total, entry) => total + entry.focusSessions, 0),
-      seconds: records.reduce((total, entry) => total + entry.focusSeconds, 0),
+      sessions: records.reduce((total, entry) => total + entry.PomoSessions, 0),
+      seconds: records.reduce((total, entry) => total + entry.PomoSeconds, 0),
     };
   }, [period, progress.daily, selectedDate]);
 
@@ -181,12 +181,12 @@ export default function StudyPage() {
               </div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <article className="rounded-2xl bg-neutral-100 p-4 dark:bg-neutral-950">
-                  <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400"><CalendarRange size={16} className="text-red-500" />{t.study.focusSessions}</p>
+                  <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400"><CalendarRange size={16} className="text-red-500" />{t.study.PomoSessions}</p>
                   <p className="mt-2 text-2xl font-black tabular-nums">{selectedPeriod.sessions.toLocaleString(locale)} {t.study.sessionsUnit}</p>
                 </article>
                 <article className="rounded-2xl bg-neutral-100 p-4 dark:bg-neutral-950">
-                  <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400"><Clock3 size={16} className="text-red-500" />{t.study.focusTime}</p>
-                  <p className="mt-2 text-2xl font-black tabular-nums">{formatFocusTime(selectedPeriod.seconds, language)}</p>
+                  <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400"><Clock3 size={16} className="text-red-500" />{t.study.PomoTime}</p>
+                  <p className="mt-2 text-2xl font-black tabular-nums">{formatPomoTime(selectedPeriod.seconds, language)}</p>
                 </article>
               </div>
               {selectedPeriod.sessions === 0 && <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">{t.study.noActivity}</p>}

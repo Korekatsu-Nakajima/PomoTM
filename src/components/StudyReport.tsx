@@ -9,7 +9,7 @@ type StudyReportProps = {
   copy: TranslationDictionary["study"];
 };
 
-function formatFocusTime(seconds: number, language: Language): string {
+function formatPomoTime(seconds: number, language: Language): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (language === "ja") return hours > 0 ? `${hours}時間 ${minutes}分` : `${minutes}分`;
@@ -20,8 +20,8 @@ export function StudyReport({ summary, goldTomatoes, language, copy }: StudyRepo
   const locale = language === "ja" ? "ja-JP" : "en-US";
   const cards = [
     { label: copy.currentStreak, value: `${summary.currentStreak.toLocaleString(locale)} ${copy.daysUnit}`, icon: Flame },
-    { label: copy.totalFocusSessions, value: summary.totalFocusSessions.toLocaleString(locale), icon: History },
-    { label: copy.totalFocusTime, value: formatFocusTime(summary.totalFocusSeconds, language), icon: Clock3 },
+    { label: copy.totalPomoSessions, value: summary.totalPomoSessions.toLocaleString(locale), icon: History },
+    { label: copy.totalPomoTime, value: formatPomoTime(summary.totalPomoSeconds, language), icon: Clock3 },
     { label: copy.goldTomatoes, value: goldTomatoes === null ? "—" : goldTomatoes.toLocaleString(locale), icon: Sparkles },
   ];
 

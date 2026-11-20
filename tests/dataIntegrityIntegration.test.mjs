@@ -6,9 +6,9 @@ import { commitGameSnapshot, readCommittedGameSnapshotForOwner } from "../src/li
 import { executeStudyImport, createStudyImportTransaction, retainUnimportedSessions } from "../src/lib/studyImport.ts";
 import {
   ACCOUNT_OUTBOX_PREFIX,
-  drainPendingFocusSessions,
+  drainPendingPomoSessions,
   GUEST_STUDY_STORAGE_KEY,
-  stagePendingFocusSession,
+  stagePendingPomoSession,
 } from "../src/lib/studyPersistence.ts";
 
 class MemoryStorage {
@@ -24,7 +24,7 @@ function studySession(index) {
   return {
     sessionId: `00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`,
     completedAt: new Date(Date.UTC(2026, 10, 9, 0, index)).toISOString(),
-    focusDurationSeconds: 1500,
+    PomoDurationSeconds: 1500,
     completionStatus: "completed",
   };
 }
@@ -56,37 +56,37 @@ function serialLocks() {
   };
 }
 
-test("F-01 x F-03: durable Focus journal survives fail-closed locking and drains under Web Locks", async () => {
+test("F-01 x F-03: durable Pomo journal survives fail-closed locking and drains under Web Locks", async () => {
   const storage = new MemoryStorage();
   const owner = "a".repeat(64);
-  stagePendingFocusSession(storage, owner, studySession(1));
+  stagePendingPomoSession(storage, owner, studySession(1));
   await assert.rejects(
     withExclusiveBrowserLock("study-storage", async () => undefined, { locks: null }),
     /Web Locks API is required/,
   );
 
   const outbox = await withExclusiveBrowserLock("study-storage", async () => (
-    drainPendingFocusSessions(storage, owner, `${ACCOUNT_OUTBOX_PREFIX}${owner}`)
+    drainPendingPomoSessions(storage, owner, `${ACCOUNT_OUTBOX_PREFIX}${owner}`)
   ), { locks: serialLocks() });
   assert.deepEqual(outbox, [studySession(1)]);
 });
 
-test("F-01 x F-04: verified import cleanup preserves a Focus session added after the snapshot", async () => {
+test("F-01 x F-04: verified import cleanup preserves a Pomo session added after the snapshot", async () => {
   const storage = new MemoryStorage();
   const imported = studySession(1);
   const later = studySession(2);
-  stagePendingFocusSession(storage, null, imported);
-  const snapshot = drainPendingFocusSessions(storage, null, GUEST_STUDY_STORAGE_KEY);
+  stagePendingPomoSession(storage, null, imported);
+  const snapshot = drainPendingPomoSessions(storage, null, GUEST_STUDY_STORAGE_KEY);
   const transaction = createStudyImportTransaction("a".repeat(64), "UTC", snapshot);
   await executeStudyImport(transaction, {
     targetOwnerHash: transaction.targetOwnerHash,
     isTargetCurrent: () => true,
     upload: async (chunk) => ({ verifiedSessionIds: chunk.map((entry) => entry.sessionId) }),
-    verify: async () => ({ timeZone: "UTC", daily: [], summary: { totalFocusSessions: 1, totalFocusSeconds: 1500, activeStudyDays: 1, currentStreak: 1, longestStreak: 1 } }),
+    verify: async () => ({ timeZone: "UTC", daily: [], summary: { totalPomoSessions: 1, totalPomoSeconds: 1500, activeStudyDays: 1, currentStreak: 1, longestStreak: 1 } }),
     persist: () => undefined,
   });
-  stagePendingFocusSession(storage, null, later);
-  const currentGuest = drainPendingFocusSessions(storage, null, GUEST_STUDY_STORAGE_KEY);
+  stagePendingPomoSession(storage, null, later);
+  const currentGuest = drainPendingPomoSessions(storage, null, GUEST_STUDY_STORAGE_KEY);
   assert.deepEqual(retainUnimportedSessions(currentGuest, new Set(snapshot.map((entry) => entry.sessionId))), [later]);
 });
 

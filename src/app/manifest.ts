@@ -4,9 +4,9 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "PomoTM - トマトポモドーロタイマー",
+    name: "PomoTM — Gamified Pomodoro Study Timer",
     short_name: "PomoTM",
-    description: "トマトが積み上がる勉強・作業用ポモドーロタイマー",
+    description: "A playful Pomodoro study timer where tomatoes pile up as you focus.",
     start_url: "/",
     display: "standalone",
     background_color: "#0f172a",

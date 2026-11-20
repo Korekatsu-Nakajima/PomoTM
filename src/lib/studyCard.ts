@@ -8,25 +8,25 @@ function shiftStudyCardDateKey(dateKey: string, days: number): string {
 
 export type StudyCardFormat = "square" | "portrait" | "story";
 
-export type StudyCardMetric = "focusTime" | "sessions" | "streak" | "gold";
+export type StudyCardMetric = "PomoTime" | "sessions" | "streak" | "gold";
 
 export type StudyCardMetricSelection = Record<StudyCardMetric, boolean>;
 
 export type StudyCardDay = {
   date: string;
-  focusSessions: number;
-  focusSeconds: number;
+  PomoSessions: number;
+  PomoSeconds: number;
 };
 
 export type StudyCardSummary = {
   startDate: string;
   endDate: string;
-  totalFocusSeconds: number;
-  completedFocusSessions: number;
+  totalPomoSeconds: number;
+  completedPomoSessions: number;
   currentStreak: number;
   goldTomatoes: number | null;
   activeStudyDays: number;
-  dailyAverageFocusSeconds: number;
+  dailyAveragePomoSeconds: number;
   days: StudyCardDay[];
 };
 
@@ -41,7 +41,7 @@ export const STUDY_CARD_FORMATS: Record<StudyCardFormat, {
 };
 
 export const DEFAULT_STUDY_CARD_METRICS: StudyCardMetricSelection = {
-  focusTime: true,
+  PomoTime: true,
   sessions: true,
   streak: true,
   gold: true,
@@ -64,22 +64,22 @@ export function buildStudyCardSummary(
     const entry = dailyByDate.get(date);
     return {
       date,
-      focusSessions: entry?.focusSessions ?? 0,
-      focusSeconds: entry?.focusSeconds ?? 0,
+      PomoSessions: entry?.PomoSessions ?? 0,
+      PomoSeconds: entry?.PomoSeconds ?? 0,
     };
   });
-  const totalFocusSeconds = days.reduce((total, entry) => total + entry.focusSeconds, 0);
-  const completedFocusSessions = days.reduce((total, entry) => total + entry.focusSessions, 0);
+  const totalPomoSeconds = days.reduce((total, entry) => total + entry.PomoSeconds, 0);
+  const completedPomoSessions = days.reduce((total, entry) => total + entry.PomoSessions, 0);
 
   return {
     startDate,
     endDate: todayKey,
-    totalFocusSeconds,
-    completedFocusSessions,
+    totalPomoSeconds,
+    completedPomoSessions,
     currentStreak,
     goldTomatoes,
-    activeStudyDays: days.filter((entry) => entry.focusSessions > 0).length,
-    dailyAverageFocusSeconds: Math.round(totalFocusSeconds / 7),
+    activeStudyDays: days.filter((entry) => entry.PomoSessions > 0).length,
+    dailyAveragePomoSeconds: Math.round(totalPomoSeconds / 7),
     days,
   };
 }
@@ -88,6 +88,6 @@ export function selectedStudyCardMetrics(
   selection: StudyCardMetricSelection,
   goldTomatoes: number | null,
 ): StudyCardMetric[] {
-  const metrics: StudyCardMetric[] = ["focusTime", "sessions", "streak", "gold"];
+  const metrics: StudyCardMetric[] = ["PomoTime", "sessions", "streak", "gold"];
   return metrics.filter((metric) => selection[metric] && (metric !== "gold" || goldTomatoes !== null));
 }
