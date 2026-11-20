@@ -19,6 +19,7 @@ PomoTM（Tomato Focus）は、25分のFocusと5分のBreakを、Matter.jsで積�
 - Standardの疑似Reward Video経路と、PremiumのReward VideoなしBonus Break自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
 - 25分Focus完了だけを記録するStudy Progress、Home累計／Current Streak／現在所持Gold、`/study`の4指標Report／月間heatmap／期間集計、Premium向けAdvanced Study Insights（日・週・月trend、期間比較、曜日・時間帯傾向、継続状況、Personal Records）。時間帯分析は既存UTC完了時刻をIANA timezone／DST対応で集計し、新しいDB tableやmigrationを必要としません。Advanced InsightsとPremium Timer Presetsは2026-11-19 JSTにbackend-firstでProduction配備済みですが、認証済みPremium E2Eは未確認です。
+- `/study`のMy Study Cardは、直近7日の既存Focus集計、Current Streak、現在所持GoldからSquare／Portrait／Storyの高解像度PNGをbrowser内で生成します。表示項目と日英投稿文を調整し、Download、Clipboard、X／LINE導線、対応端末のNative Shareを利用できます。アプリ利用時間は独立計測していないため推測せず、新しいAPI、DB、Storage Keyも追加しません。
 - Homeから`/study`へのsoft navigationではparallel routeがTimer／Reward／Study Progress／Matter Worldを保持し、Timerと既存完了処理だけを継続します。Study表示中はTomato供給、Home keyboard、Canvas音声、Physics／Collision／Renderを停止し、Homeへ戻ると同じWorldから再開します。直接`/study`を開く場合やReload時に未保存Timerを復元する永続化は追加していません。
 
 AdSense共通scriptはホームルートでだけ `afterInteractive` loadします。Privacy、Terms、404等の別ルートではloadせず、広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは実装していません。同じホームURL上のLogin、Settings、Shop、Premium、Reward等のモーダル状態だけではAuto Adsを確実に停止できないため、AdSense管理画面側のAuto Ads設定とProductionでの実広告配信は別途確認が必要です。
@@ -61,14 +62,14 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでFocus pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak・時間帯集計、Calendar、Advanced Insights、Premium Timer Presetの認可／安全な変更境界、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでFocus pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak・時間帯集計、Calendar、Advanced Insights、My Study Cardの7日境界／選択項目／画像寸法、Premium Timer Presetの認可／安全な変更境界、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 
 | Path | Responsibility |
 |---|---|
 | src/app/ | static-export対象のHome、Study、pure parallel route layout、manifest、Privacy／Terms |
-| src/components/ | Matter.js Canvas、モーダル、Shop、Premium、Study Report／Calendar、Reward |
+| src/components/ | Matter.js Canvas、モーダル、Shop、Premium、Study Report／Card／Calendar、Reward |
 | src/hooks/ | timer、Guest／認証済みgame-data同期、Study履歴同期、debug mode |
 | src/lib/ | Firebase、Premium／game-data／Study API client、IANA日付集計、設定 |
 | src/types/ | game、database、item、ad型 |

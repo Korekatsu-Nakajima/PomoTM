@@ -37,3 +37,35 @@ test("new Premium features have complete non-empty Japanese and English copy", (
     }
   }
 });
+
+test("My Study Card has complete non-empty Japanese and English copy", () => {
+  const requiredKeys = [
+    "title",
+    "createButton",
+    "modalTitle",
+    "focusTime",
+    "sessions",
+    "streak",
+    "gold",
+    "appUsageUnavailable",
+    "downloadImage",
+    "copyImage",
+    "copyText",
+    "shareX",
+    "shareInstagram",
+    "shareLine",
+    "shareApps",
+    "sharePrivacy",
+    "cardTitle",
+    "weeklyProgress",
+    "shareIntro",
+    "shareClosing",
+  ];
+
+  for (const language of ["ja", "en"]) {
+    for (const key of requiredKeys) {
+      assert.equal(typeof translations[language].studyCard[key], "string");
+      assert.notEqual(translations[language].studyCard[key].trim(), "");
+    }
+  }
+});

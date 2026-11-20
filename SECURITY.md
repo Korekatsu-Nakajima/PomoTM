@@ -141,6 +141,7 @@ Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジト�
 - Active Game Dataはowner hashとgenerationを含む単一のcanonical localStorage snapshotへatomic commit・読戻し検証してから既存keyへ互換mirrorする。待機tabは現在の認証ownerに一致したcanonical storage eventだけを採用し、途中write、破損、別UID、古いevent payloadをStateへ反映しない。canonical commit失敗時は直前の正常generationとGuest backupを保持する。
 - 複数タブのclient read-modify-writeはWeb Locksで直列化する。localStorage leaseは原子的fencingを保証できないため実行経路から除外し、Web Locks非対応／取得失敗時はGame mutationとStudy journal移送／import／cleanupをfail-closedにする。serverのrevision／409とStudyの複合primary keyは維持するが、client single-writer保証の代替とは扱わない。
 - Migration `0003_study_progress.sql`、Study Worker、frontendは2026-11-17 JSTにbackend-firstでProduction適用・配備済みである。API Version、D1 binding、Secret binding名、未認証401境界を確認してからfrontendを配備した。認証済みStudy E2Eは未実施であり、実ユーザーデータを監査目的で変更しない。
+- My Study Cardは既存の表示済みStudy集計と現在所持Goldをclient-side Canvasへ描画するread-only機能であり、画像生成用Backend、upload、Analytics event、Storage Keyを追加しない。アプリ利用時間や個人情報を推測・挿入せず、表示項目はユーザーが明示選択する。PNG download／clipboard／Web Share／外部share dialogはbutton操作時だけ開始し、外部サービスへ渡した後の公開範囲と保持は各サービスの利用者設定に従う。
 
 - Reactの通常のtext renderingを使用し、現在の `src` に `dangerouslySetInnerHTML` はない。将来HTMLを挿入する場合は信頼境界とsanitizationを別途設計する。
 - アプリ独自のCookie認証やsession Cookieは使用せず、Premium APIはBearer形式のFirebase ID tokenとApp Check tokenを必須とする。このため通常のCookie自動送信型CSRFを主要な認証モデルとはしないが、完全一致Origin検証を外したり、tokenをURLへ移したりしてはならない。

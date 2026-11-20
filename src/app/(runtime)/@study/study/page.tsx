@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, CalendarRange, Clock3, RotateCcw } from "lucide-react";
 import { StudyCalendar } from "@/components/StudyCalendar";
 import { PremiumStudyReport } from "@/components/PremiumStudyReport";
+import { StudyCard } from "@/components/StudyCard";
 import { StudyReport } from "@/components/StudyReport";
 import { useStudyRuntime } from "@/components/StudyRuntime";
 import { useGoldTomatoes } from "@/hooks/useGoldTomatoes";
@@ -141,6 +142,15 @@ export default function StudyPage() {
             )}
 
             <StudyReport summary={progress.summary} goldTomatoes={goldTomatoes.value} language={language} copy={t.study} />
+
+            <StudyCard
+              daily={progress.daily}
+              todayKey={todayKey}
+              currentStreak={progress.summary.currentStreak}
+              goldTomatoes={goldTomatoes.value}
+              language={language}
+              copy={t.studyCard}
+            />
 
             <StudyCalendar
               daily={progress.daily}

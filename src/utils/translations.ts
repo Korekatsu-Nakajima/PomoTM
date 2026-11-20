@@ -143,6 +143,71 @@ export type TranslationDictionary = {
     recommendationBalance: string;
     recommendationMaintain: string;
   };
+  studyCard: {
+    title: string;
+    description: string;
+    createButton: string;
+    modalTitle: string;
+    modalDescription: string;
+    close: string;
+    generating: string;
+    generationError: string;
+    previewAlt: string;
+    formatLabel: string;
+    square: string;
+    portrait: string;
+    story: string;
+    customizeLabel: string;
+    focusTime: string;
+    sessions: string;
+    streak: string;
+    gold: string;
+    goldUnavailable: string;
+    appUsageUnavailable: string;
+    postTextLabel: string;
+    resetText: string;
+    shareLabel: string;
+    downloadImage: string;
+    copyImage: string;
+    copyText: string;
+    shareX: string;
+    shareInstagram: string;
+    shareLine: string;
+    shareApps: string;
+    nativeAppsHint: string;
+    sharePrivacy: string;
+    downloadSuccess: string;
+    copyImageUnavailable: string;
+    copyImageSuccess: string;
+    copyImageFailed: string;
+    copyTextSuccess: string;
+    copyTextFailed: string;
+    instagramFallback: string;
+    nativeShareUnavailable: string;
+    instagramShareHint: string;
+    nativeShareSuccess: string;
+    nativeTextOnly: string;
+    shareFailed: string;
+    xImageHint: string;
+    lineImageHint: string;
+    cardTitle: string;
+    periodValue: string;
+    generatedOn: string;
+    weeklyProgress: string;
+    noFocusActivity: string;
+    footerTagline: string;
+    currentStreak: string;
+    focusSessions: string;
+    goldTomatoes: string;
+    daysValue: string;
+    shareIntro: string;
+    shareThisWeek: string;
+    shareFocusTime: string;
+    shareSessions: string;
+    shareStreak: string;
+    shareGold: string;
+    shareClosing: string;
+  };
   settings: {
     title: string;
     description: string;
@@ -347,6 +412,71 @@ export const translations: Record<Language, TranslationDictionary> = {
       recommendationAddDay: "次の期間は、無理のない別の日にFocusを1回追加してみましょう。",
       recommendationBalance: "今の合計時間を保ちながら、学習日を少し分散すると続けやすくなります。",
       recommendationMaintain: "今のペースを維持し、続けやすかった曜日を次の期間にも活用しましょう。",
+    },
+    studyCard: {
+      title: "My Study Card",
+      description: "直近7日間のFocus実績を、PomoTMらしいカードにして共有できます。",
+      createButton: "My Study Cardを作る",
+      modalTitle: "My Study Card",
+      modalDescription: "表示する実績と画像サイズを選び、プレビューから共有できます。",
+      close: "My Study Cardを閉じる",
+      generating: "カード画像を生成しています…",
+      generationError: "カード画像を生成できませんでした。もう一度お試しください。",
+      previewAlt: "生成されたMy Study Cardのプレビュー",
+      formatLabel: "画像サイズ",
+      square: "Square",
+      portrait: "Portrait",
+      story: "Story",
+      customizeLabel: "カードに表示する項目",
+      focusTime: "Focus時間",
+      sessions: "Focus完了回数",
+      streak: "現在の連続記録",
+      gold: "金トマト所持数",
+      goldUnavailable: "金トマト所持数を確認できないため、この項目は一時的に選択できません。",
+      appUsageUnavailable: "PomoTMはアプリ利用時間を独立して計測していないため、推測値はカードに表示しません。Focus完了履歴に基づく正確な実績だけを使用します。",
+      postTextLabel: "投稿文",
+      resetText: "自動生成文に戻す",
+      shareLabel: "画像・投稿文を共有",
+      downloadImage: "画像を保存",
+      copyImage: "画像をコピー",
+      copyText: "投稿文をコピー",
+      shareX: "Xで共有",
+      shareInstagram: "Instagram",
+      shareLine: "LINEで送る",
+      shareApps: "その他のアプリで共有",
+      nativeAppsHint: "対応端末では、共有シートに表示されるInstagram、Discord、FacebookなどのアプリへPNGを渡せます。利用可能なアプリは端末とブラウザによって異なります。",
+      sharePrivacy: "学習データは、あなたが共有操作を行うまで外部へ送信されません。共有先での公開範囲は各サービスで確認してください。",
+      downloadSuccess: "PNG画像を保存しました。",
+      copyImageUnavailable: "このブラウザは画像コピーに対応していません。画像を保存してご利用ください。",
+      copyImageSuccess: "PNG画像をクリップボードへコピーしました。",
+      copyImageFailed: "画像をコピーできませんでした。画像の保存をお試しください。",
+      copyTextSuccess: "投稿文をクリップボードへコピーしました。",
+      copyTextFailed: "投稿文をコピーできませんでした。テキスト欄から手動でコピーしてください。",
+      instagramFallback: "この環境ではInstagramへ画像を直接渡せないため、PNGを保存しました。Instagramアプリから手動で投稿してください。",
+      nativeShareUnavailable: "このブラウザは共有シートに対応していません。画像保存・画像コピー・投稿文コピーをご利用ください。",
+      instagramShareHint: "共有シートが開きました。利用可能な場合はInstagramを選択してください。",
+      nativeShareSuccess: "共有シートへカードを渡しました。",
+      nativeTextOnly: "この環境では画像を渡せないため、投稿文とURLだけを共有シートへ渡しました。",
+      shareFailed: "共有を開始できませんでした。画像保存またはコピーをご利用ください。",
+      xImageHint: "Xの投稿画面を開きました。Webから画像は自動添付されないため、保存またはコピーした画像を追加してください。",
+      lineImageHint: "LINEの共有画面を開きました。LINEのWeb共有は画像を直接添付できないため、必要に応じて保存した画像を送信してください。",
+      cardTitle: "My Study Report",
+      periodValue: "{start} 〜 {end}",
+      generatedOn: "作成日: {date}",
+      weeklyProgress: "7日間のFocus Progress",
+      noFocusActivity: "この7日間のFocus完了記録はまだありません",
+      footerTagline: "集中して、育てて、また続けよう。",
+      currentStreak: "現在の連続記録",
+      focusSessions: "Focus完了回数",
+      goldTomatoes: "金トマト所持数",
+      daysValue: "{value}日",
+      shareIntro: "PomoTMで今週も目標に向かって集中しました！",
+      shareThisWeek: "直近7日間の記録:",
+      shareFocusTime: "Focus時間 {value}",
+      shareSessions: "Focus完了 {value}回",
+      shareStreak: "現在 {value}日連続",
+      shareGold: "金トマト {value}個",
+      shareClosing: "集中を積み重ねて、少しずつ成長しよう。",
     },
     settings: {
       title: "設定",
@@ -667,6 +797,71 @@ export const translations: Record<Language, TranslationDictionary> = {
       recommendationAddDay: "Try adding one Focus session on one other manageable day next period.",
       recommendationBalance: "Keep a similar total while spreading sessions across another day to make the routine easier to sustain.",
       recommendationMaintain: "Keep your current pace and reuse the weekday that worked well for you next period.",
+    },
+    studyCard: {
+      title: "My Study Card",
+      description: "Turn your last seven days of Focus progress into a shareable PomoTM card.",
+      createButton: "Create My Study Card",
+      modalTitle: "My Study Card",
+      modalDescription: "Choose what to show and pick an image size, then share the exact preview you see.",
+      close: "Close My Study Card",
+      generating: "Creating your card image…",
+      generationError: "We couldn't create the card image. Please try again.",
+      previewAlt: "Preview of the generated My Study Card",
+      formatLabel: "Image size",
+      square: "Square",
+      portrait: "Portrait",
+      story: "Story",
+      customizeLabel: "Show on my card",
+      focusTime: "Focus Time",
+      sessions: "Focus Sessions",
+      streak: "Current Streak",
+      gold: "Gold Tomatoes",
+      goldUnavailable: "Your Gold Tomato balance isn't available right now, so this item can't be selected.",
+      appUsageUnavailable: "PomoTM does not track total app usage time separately, so the card does not show an estimate. It only uses verified completed Focus history.",
+      postTextLabel: "Post text",
+      resetText: "Reset text",
+      shareLabel: "Share your image and post",
+      downloadImage: "Download image",
+      copyImage: "Copy image",
+      copyText: "Copy text",
+      shareX: "Share on X",
+      shareInstagram: "Instagram",
+      shareLine: "Share to LINE",
+      shareApps: "Share to other apps",
+      nativeAppsHint: "On supported devices, the PNG can be sent to apps shown in your share sheet, such as Instagram, Discord, or Facebook. Available apps depend on your device and browser.",
+      sharePrivacy: "Your study data stays on your device until you choose a share action. Review the audience settings in the app you share to.",
+      downloadSuccess: "Your PNG image was downloaded.",
+      copyImageUnavailable: "This browser can't copy images. Download the image instead.",
+      copyImageSuccess: "The PNG image was copied to your clipboard.",
+      copyImageFailed: "The image couldn't be copied. Try downloading it instead.",
+      copyTextSuccess: "The post text was copied to your clipboard.",
+      copyTextFailed: "The post text couldn't be copied. You can copy it manually from the text box.",
+      instagramFallback: "This device can't send the image directly to Instagram, so the PNG was downloaded. Add it manually in the Instagram app.",
+      nativeShareUnavailable: "This browser doesn't support the share sheet. Use Download Image, Copy Image, or Copy Text instead.",
+      instagramShareHint: "The share sheet is open. Choose Instagram if it is available on your device.",
+      nativeShareSuccess: "Your card was sent to the share sheet.",
+      nativeTextOnly: "This device couldn't share the image file, so only the post text and URL were sent to the share sheet.",
+      shareFailed: "Sharing couldn't start. Try downloading or copying the card instead.",
+      xImageHint: "The X composer is open. Websites can't attach the image automatically, so add the downloaded or copied card before posting.",
+      lineImageHint: "The LINE share page is open. LINE's web share cannot attach the image directly, so send the downloaded image separately if you want it included.",
+      cardTitle: "My Study Report",
+      periodValue: "{start} – {end}",
+      generatedOn: "Created {date}",
+      weeklyProgress: "7-Day Focus Progress",
+      noFocusActivity: "No completed Focus sessions in the last seven days yet",
+      footerTagline: "Focus. Grow. Repeat.",
+      currentStreak: "Current Streak",
+      focusSessions: "Focus Sessions",
+      goldTomatoes: "Gold Tomatoes",
+      daysValue: "{value} days",
+      shareIntro: "I've been focusing on my goals with PomoTM!",
+      shareThisWeek: "My last 7 days:",
+      shareFocusTime: "{value} Focus Time",
+      shareSessions: "{value} Focus Sessions",
+      shareStreak: "{value}-Day Study Streak",
+      shareGold: "{value} Gold Tomatoes",
+      shareClosing: "Keep studying, keep growing!",
     },
     settings: {
       title: "Settings",

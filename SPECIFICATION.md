@@ -387,6 +387,9 @@
 - Current Streakはaccount zoneの当日または前日を末尾とする連続達成日数であり、それ以前で途切れていれば0。Longest Streakは全履歴の最長連続日数。1日に複数Sessionがあってもstreakは1日分である。
 - Homeには公式PomoTM icon、累計Focus完了回数、Current Streak、既存game snapshotの現在所持Goldを1つのコンパクトなStudy Progress表示にまとめ、`/study`へリンクする。Goldの獲得・消費・保存・同期方法は変更せず、`goldenTomatoes` Stateを表示だけに再利用する。`/study`の通常ReportはCurrent Streak、Total Focus Sessions、Total Focus Time、現在所持Goldの4指標を表示する。Guestは既存game localStorage、認証済みユーザーは既存UID別dirty cacheを優先しつつ`game_progress`を読み取り、Goldの新しい保存経路を持たない。
 - `/study`は当月を初期表示する月間red heatmap、前月／翌月移動、日付選択、Daily／Weekly／Monthlyの回数と合計Focus時間を表示する。未来日は実績として選択・集計せず、翌月移動は当月までとする。IANA zone名の技術的なバッジは表示しないが、Calendar、日付ラベル、期間境界、Streakは引き続きaccount／browserのIANA zoneとDST対応の日付keyを使用する。
+- `/study`のMy Study Cardは、既存の日別集計からaccount／browser timezone基準の当日を終端とする直近7日を切り出し、合計Focus時間、完了Session数、既存集計のCurrent Streak、既存game-dataから読み取った現在所持Goldをユーザーが個別に表示／非表示にできる。アプリ利用時間は独立した信頼可能な計測値が存在しないため推測表示しない。Goldを読み取れない場合も値を補完せず、その項目を選択不可にする。
+- My Study CardはPomoTM公式iconを先頭に置き、Square 1:1（1200×1200）、Portrait 4:5（1200×1500）、Story 9:16（1080×1920）を各比率専用のCanvasレイアウトでclient-side PNG生成する。同一生成画像をpreview、download、PNG clipboard、Web Share fileへ使用し、Study履歴、Gold、個人情報を生成のために外部送信しない。新しいStorage Key、Backend API、D1 schema、Study Session形式は追加しない。
+- 共有操作はユーザーの明示操作だけで開始する。Xは選択項目だけを含む編集可能な投稿文と公開URLをWeb Intentへ渡し、画像の自動添付を保証しない。LINEのWeb共有は本文とURLだけを渡す。Instagram、Discord、Facebook等は対応端末のWeb Share file pickerを利用し、特定アプリの存在や直接投稿を保証しない。file share／Clipboard非対応時はPNG download、text copy、手動投稿案内へfallbackする。
 - Homeと`/study`はURLへ影響しない`(runtime)` route groupとpure parallel `@study` slotを共有する。Homeからのsoft navigationではHome pageを1 instanceだけmountedのまま保持し、`useTimer`のdeadline、Focus／Break／Bonus Break、Reward state、game hydration、Matter Worldを再生成しない。`/study`への直接アクセスまたはReloadは保存されていないHome runtimeを復元せず、既存どおりStudyだけを初期表示する。
 - Study表示中も既存`useTimer`とFocus完了callbackは継続し、正常な25分Focusは同じ経路でStudy記録とStandard／Premium Reward処理を行う。一方、通常／debug／Bonus供給、HomeのSpaceキー操作、Canvas音声、Physics、Collision、Renderは停止する。復帰時は同じWorldを再開し、suspension中も`previousFrameTime`を更新して大きなdeltaを発生させない。browser background時の既存Physics動作は変更しない。
 - HomeとStudyは共有runtime内の確認済みFirebase Userと単一の`useStudyProgress` instanceを参照する。Study表示中の完了記録は同じStateへ反映され、別のStudy Progress storeや保存形式を追加しない。
@@ -602,7 +605,7 @@
 | `src/app/globals.css` | Tailwind読込、全画面overflow制御、button cursor、no-scrollbar |
 | `src/app/privacy/page.tsx` | AdSense審査向けプライバシーポリシー |
 | `src/app/terms/page.tsx` | OAuth審査・直接参照向けの静的な利用規約ページ |
-| `src/app/(runtime)/@study/study/page.tsx` | Study Report、月間heatmap、Daily／Weekly／Monthly集計、Premium Advanced Study Insightsを表示する静的export対象のClient page |
+| `src/app/(runtime)/@study/study/page.tsx` | Study Report、My Study Card、月間heatmap、Daily／Weekly／Monthly集計、Premium Advanced Study Insightsを表示する静的export対象のClient page |
 | `src/components/ShopModal.tsx` | Shopの表示、標高3,000mによるBalloon/Rocket文言切替、消費型アイテムの所持数・使用UI、永久解放購入UI、PremiumPlanCardの配置 |
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
@@ -616,6 +619,7 @@
 | `src/components/StudyReport.tsx` | Current Streak、累計Focus、累計時間、既存game-dataの現在所持Goldの表示 |
 | `src/components/StudyCalendar.tsx` | 前月／翌月へ移動できる月間日別heatmap、未来日の無効化、日付選択 |
 | `src/components/PremiumStudyReport.tsx` | 検証済みPremium向けAdvanced Study Insightsのtrend、時間帯／曜日傾向、比較、自己最高記録とFree向け導線 |
+| `src/components/StudyCard.tsx` | My Study Cardのclient-side preview、表示項目／比率選択、投稿文編集、download／clipboard／share fallback UI |
 | `src/components/TimerPresetModal.tsx` | Classic／Deep Focus／Long Studyの選択、Premium表示、変更可能状態の案内 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
 | `src/hooks/useGoldTomatoes.ts` | `/study`で既存Guest／account game-dataから現在所持Goldを読み取る表示専用hook |
@@ -636,6 +640,8 @@
 | `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
 | `src/lib/studyCalendar.ts` | 月境界、月末、うるう年、選択日clampを扱う月間Calendar表示用の純粋関数 |
 | `src/lib/premiumStudyInsights.ts` | 既存の日別Study集計からWeekly／Monthlyの比較・trend・根拠付き提案を生成する純粋関数 |
+| `src/lib/studyCard.ts` | 既存の日別Study集計から直近7日の共有用read-only summaryと選択可能metricを構成する純粋関数 |
+| `src/lib/studyCardImage.ts` | 公式iconと日英copyを用いて3種類の高解像度Canvas PNGを描画するclient-only helper |
 | `src/lib/timerPresets.ts` | 運営定義Presetの時間、Premium gate、変更可能状態、25分Study記録境界を表す純粋関数 |
 | `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
 | `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progress・Study progressを含む外部キー・制約・索引 |
