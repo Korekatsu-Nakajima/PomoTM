@@ -1,6 +1,6 @@
 # PomoTM セキュリティ運用方針
 
-最終コード・設定確認日: 2026-11-19
+最終コード・設定確認日: 2026-11-20
 
 本書は5つの正本ドキュメント群のうちセキュリティ境界を担当する。アプリケーション挙動は `SPECIFICATION.md`、Production実態は `docs/PRODUCTION_INFRASTRUCTURE.md`、導入は `README.md`、変更手順は `AGENTS.md` を正とする。
 
@@ -12,7 +12,7 @@
 - 認証通信はFirebase Web SDKによるFirebase Authenticationへの直接通信である。Google popup、メール／パスワードログイン、登録、確認メール送信、ユーザー再読込を利用する。
 - Premium購入・状態確認・期末解約予約時だけ、静的クライアントは公開設定 `NEXT_PUBLIC_PREMIUM_API_BASE_URL` の `/checkout` / `/premium` / `/premium/cancel` を `fetch` する。Firebase ID tokenとApp Check tokenはAuthorization用に送るが、localStorageへ独自保存しない。
 - 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesは2026-10-22 JSTにProduction Version 6へ配備済みである。
-- Study Progressは同じAPI originの `/study-progress` / `/study-sessions` を使用する。clientはUIDを送らず、Workerが検証済みFirebase ID tokenから所有者を確定する。`users.study_time_zone`と`Pomo_sessions`のProduction schema、Study routes、frontendは2026-11-17 JSTに配備・read-only検証済みであり、日付＋現地時刻帯集計とAdvanced Insights frontendは2026-11-19 JSTにbackend-firstで配備済みである。未認証Study GETはD1処理前に401で拒否することを再確認したが、認証済みE2EはNOT VERIFIEDである。
+- Study Progressは同じAPI originの `/study-progress` / `/study-sessions` を使用する。clientはUIDを送らず、Workerが検証済みFirebase ID tokenから所有者を確定する。`users.study_time_zone`と`focus_sessions`のProduction schema、Study routes、frontendは2026-11-17 JSTに配備され、2026-11-20 JSTに`focus_sessions`／`focus_duration_seconds`／制約／indexと後方互換APIをread-onlyで再検証・配備した。日付＋現地時刻帯集計とAdvanced Insights frontendも維持される。未認証Study GETはD1処理前に401で拒否することを再確認したが、認証済みE2EはNOT VERIFIEDである。
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID` に有効な公開Measurement IDが設定されたbuildは、Root LayoutからGoogle Analytics 4のGoogle tagを一度だけ読み込み、標準アクセス解析データをGoogleへ送信する。Measurement IDは公開識別子でありsecretではないが、PomoTM独自イベント、Firebase ID token、App Check token、Firebase UID、メールアドレス、ゲームデータをGA4へ送信しない。
 - 現在、Cloudflare DashboardのRate Limiting設定済みとは判定しない。UIのボタン無効化、確認メール再送の60秒cooldown、localStorage値はセキュリティ上のRate Limitとして扱わない。
 - `GET /premium` はHTTP methodだけを理由にREAD-ONLY監査へ使用しない。現在のWorker実装はユーザー行のupsertと、期限切れ時のPremium状態クリアを行い得る。Repositoryの `GET /study-progress` も、Production配備後はユーザー行のupsertと未設定タイムゾーンの初回設定を行い得る。`POST /checkout`、`POST /premium/cancel`、`POST /study-sessions`、`POST /webhook` もD1または外部サービスを変更し得る。
@@ -129,7 +129,7 @@ Cloudflare Dashboard上のWAF、Bot、Rate Limiting設定はこのリポジト�
 
 #### Study履歴の所有権・冪等性・タイムゾーン境界
 
-- `/study-progress`と`/study-sessions`は完全一致Origin、Firebase ID token、App Check tokenをすべて検証し、検証済みUID自身の`Pomo_sessions`だけを読書きする。client指定UID、email、guest IDを受け取らない。
+- `/study-progress`と`/study-sessions`は完全一致Origin、Firebase ID token、App Check tokenをすべて検証し、検証済みUID自身の`focus_sessions`だけを読書きする。client指定UID、email、guest IDを受け取らない。ユーザー向けPomo表現と、配備済みDatabase/API識別子の`focus_*`は意図的に分離する。
 - `(user_id, session_id)`複合primary keyと`ON CONFLICT DO NOTHING`により、network retry、再読込、Guest再importで同一Sessionを二重登録しない。別ユーザーは同じSession IDを持てるが、互いのrowへアクセスできない。
 - POSTは64KiB・100件以下とし、UUID v4、canonical UTC ISO-8601、1,500秒、`completed`、2020年以降かつ現在から5分を超えて未来でない時刻をWorker側で検証する。clientのlocalStorage検証だけを信頼しない。
 - `users.study_time_zone`は有効なIANA zoneだけをWorkerが初回設定する。`UPDATE ... WHERE study_time_zone IS NULL RETURNING`により競合端末の一方だけが初期化し、以後browser headerで自動上書きしない。固定offsetは保存・使用しない。

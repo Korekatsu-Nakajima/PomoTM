@@ -84,29 +84,29 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
 
 ## Production overview
 
-2026-10-22 JSTのProduction release後にCURRENT VERIFIEDとなった主要経路は次のとおりです。
+2026-11-20 JSTに再確認したCURRENT VERIFIEDの主要経路は次のとおりです。
 
     pomotm.com / www.pomotm.com
-        ↓ Account A / pomo-tm / Version ID 2facafd0-24d2-4f1e-a529-32a6ac4f2740 / Static Assets
+        ↓ Account A / pomo-tm / Version ID 0ee200de-3d6b-4146-a3ab-df935dca92f7 / Static Assets
     browser JavaScript
         ↓
-    Account B / pomo-tm-stripe-api / Version ID 29db8179-0ad9-4a8f-9ed9-1464f61caeef
+    Account B / pomo-tm-stripe-api / Version ID 7832c2c9-50cf-4eb8-a30c-4c61e06b0491
         ↓ D1 binding: DB
     Account B / pomo-db
 
-FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで既存7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）を確認し、2026-10-22 JSTに`migrations/0002_game_progress.sql`を適用して`game_progress`を追加しました。2026-11-17 JSTには`migrations/0003_study_progress.sql`を適用し、`users.study_time_zone`、9番目の`Pomo_sessions`、PK／FK／CHECK／indexをread-onlyで再確認しました。Production D1の9 application tablesはCURRENT VERIFIEDです。row countは各監査時点の観測値であり、永続的な仕様値ではありません。D1内の恒久的なmigration履歴は引き続き未確認です。
+FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続します。2026-10-04 JSTのread-only auditで既存7 application tables（`users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`）を確認し、2026-10-22 JSTに`migrations/0002_game_progress.sql`を適用して`game_progress`を追加しました。2026-11-17 JSTには`migrations/0003_study_progress.sql`を適用し、`users.study_time_zone`、9番目の`focus_sessions`、PK／FK／CHECK／indexをread-onlyで再確認しました。Production D1の9 application tablesはCURRENT VERIFIEDです。row countは各監査時点の観測値であり、永続的な仕様値ではありません。D1内の恒久的なmigration履歴は引き続き未確認です。
 
 2026-09-28にリポジトリへ追加した`game_progress` migrationは、2026-10-22 JSTにAccount BのProduction `pomo-db`へ適用し、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認しました。同日にAPI Worker Version 6を先行配備し、`DB` binding、Secret bindingの存在、100% traffic、未認証`/game-data`の401を確認した後、Frontend Version 28を配備しました。公開assetsにProduction API、game-data、App Check、GA4のmarkerがあり、Test D1 markerがないことを確認しています。認証済みの保存・復元E2EはProductionユーザーデータを変更し得るため未実施です。
 
 リポジトリ設定とlive状態を混同しないでください。2026-10-06のrepository変更でfrontend configを `wrangler.production.json` と `wrangler.test.json` へ分離し、Production deploy入口からtest D1 bindingを除外しました。2026-10-22 JSTのFrontend Version 28は`wrangler.production.json`だけを使用し、100% traffic、両Custom DomainのHTTP 200、D1その他のbindingなしを確認しました。Production API Version 6は`/premium/cancel`に加えて`/game-data`と`/game-data/claim`を公開します。実契約を使う購入・解約E2E、認証済みgame-data E2E、現VersionでのGA4 Realtime受信は未実施です。次回deploy前にも [Production infrastructure record](docs/PRODUCTION_INFRASTRUCTURE.md) の差分と許可条件を確認してください。
 
-2026-11-06に追加したStudy Progressは、2026-11-17 JSTにAccount BのProduction `pomo-db`へMigration 0003を適用・read-only postflight検証し、同日にAccount B API、続いてAccount A frontendを配備しました。`users.study_time_zone`と`Pomo_sessions`を含む9-table inventory、D1 binding、未認証Study routeの401境界、公開`/study` artifactはCURRENT VERIFIEDです。認証済み同期と25分Pomo完了のProduction E2Eは未確認です。
+2026-11-06に追加したStudy Progressは、2026-11-17 JSTにAccount BのProduction `pomo-db`へMigration 0003を適用・read-only postflight検証し、同日にAccount B API、続いてAccount A frontendを配備しました。ユーザー向け表示はPomoですが、永続識別子は既存契約の`focus_sessions`と`focus_duration_seconds`を維持します。`users.study_time_zone`と`focus_sessions`を含む9-table inventory、D1 binding、未認証Study routeの401境界、公開`/study` artifactはCURRENT VERIFIEDです。認証済み同期と25分Pomo完了のProduction E2Eは未確認です。
 
 2026-11-09のdata integrity remediationを含むAPI／frontend sourceは2026-11-17 JSTにProduction配備済みです。Pomo pending journal、Account Linking hydration gate、Web Locks非対応時のfail-closed、Study POSTのexact D1 receipt、owner付きatomic Game snapshotは公開artifactに含まれますが、認証済みruntime E2EはNOT VERIFIEDです。
 
 ブーストモード修正は2026-11-17 JSTにAccount A frontendだけへ配備され、そのrelease artifactはVersion ID `538541d6-a351-4ee4-968b-b505010ee136`です。Debugと共有する1秒供給の公開marker、旧装飾Carrier markerの消失、Production API参照、Test marker不在、公開routeとheadless DOMをread-only確認しました。Account B API Worker、D1、binding、DNS、Secretは変更していません。認証済みPremiumアカウントでのBoost実操作はNOT VERIFIEDです。
 
-Pomo insights、ユニークタイマー、Premium紹介表示の日英更新は2026-11-19 JSTにAccount B API、続いてAccount A frontendへ配備しました。API Version `29db8179-0ad9-4a8f-9ed9-1464f61caeef`とfrontend Version `2facafd0-24d2-4f1e-a529-32a6ac4f2740`が各100% trafficです。Production D1 bindingとSecret binding名、frontendのbindingなし、公開route、配信markerをread-only確認しました。D1 write／migration／schema変更はなく、認証済みPremiumアカウントでの実操作はNOT VERIFIEDです。
+Pomo insights、ユニークタイマー、Premium紹介表示の日英更新は2026-11-19 JSTに配備し、2026-11-20 JSTの後方互換releaseで既存の`focus_*` Database/API契約、Study browser履歴、`tomato-focus:*` Game key、標準`focus` event/CSSを復元しました。現行API Version `7832c2c9-50cf-4eb8-a30c-4c61e06b0491`とfrontend Version `0ee200de-3d6b-4146-a3ab-df935dca92f7`は各100% trafficです。Production D1 schema、D1/Secret binding名、frontendのbindingなし、公開route、Focus互換・日英配信markerをread-only確認しました。Migration 0003の再実行、D1 write／schema変更はなく、認証済みStudy/Premiumと既存browser dataの実操作はNOT VERIFIEDです。
 
 ## Canonical documentation
 

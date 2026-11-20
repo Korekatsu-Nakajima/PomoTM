@@ -25,14 +25,14 @@ test("Study migration adds the account time zone and UID-owned session schema", 
   const userColumns = database.prepare("PRAGMA table_info(users)").all();
   assert.ok(userColumns.some((column) => column.name === "study_time_zone" && column.notnull === 0));
 
-  const sessionColumns = database.prepare("PRAGMA table_info(Pomo_sessions)").all();
+  const sessionColumns = database.prepare("PRAGMA table_info(focus_sessions)").all();
   assert.deepEqual(
     sessionColumns.map((column) => column.name),
-    ["user_id", "session_id", "completed_at", "Pomo_duration_seconds", "completion_status", "created_at"],
+    ["user_id", "session_id", "completed_at", "focus_duration_seconds", "completion_status", "created_at"],
   );
-  const indexes = database.prepare("PRAGMA index_list(Pomo_sessions)").all();
-  assert.ok(indexes.some((index) => index.name === "idx_Pomo_sessions_user_completed_at"));
-  const foreignKeys = database.prepare("PRAGMA foreign_key_list(Pomo_sessions)").all();
+  const indexes = database.prepare("PRAGMA index_list(focus_sessions)").all();
+  assert.ok(indexes.some((index) => index.name === "idx_focus_sessions_user_completed_at"));
+  const foreignKeys = database.prepare("PRAGMA foreign_key_list(focus_sessions)").all();
   assert.ok(foreignKeys.some((foreignKey) => foreignKey.table === "users" && foreignKey.from === "user_id" && foreignKey.on_delete === "CASCADE"));
   database.close();
 });
@@ -41,8 +41,8 @@ test("Study migration constraints reject invalid duration, status, owner, and du
   const database = migratedDatabase();
   database.prepare("INSERT INTO users (id, email) VALUES (?, ?)").run("user-a", "test@example.invalid");
   const insert = database.prepare(`
-    INSERT INTO Pomo_sessions (
-      user_id, session_id, completed_at, Pomo_duration_seconds, completion_status
+    INSERT INTO focus_sessions (
+      user_id, session_id, completed_at, focus_duration_seconds, completion_status
     ) VALUES (?, ?, ?, ?, ?)
   `);
   insert.run("user-a", "session-a", "2026-11-06T00:00:00.000Z", 1500, "completed");
@@ -56,7 +56,7 @@ test("Study migration constraints reject invalid duration, status, owner, and du
 test("Study migration is ledger-dependent and rejects duplicate application before changing session data", () => {
   const database = migratedDatabase();
   assert.throws(() => database.exec(migration), /duplicate column name: study_time_zone/);
-  const sessionColumns = database.prepare("PRAGMA table_info(Pomo_sessions)").all();
+  const sessionColumns = database.prepare("PRAGMA table_info(focus_sessions)").all();
   assert.equal(sessionColumns.length, 6);
   database.close();
 });
@@ -71,7 +71,7 @@ test("partial application with the users column already present stops before tab
     );
   `);
   assert.throws(() => database.exec(migration), /duplicate column name: study_time_zone/);
-  const table = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'Pomo_sessions'").get();
+  const table = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'focus_sessions'").get();
   assert.equal(table, undefined);
   database.close();
 });

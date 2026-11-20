@@ -23,8 +23,10 @@ import {
   readCommittedGameSnapshotForOwner,
 } from "@/lib/gameSnapshotStorage";
 import { hashUserId } from "@/lib/ownerHash";
+import { readFirstValidJson } from "@/lib/storageCompatibility";
 import type { ActiveBuffs, BuffRemaining, ItemCounts, SavedCameraState, UnlockedItems } from "@/types/game";
 import {
+  ACCIDENTAL_POMO_PROGRESS_STORAGE_KEY,
   BUFF_DURATION_SECONDS,
   INITIAL_BUFF_REMAINING,
   INITIAL_BUFFS,
@@ -44,7 +46,9 @@ const ACCOUNT_CACHE_STORAGE_PREFIX = "pomotm:game-data-cache:v1:";
 const ACCOUNT_SAVE_INTERVAL_MS = 30_000;
 const GAME_STORAGE_KEYS = [
   CONFIG.storageKey,
+  CONFIG.accidentalPomoStorageKey,
   PROGRESS_STORAGE_KEY,
+  ACCIDENTAL_POMO_PROGRESS_STORAGE_KEY,
   UNLOCKED_ITEMS_STORAGE_KEY,
   MAX_ALTITUDE_STORAGE_KEY,
   TOTAL_GOLD_TOMATOES_STORAGE_KEY,
@@ -132,32 +136,37 @@ const readStoredItemCount = (value: unknown) => {
   return Number.isSafeInteger(count) && count >= 0 && count <= MAX_SAFE_SAVED_TOMATOES ? count : 0;
 };
 
-const readStoredCounts = (): TomatoCounts => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CONFIG.storageKey) ?? "null");
-    const normal = Number(saved?.normal);
-    const gold = Number(saved?.gold);
+const normalizeStoredCounts = (saved: unknown): TomatoCounts | null => {
+  if (typeof saved === "object" && saved !== null) {
+    const value = saved as Partial<TomatoCounts>;
+    const normal = Number(value.normal);
+    const gold = Number(value.gold);
     const valid = Number.isSafeInteger(normal)
       && Number.isSafeInteger(gold)
       && normal >= 0
       && gold >= 0
       && normal + gold <= MAX_SAFE_SAVED_TOMATOES;
     if (valid) return { normal, gold };
-  } catch {
-    return { normal: 0, gold: 0 };
   }
-  return { normal: 0, gold: 0 };
+  return null;
 };
+
+const readStoredCounts = (): TomatoCounts => {
+  return readFirstValidJson(localStorage, [CONFIG.storageKey, CONFIG.accidentalPomoStorageKey], normalizeStoredCounts)
+    ?? { normal: 0, gold: 0 };
+};
+
+function normalizeStoredProgress(value: unknown): StoredProgress | null {
+  return value && typeof value === "object" ? value as StoredProgress : null;
+}
 
 function readLegacyLocalGameData(): GameDataSnapshot {
   const counts = readStoredCounts();
-  let progress: StoredProgress | null = null;
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "null");
-    if (parsed && typeof parsed === "object") progress = parsed as StoredProgress;
-  } catch {
-    progress = null;
-  }
+  const progress = readFirstValidJson(
+    localStorage,
+    [PROGRESS_STORAGE_KEY, ACCIDENTAL_POMO_PROGRESS_STORAGE_KEY],
+    normalizeStoredProgress,
+  );
 
   const storedGoldenTomatoes = Number(progress?.goldenTomatoes);
   const goldenTomatoes = Number.isSafeInteger(storedGoldenTomatoes)

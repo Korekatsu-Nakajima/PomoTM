@@ -10,7 +10,7 @@ function row(value = session()) {
   return {
     session_id: value.sessionId,
     completed_at: value.completedAt,
-    Pomo_duration_seconds: value.PomoDurationSeconds,
+    focus_duration_seconds: value.PomoDurationSeconds,
     completion_status: value.completionStatus,
   };
 }

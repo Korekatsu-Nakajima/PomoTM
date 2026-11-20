@@ -7,6 +7,7 @@ import {
   GUEST_STUDY_STORAGE_KEY,
   readStoredStudySessions,
   stagePendingPomoSession,
+  writeStoredStudySessions,
 } from "../src/lib/studyPersistence.ts";
 import { withExclusiveBrowserLock } from "../src/lib/browserLock.ts";
 
@@ -85,4 +86,38 @@ test("a localStorage write failure keeps an in-memory recovery record for retry"
     drainPendingPomoSessions(storage, ownerHash, `${ACCOUNT_OUTBOX_PREFIX}${ownerHash}`),
     [session()],
   );
+});
+
+test("legacy Focus records remain readable and are preserved when a new Pomo completes", () => {
+  const storage = new MemoryStorage();
+  const legacy = {
+    sessionId: "00000000-0000-4000-8000-000000000010",
+    completedAt: "2026-11-08T00:00:00.000Z",
+    focusDurationSeconds: 1500,
+    completionStatus: "completed",
+  };
+  storage.setItem(GUEST_STUDY_STORAGE_KEY, JSON.stringify({ version: 1, sessions: [legacy] }));
+
+  assert.deepEqual(readStoredStudySessions(storage, GUEST_STUDY_STORAGE_KEY), [{
+    sessionId: legacy.sessionId,
+    completedAt: legacy.completedAt,
+    PomoDurationSeconds: 1500,
+    completionStatus: "completed",
+  }]);
+
+  const next = session("00000000-0000-4000-8000-000000000011");
+  stagePendingPomoSession(storage, null, next);
+  const merged = drainPendingPomoSessions(storage, null, GUEST_STUDY_STORAGE_KEY);
+  assert.deepEqual(merged.map((entry) => entry.sessionId), [legacy.sessionId, next.sessionId]);
+});
+
+test("Study storage writes the deployed Focus field and can recover the accidental Pomo field", () => {
+  const storage = new MemoryStorage();
+  writeStoredStudySessions(storage, GUEST_STUDY_STORAGE_KEY, [session()]);
+  const canonical = JSON.parse(storage.getItem(GUEST_STUDY_STORAGE_KEY));
+  assert.equal(canonical.sessions[0].focusDurationSeconds, 1500);
+  assert.equal("PomoDurationSeconds" in canonical.sessions[0], false);
+
+  storage.setItem(GUEST_STUDY_STORAGE_KEY, JSON.stringify({ version: 1, sessions: [session()] }));
+  assert.deepEqual(readStoredStudySessions(storage, GUEST_STUDY_STORAGE_KEY), [session()]);
 });

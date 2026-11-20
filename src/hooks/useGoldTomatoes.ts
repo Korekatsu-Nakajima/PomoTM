@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
-import { PROGRESS_STORAGE_KEY } from "@/constants/assets";
+import { ACCIDENTAL_POMO_PROGRESS_STORAGE_KEY, PROGRESS_STORAGE_KEY } from "@/constants/assets";
 import { loadCurrentGoldenTomatoes } from "@/hooks/useGameStorage";
 
 const ACCOUNT_OWNER_STORAGE_KEY = "pomotm:game-data-owner:v1";
@@ -31,14 +31,15 @@ export function useGoldTomatoes({ authUser, authResolved }: UseGoldTomatoesOptio
   useEffect(() => {
     const refreshFromExistingStorage = (event: StorageEvent) => {
       if (event.key === PROGRESS_STORAGE_KEY
+        || event.key === ACCIDENTAL_POMO_PROGRESS_STORAGE_KEY
         || event.key === ACCOUNT_OWNER_STORAGE_KEY
         || event.key?.startsWith(ACCOUNT_CACHE_STORAGE_PREFIX)) retry();
     };
     window.addEventListener("storage", refreshFromExistingStorage);
-    window.addEventListener("Pomo", retry);
+    window.addEventListener("focus", retry);
     return () => {
       window.removeEventListener("storage", refreshFromExistingStorage);
-      window.removeEventListener("Pomo", retry);
+      window.removeEventListener("focus", retry);
     };
   }, [retry]);
 

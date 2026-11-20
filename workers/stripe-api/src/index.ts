@@ -5,6 +5,7 @@ import {
   type PomoSessionRecord,
 } from "../../../src/lib/studyProgressCore";
 import { verifyStripeSignature } from "./stripeSignature";
+import { normalizeStudySessionApiInput, studyProgressApiResponse } from "./studyContract";
 import { verifyStoredStudySessions } from "./studyVerification";
 
 type DatabaseValue = string | number | null | ArrayBuffer;
@@ -138,7 +139,7 @@ type GameDataRow = {
 type StudySessionRow = {
   session_id: string;
   completed_at: string;
-  Pomo_duration_seconds: number;
+  focus_duration_seconds: number;
   completion_status: "completed";
 };
 
@@ -150,8 +151,6 @@ const MAX_GAME_DATA_COUNT = Number.MAX_SAFE_INTEGER;
 const MAX_GAME_DATA_BUFF_SECONDS = 30 * 60;
 const MAX_STUDY_DATA_BODY_BYTES = 64 * 1024;
 const MAX_STUDY_SESSION_BATCH = 100;
-const EARLIEST_STUDY_COMPLETION_MS = Date.UTC(2020, 0, 1);
-const FUTURE_STUDY_COMPLETION_TOLERANCE_MS = 5 * 60 * 1_000;
 const GAME_DATA_BUFF_KEYS = ["doubleDrop", "balloonBoost", "goldBoost"] as const;
 const GAME_DATA_UNLOCK_KEYS = ["ufo", "bird", "balloon", "octopus"] as const;
 const PREMIUM_STATUSES = new Set(["active", "trialing"]);
@@ -583,23 +582,6 @@ async function ensureStudyTimeZone(
   return stored.study_time_zone;
 }
 
-function isStudySessionInput(value: unknown): value is PomoSessionRecord {
-  if (!isRecord(value)
-    || !hasExactKeys(value, ["sessionId", "completedAt", "PomoDurationSeconds", "completionStatus"])
-    || typeof value.sessionId !== "string"
-    || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.sessionId)
-    || typeof value.completedAt !== "string"
-    || value.PomoDurationSeconds !== Pomo_SESSION_DURATION_SECONDS
-    || value.completionStatus !== "completed") {
-    return false;
-  }
-  const completedAt = Date.parse(value.completedAt);
-  return Number.isFinite(completedAt)
-    && new Date(completedAt).toISOString() === value.completedAt
-    && completedAt >= EARLIEST_STUDY_COMPLETION_MS
-    && completedAt <= Date.now() + FUTURE_STUDY_COMPLETION_TOLERANCE_MS;
-}
-
 async function readStudySessionBody(request: Request): Promise<PomoSessionRecord[]> {
   if (request.headers.get("Content-Type")?.split(";", 1)[0] !== "application/json") {
     throw new HttpError(415, "unsupported_media_type", "Content-Type must be application/json.");
@@ -618,12 +600,15 @@ async function readStudySessionBody(request: Request): Promise<PomoSessionRecord
     || !hasExactKeys(body, ["sessions"])
     || !Array.isArray(body.sessions)
     || body.sessions.length < 1
-    || body.sessions.length > MAX_STUDY_SESSION_BATCH
-    || !body.sessions.every(isStudySessionInput)
-    || new Set(body.sessions.map((session) => session.sessionId)).size !== body.sessions.length) {
+    || body.sessions.length > MAX_STUDY_SESSION_BATCH) {
     throw new HttpError(400, "invalid_study_sessions", "Study session request is invalid.");
   }
-  return body.sessions;
+  const sessions = body.sessions.map((session) => normalizeStudySessionApiInput(session));
+  if (sessions.some((session) => session === null)
+    || new Set(sessions.map((session) => session?.sessionId)).size !== sessions.length) {
+    throw new HttpError(400, "invalid_study_sessions", "Study session request is invalid.");
+  }
+  return sessions as PomoSessionRecord[];
 }
 
 async function handleStudyProgressRead(request: Request, env: Env, origin: string): Promise<Response> {
@@ -633,8 +618,8 @@ async function handleStudyProgressRead(request: Request, env: Env, origin: strin
   await upsertUser(database, user);
   const timeZone = await ensureStudyTimeZone(database, user.uid, browserTimeZone);
   const result = await database.prepare(`
-    SELECT session_id, completed_at, Pomo_duration_seconds, completion_status
-    FROM Pomo_sessions
+    SELECT session_id, completed_at, focus_duration_seconds, completion_status
+    FROM focus_sessions
     WHERE user_id = ? AND completion_status = 'completed'
     ORDER BY completed_at ASC, session_id ASC
   `).bind(user.uid).all<StudySessionRow>();
@@ -644,7 +629,7 @@ async function handleStudyProgressRead(request: Request, env: Env, origin: strin
     PomoDurationSeconds: Pomo_SESSION_DURATION_SECONDS,
     completionStatus: row.completion_status,
   }));
-  return jsonResponse(aggregateStudySessions(sessions, timeZone), 200, origin);
+  return jsonResponse(studyProgressApiResponse(aggregateStudySessions(sessions, timeZone)), 200, origin);
 }
 
 async function handleStudySessionAppend(request: Request, env: Env, origin: string): Promise<Response> {
@@ -655,8 +640,8 @@ async function handleStudySessionAppend(request: Request, env: Env, origin: stri
   await upsertUser(database, user);
   const timeZone = await ensureStudyTimeZone(database, user.uid, browserTimeZone);
   const results = await database.batch(sessions.map((session) => database.prepare(`
-    INSERT INTO Pomo_sessions (
-      user_id, session_id, completed_at, Pomo_duration_seconds,
+    INSERT INTO focus_sessions (
+      user_id, session_id, completed_at, focus_duration_seconds,
       completion_status, created_at
     ) VALUES (?, ?, ?, ?, 'completed', CURRENT_TIMESTAMP)
     ON CONFLICT(user_id, session_id) DO NOTHING

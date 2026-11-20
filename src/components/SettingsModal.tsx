@@ -118,13 +118,13 @@ export function SettingsModal({
       if (document.visibilityState === "visible") syncCurrentUser();
     };
 
-    window.addEventListener("Pomo", syncCurrentUser);
+    window.addEventListener("focus", syncCurrentUser);
     document.addEventListener("visibilitychange", syncCurrentUserWhenVisible);
 
     return () => {
       disposed = true;
       unsubscribe();
-      window.removeEventListener("Pomo", syncCurrentUser);
+      window.removeEventListener("focus", syncCurrentUser);
       document.removeEventListener("visibilitychange", syncCurrentUserWhenVisible);
     };
   }, [accountLinking]);

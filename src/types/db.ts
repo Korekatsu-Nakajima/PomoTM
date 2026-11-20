@@ -106,7 +106,7 @@ export interface PomoSession {
   user_id: string;
   session_id: string;
   completed_at: DatabaseDateTime;
-  Pomo_duration_seconds: 1500;
+  focus_duration_seconds: 1500;
   completion_status: "completed";
   created_at: DatabaseDateTime;
 }
@@ -133,7 +133,7 @@ export type SubscriptionInsert = Pick<Subscription, "id" | "user_id" | "status">
 
 export type PomoSessionInsert = Pick<
   PomoSession,
-  "user_id" | "session_id" | "completed_at" | "Pomo_duration_seconds" | "completion_status"
+  "user_id" | "session_id" | "completed_at" | "focus_duration_seconds" | "completion_status"
 > & Partial<Pick<PomoSession, "created_at">>;
 
 export type PremiumUser = Pick<User, "is_premium" | "premium_until"> | {

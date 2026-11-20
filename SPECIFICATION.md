@@ -1,6 +1,6 @@
 # プロジェクト仕様書
 
-最終コード・設定確認日: 2026-11-19
+最終コード・設定確認日: 2026-11-20
 
 本書は、PomoTM / Tomato Pomo の現在のリポジトリ実装を将来の開発者およびAIへ共有し、デグレードや過去仕様への先祖返りを防止するための基準文書である。会話履歴や過去の要件ではなく、現在のソースコードを正として記載している。
 
@@ -277,8 +277,10 @@
 
 | キー | 保存形式・型 | 初期値・読込検証 | 保存・削除・State同期 |
 | --- | --- | --- | --- |
-| `tomato-Pomo:v1` | JSON `{ normal: number, gold: number }` | 各値と合計は0〜`Number.MAX_SAFE_INTEGER`（9,007,199,254,740,991）の安全な整数。欠損・破損時は両方0 | Game State変更時に保存。不正値はキーを削除し、Stateも初期値へ戻す |
-| `tomato-Pomo:progress:v1` | JSON。所持Gold、3種のitem count、active buff、残時間、unlock | countは0〜`Number.MAX_SAFE_INTEGER`の安全な整数。active buffの残時間が不正なら1,800秒、inactiveなら0。欠落・不正fieldは個別に初期化 | hydration後のState変更時に正規化済み値を保存。JSON parse／Storage例外時は削除を試みてprogress全体を初期化 |
+| `tomato-focus:v1` | JSON `{ normal: number, gold: number }` | 各値と合計は0〜`Number.MAX_SAFE_INTEGER`（9,007,199,254,740,991）の安全な整数。欠損・破損時は両方0 | Game State変更時に保存。不正値はキーを削除し、Stateも初期値へ戻す |
+| `tomato-focus:progress:v1` | JSON。所持Gold、3種のitem count、active buff、残時間、unlock | countは0〜`Number.MAX_SAFE_INTEGER`の安全な整数。active buffの残時間が不正なら1,800秒、inactiveなら0。欠落・不正fieldは個別に初期化 | hydration後のState変更時に正規化済み値を保存。JSON parse／Storage例外時は削除を試みてprogress全体を初期化 |
+
+上記2つが既存ユーザーデータの正規キーであり変更しない。Repository HEAD `7d965a7`で一時的に使用された`tomato-Pomo:v1`／`tomato-Pomo:progress:v1`は正規キーが存在しない場合だけread-only fallbackとして読み、以後の互換mirrorは正規キーへ保存する。
 | `pomo_unlocked_items` | JSON `{ ufo: boolean, octopus: boolean }` | 既定false。progress側のunlockとORマージ | unlock変更時に保存。不正JSONは削除 |
 | `pomo_max_altitude` | JSON数値 | 有限かつ0以上、その他は0 | 最高標高State変更時に保存 |
 | `pomo_total_gold_tomatoes` | JSON数値 | 非負の安全な整数、その他は0 | 累計Gold State変更時に保存 |
@@ -346,12 +348,12 @@
 - `subscriptions` はStripe provider、決済status、customer／price ID、期間、期末解約、キャンセル日時、最後に反映したStripe event時刻を保持する。古いWebhookが遅れて到着した場合は新しい状態を上書きしない。ユーザー削除時は関連行も削除する。
 - `stripe_webhook_events` は処理済みStripe event IDを保持し、Webhook再送を冪等に処理する。処理失敗時はevent IDを削除し、Stripeの再送で再実行できるようにする。
 - `game_progress` はFirebase UIDをprimary key兼`users.id`への外部キーとし、version 1の検証済みgame snapshot JSON、1以上のrevision、作成・更新日時を1ユーザー1行で保持する。revisionは楽観的排他制御に使用する。`migrations/0002_game_progress.sql` は2026-10-22 JSTにProductionへ適用され、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認した。同日のProduction API Version 6とFrontend Version 28への配備により利用可能となったが、認証済み保存・復元E2EはNOT VERIFIEDである。
-- `Pomo_sessions` は認証済みFirebase UID、client生成Session ID、UTC ISO-8601完了日時、1,500秒のPomo時間、`completed`状態、作成日時を保持する。複合primary key `(user_id, session_id)` と `users(id)` への `ON DELETE CASCADE` によりユーザー分離とappend-only冪等性を保証する。`migrations/0003_study_progress.sql` は2026-11-17 JSTにProductionへ適用され、`users.study_time_zone`、同table、CHECK／PK／FK、indexをread-onlyで再確認した。同日にStudy API Workerとfrontendをbackend-firstで配備したが、認証済みE2EはNOT VERIFIEDである。
+- `focus_sessions` は認証済みFirebase UID、client生成Session ID、UTC ISO-8601完了日時、1,500秒のPomo時間、`completed`状態、作成日時を保持する。ユーザー向け名称はPomoだが、Database/API/Browser Storageの配備済み`focus_*`識別子は後方互換契約として維持する。複合primary key `(user_id, session_id)` と `users(id)` への `ON DELETE CASCADE` によりユーザー分離とappend-only冪等性を保証する。`migrations/0003_study_progress.sql` は2026-11-17 JSTにProductionへ適用され、2026-11-20 JSTにも同table、CHECK／PK／FK、indexをzero-writeでread-only再確認した。後方互換API／frontendは同日にbackend-firstで再配備したが、認証済みE2EはNOT VERIFIEDである。
 - `src/types/db.ts` は各テーブルの行型、Insert/Update型、Subscription status unionを提供する。`isUserPremium()` はフラグに加えて期限切れも検査し、期限NULLの有効フラグは無期限として扱う。
 - `schema.sql` は新規DB構築用の正規定義であり、既存の本番D1へ推測で適用しない。既存テーブルへ反映する場合は、本番schemaを取得して差分マイグレーションを別途作成・レビューしてから実行する。
 - `migrations/0001_stripe_webhook_events.sql` が意図する`subscriptions.stripe_event_created`、`stripe_webhook_events`、関連indexは2026-10-04 JSTのlive schemaでCURRENT VERIFIEDである。ただしProductionに`d1_migrations`履歴がないため、その実ファイルが適用経路だったかはNOT VERIFIEDである。
 - `migrations/0002_game_progress.sql` は`game_progress`追加の差分であり、SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089` のファイルだけを2026-10-22 JSTにProductionへ適用し、READ-ONLY再検証済みである。Productionに`d1_migrations` tableがないため、D1内の恒久的なmigration履歴はNOT VERIFIEDである。
-- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`、`game_progress`、`Pomo_sessions` の9 application tablesと、`users.study_time_zone`がCURRENT VERIFIEDである。2026-11-17 JSTにStudy API／frontendも配備し、未認証Study routeが認証前に401となることを確認した。認証済み同期E2EはNOT VERIFIEDであり、正確なVersion IDと状態分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
+- Productionでは `users`、`accounts`、`sessions`、`rankings`、`user_items`、`subscriptions`、`stripe_webhook_events`、`game_progress`、`focus_sessions` の9 application tablesと、`users.study_time_zone`が2026-11-17 JST時点でCURRENT VERIFIEDである。`focus_sessions`のschemaは2026-11-20 JSTにもread-only再確認し、後方互換Study API／frontendを配備して未認証Study routeが認証前に401となることを確認した。認証済み同期E2EはNOT VERIFIEDであり、正確なVersion IDと状態分類は `docs/PRODUCTION_INFRASTRUCTURE.md` を正とする。
 
 ### 1.17 Cloudflare静的Assetsデプロイ
 
@@ -650,7 +652,7 @@
 | `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progress・Study progressを含む外部キー・制約・索引 |
 | `migrations/0001_stripe_webhook_events.sql` | Stripe event時刻とWebhook冪等性テーブルの差分案。liveに同等schemaは存在するがmigration適用履歴は未確認 |
 | `migrations/0002_game_progress.sql` | 認証済みUIDごとのgame_progressを追加する差分。2026-10-22 JSTにProduction適用・read-only schema検証済み。D1内のmigration履歴は未確認 |
-| `migrations/0003_study_progress.sql` | `users.study_time_zone`、`Pomo_sessions`、user/completed_at indexを追加する差分。2026-11-17 JSTにProduction適用・read-only schema検証済み。D1内のmigration履歴tableは未確認 |
+| `migrations/0003_study_progress.sql` | `users.study_time_zone`、`focus_sessions`、user/completed_at indexを追加する適用済み不変差分。SHA-256 `93D6B130DCC3FE37F66E60EF738DD82714F7AB1118EF9FA34429002F78739C3F`を2026-11-17 JSTにProduction適用・read-only schema検証済み。再実行・名称書換えは禁止。D1内のmigration履歴tableは未確認 |
 | `workers/stripe-api/src/index.ts` | Stripe Checkout、Firebase/Auth App Check検証、Webhook署名検証、D1 Premium同期、game-data API、Study履歴／timezone API |
 | `workers/stripe-api/wrangler.jsonc` | `pomo-tm-stripe-api` のProduction D1 binding、公開variable、test environmentを定義。secret値は含めない |
 | `.env.example` | Firebase公開設定、Premium API公開URL、Stripe Workerのsecret／variable名だけを示すプレースホルダー |

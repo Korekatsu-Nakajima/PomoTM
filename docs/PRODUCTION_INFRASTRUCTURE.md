@@ -19,22 +19,24 @@ Status labels used throughout this document:
 
 | Field | Value |
 |---|---|
-| Latest Production re-verification | `2026-11-19 JST` for the Pomo insights / ユニークタイマー backend-first release and read-only postflight verification |
+| Latest Production re-verification | `2026-11-20 JST` for the Focus/Pomo backward-compatibility backend-first release and read-only postflight verification |
 | Base Account A/B inventory audit | `2026-10-04 JST` |
 | Cloudflare timestamps | UTC |
-| Audit mode | Clean committed HEAD validation, Account B API then Account A frontend dry-run/deployment, followed by live Version, binding, route, and artifact verification |
+| Audit mode | Committed HEAD plus reviewed uncommitted compatibility patch, Account B API then Account A frontend dry-run/deployment, followed by live Version, binding, D1 schema, route, and artifact verification |
 | Successful Cloudflare write operations during latest audit | 2 deployments: Account B API then Account A frontend |
 | D1 write operations | 0 |
 | DNS, Custom Domain, Stripe, Firebase, or Secret changes | 0 |
-| Overall result | `PASS` within deployment and non-authenticated verification scope: both Versions reached 100% traffic, bindings remained aligned, public routes returned 200, the Study authentication boundary returned 401, and new feature markers were served. Authenticated Premium E2E and interactive browser behavior remain NOT VERIFIED. |
+| Overall result | `PASS` within deployment and non-authenticated verification scope: both Versions reached 100% traffic, bindings remained aligned, the immutable Focus schema was reverified with zero writes, public routes returned 200, the Study authentication boundary returned 401, and compatibility/localization markers were served. Authenticated Study/Premium E2E and interactive browser behavior remain NOT VERIFIED. |
 
-On 2026-11-17 JST, the `account-b` profile, Account B config pin, Production D1 name and ID, eight-table preflight inventory, `users(id)` parent key, and complete absence of `users.study_time_zone`, `Pomo_sessions`, the Study index, and `d1_migrations` were verified before the authorized write. Migration 0003 added only the nullable column, table, and index. Postflight read-only queries verified the complete nine-table inventory, table SQL, all columns, composite primary key, both CHECK constraints, cascade foreign key, and index column order. Aggregate counts for existing users and Premium-related data matched before and after; no row-level values, personal identifiers, or secret values were retrieved.
+On 2026-11-17 JST, the `account-b` profile, Account B config pin, Production D1 name and ID, eight-table preflight inventory, `users(id)` parent key, and complete absence of `users.study_time_zone`, `focus_sessions`, the Study index, and `d1_migrations` were verified before the authorized write. Migration 0003 added only the nullable column, table, and index. Postflight read-only queries verified the complete nine-table inventory, table SQL, all columns, composite primary key, both CHECK constraints, cascade foreign key, and index column order. Aggregate counts for existing users and Premium-related data matched before and after; no row-level values, personal identifiers, or secret values were retrieved.
 
-The current Account B API deployment is Version ID `29db8179-0ad9-4a8f-9ed9-1464f61caeef` at 100% traffic. The current Account A frontend deployment is Version ID `2facafd0-24d2-4f1e-a529-32a6ac4f2740` at 100% traffic. The 2026-11-19 release changed both application Workers but did not change D1 data or schema, bindings, DNS, Custom Domains, Stripe, Firebase, secrets, or persistent environment variables.
+The current Account B API deployment is Version ID `7832c2c9-50cf-4eb8-a30c-4c61e06b0491` at 100% traffic. The current Account A frontend deployment is Version ID `0ee200de-3d6b-4146-a3ab-df935dca92f7` at 100% traffic. The 2026-11-20 release changed both application Workers but did not change D1 data or schema, bindings, DNS, Custom Domains, Stripe, Firebase, secrets, or persistent environment variables.
 
 The 2026-11-17 ブーストモード frontend release used clean committed HEAD `845d132ba614aa7e5a0c5051dbbb32ed7f874136`, Wrangler 4.135.0, `wrangler.production.json`, and profile `account-a`. Typecheck, ESLint with the existing 16 warnings and no errors, six targeted Boost tests, all 80 tests, static Production build, and explicit Production dry-run passed. Postflight confirmed the new Version at 100% traffic, HTTP 200 for both Custom Domains and public routes, the new one-second Boost supply marker, absence of the superseded decorative-carrier marker and Test marker, the Production API reference, Premium OPTIONS 204, and error-free headless Home/Study DOM loads. A byte comparison found only Cloudflare Browser Insights beacon injection plus one line break at the edge; after excluding those edge additions, the Home artifact matched the local build. Authenticated Premium entitlement, hydration, tomato supply, Boost OFF, and UFO interaction remain NOT VERIFIED because no Production Premium account operation was performed.
 
 The 2026-11-19 Premium enhancement release used clean committed HEAD `6129fcf3fbe564fc9e78b9beb04acf19dde1592e`, Wrangler 4.135.0, explicit profiles `account-b` and `account-a`, and the pinned Production configs. Typecheck, ESLint with the existing 16 warnings and no errors, all 88 tests, static Production build, and both Production dry-runs passed. API Version `29db8179-0ad9-4a8f-9ed9-1464f61caeef` (Deployment `9000688f-5ede-4aae-84a3-82e03cf6fbdd`) was deployed first and verified at 100% traffic with `DB` -> Production D1 and both Secret binding names retained; an unauthenticated allowed-Origin Study GET returned 401. Frontend Version `2facafd0-24d2-4f1e-a529-32a6ac4f2740` (Deployment `bef1446e-bd3a-4531-9d2e-a90dd02a9058`) was then verified at 100% traffic with no bindings. Both Custom Domains and Home, Study, Privacy, Terms, and manifest routes returned 200. Served assets contained Advanced Insights, Timer Preset, Japanese/English, and Production API markers, omitted the unsupported ad-free and Test D1 markers. No D1 query/write/migration/schema change, authenticated user-data operation, Stripe/Firebase/DNS/Custom Domain/binding/secret change, or rollback occurred. Authenticated Premium and interactive browser E2E remain NOT VERIFIED.
+
+The 2026-11-20 backward-compatibility release used committed HEAD `7d965a72a5b0ffd8125c1d9ac5b7b4f3f3439e0e` plus the reviewed, intentionally uncommitted compatibility patch and Wrangler 4.135.0 with explicit profiles and pinned Production configs. The exact Migration 0003 content matched applied commit `54e112898413003219ddf2cfdc6fb2aee6201773` and SHA-256 `93D6B130DCC3FE37F66E60EF738DD82714F7AB1118EF9FA34429002F78739C3F`. Typecheck, ESLint with the existing 16 warnings and no errors, all 106 tests, static Production build, and both dry-runs passed. Read-only D1 preflight and postflight confirmed `focus_sessions`, `focus_duration_seconds`, both CHECK constraints, the composite primary key, cascade foreign key, and index order; each query reported zero rows written and `changed_db=false`. API Version `7832c2c9-50cf-4eb8-a30c-4c61e06b0491` (Deployment `16d01cca-cb45-48a2-b5ff-efc3065ffc27`) was deployed first, reached 100% traffic, retained Production D1 and both Secret binding names, and returned 401 for unauthenticated allowed-Origin Study and Premium GET requests. Frontend Version `0ee200de-3d6b-4146-a3ab-df935dca92f7` (Deployment `4df6e958-785c-48e9-b15e-4609c3728d9c`) then reached 100% traffic with no bindings; both Custom Domains and Home, Study, Privacy, Terms, and manifest routes returned 200. Served assets contained the Production API host, stable Focus API/storage markers, and Japanese/English localization markers, and did not contain the invalid `Pomo_sessions` marker. No D1 write/migration/schema change, authenticated user-data operation, Stripe/Firebase/DNS/Custom Domain/binding/secret change, or rollback occurred. Authenticated Study/Premium and interactive browser E2E remain NOT VERIFIED.
 
 The 2026-10-22 migration used Wrangler 4.135.0 with active profile `account-b`, the Account B-pinned API config, and SHA-256 `C67375AE26144902EED7902951E4EE81A20210F6A7C7743D99054E592BA8A089`. Wrangler processed one query successfully and reported `changes=1` and `num_tables=8`. The later Worker deployments retained the verified D1 and Secret binding names and made no additional D1, DNS, Custom Domain, Stripe, Firebase, secret, or environment-variable value change.
 
@@ -42,15 +44,17 @@ The 2026-11-17 migration used Wrangler 4.135.0 with active profile `account-b`, 
 
 Recovery verification (`2026-10-16 JST`): **HISTORICAL evidence review only**. No live Cloudflare, D1, Stripe, Firebase, DNS, or AdSense query was performed during this recovery. Every `CURRENT VERIFIED` entry below retains its dated audit meaning as defined in section 1; none was reverified or promoted by this recovery, and the live state as of the recovery date is **NOT VERIFIED**.
 
-Repository-only Study Progress update (`2026-11-06 JST`): `schema.sql` and unapplied `migrations/0003_study_progress.sql` now propose nullable `users.study_time_zone`, a ninth application table `Pomo_sessions`, its composite primary key and user/completion-time index, plus corresponding Study API/frontend code. No live query, D1 migration/write, Worker version/deployment, binding, Cloudflare, Stripe, Firebase, DNS, Custom Domain, secret, or environment-variable change was performed. The verified Production inventory remains the eight tables and Version 6／28 deployments recorded below; all Study Production state is **NOT VERIFIED / NOT DEPLOYED** and must not be promoted from repository files.
+Repository-only Study Progress update (`2026-11-06 JST`): `schema.sql` and unapplied `migrations/0003_study_progress.sql` proposed nullable `users.study_time_zone`, a ninth application table `focus_sessions`, its composite primary key and user/completion-time index, plus corresponding Study API/frontend code. No live query, D1 migration/write, Worker/frontend deploy, binding, Cloudflare, Stripe, Firebase, DNS, Custom Domain, secret, or environment-variable change was performed. The verified Production inventory remained the eight tables and Version 6／28 deployments recorded below; all Study Production state was **NOT VERIFIED / NOT DEPLOYED** until the later release.
 
 Repository-only data-safety gate (`2026-11-06 JST`): the frontend repository now requires explicit Guest Study import confirmation, persists an owner-hash-bound recovery transaction with a resumable 100-session cursor, stops on Firebase UID change, protects Guest game snapshots before Account Data replacement, and serializes browser writes with Web Locks plus an expiring localStorage lease fallback. Firebase provider collision handling links Google only after reauthentication to the existing email/password user and verifies that the Firebase UID is unchanged; it does not merge users by email. Local typecheck, 53 Node tests, ESLint, static frontend build, frontend Wrangler Production-config dry-run, and API Worker Wrangler dry-run completed without deploying or changing live state. At that work item's verification point, Migration `0003` was unchanged, unapplied, ledger-dependent, and Production schema/application status was **NOT VERIFIED / NOT DEPLOYED**; the later application is recorded below.
 
 Repository-only critical data-integrity remediation (`2026-11-09 JST`): the work item added an owner-bound durable Pomo pending journal before asynchronous locking, an application-wide Firebase provider-link hydration gate, Web Locks-only protected mutation with fail-closed behavior when unavailable, exact authenticated-UID D1 receipt verification for every Study POST batch, and an owner-bound single-key canonical Game snapshot committed before compatibility mirrors. Existing game keys and D1 schema/migrations remained unchanged in that work item. At that verification point the source was not deployed; the later 2026-11-17 backend-first release is recorded below. Authenticated Production E2E remains **NOT VERIFIED**.
 
-Authorized Study Progress release (`2026-11-17 JST`): Migration 0003 and the backend-first API/frontend deployment are now **PRODUCTION CURRENT VERIFIED**. The live schema contains `users.study_time_zone`, `Pomo_sessions`, its composite PK, both CHECK constraints, cascade FK, and `(user_id, completed_at)` index. The API exposes Study routes with the expected unauthenticated 401 boundary, and the frontend exposes `/study`. Authenticated Study synchronization E2E remains **NOT VERIFIED**.
+Authorized Study Progress release (`2026-11-17 JST`): Migration 0003 and the backend-first API/frontend deployment were **PRODUCTION CURRENT VERIFIED** on that audit date. The live schema contained `users.study_time_zone`, `focus_sessions`, its composite PK, both CHECK constraints, cascade FK, and `(user_id, completed_at)` index. The API exposed Study routes with the expected unauthenticated 401 boundary, and the frontend exposed `/study`. Authenticated Study synchronization E2E remains **NOT VERIFIED**.
 
 Authorized Premium enhancement release (`2026-11-19 JST`): Pomo insights, the backward-compatible date-and-local-hour Study aggregate, runtime-only ユニークタイマー, and the corrected Premium product card are now deployed in the CURRENT VERIFIED API and frontend Versions above. Deployment, binding, public-route, authentication-boundary, and static marker postflight passed. Authenticated Premium and interactive browser runtime behavior remain **NOT VERIFIED**.
+
+Authorized Focus/Pomo compatibility release (`2026-11-20 JST`): user-facing Pomo/localization behavior remains deployed, while stable Production database, JSON API, and browser-storage identifiers are restored at the CURRENT VERIFIED API and frontend Versions above. Migration 0003 was restored in the repository to its applied immutable bytes but was not rerun. Live schema, bindings, unauthenticated boundaries, public routes, and served compatibility markers passed read-only postflight. Authenticated Study/Premium, existing-user browser-data hydration, and interactive game behavior remain **NOT VERIFIED**.
 
 ## 3. Production Architecture Overview
 
@@ -62,12 +66,12 @@ pomotm.com / www.pomotm.com
     | Workers Custom Domain (Account A)
     v
 Account A / Worker: pomo-tm
-Version ID 2facafd0-24d2-4f1e-a529-32a6ac4f2740 / 100% traffic / Static Assets
+Version ID 0ee200de-3d6b-4146-a3ab-df935dca92f7 / 100% traffic / Static Assets
     |
     | The deployed JavaScript references the Production API hostname
     v
 Account B / Worker: pomo-tm-stripe-api
-Version ID 29db8179-0ad9-4a8f-9ed9-1464f61caeef / 100% traffic
+Version ID 7832c2c9-50cf-4eb8-a30c-4c61e06b0491 / 100% traffic
     |
     | D1 binding: DB
     v
@@ -150,9 +154,9 @@ Account B's `pomo-tm` was last verified at Version 4 (`039aaa96-3082-4e43-92af-0
 | Account | Account A |
 | Worker | `pomo-tm` |
 | Current version sequence | NOT VERIFIED; Version ID below is authoritative |
-| Version ID | `2facafd0-24d2-4f1e-a529-32a6ac4f2740` |
-| Current Deployment ID | `bef1446e-bd3a-4531-9d2e-a90dd02a9058` |
-| Deployment timestamp | `2026-11-19T05:44:00.477918Z` |
+| Version ID | `0ee200de-3d6b-4146-a3ab-df935dca92f7` |
+| Current Deployment ID | `4df6e958-785c-48e9-b15e-4609c3728d9c` |
+| Deployment timestamp | `2026-11-20T06:31:10.952495Z` |
 | Traffic | 100% |
 | Environment | `production` |
 | Compatibility date | `2026-09-21` |
@@ -169,9 +173,9 @@ Account B's `pomo-tm` was last verified at Version 4 (`039aaa96-3082-4e43-92af-0
 | Variables | None reported by Worker settings |
 | Secrets | None reported by Worker settings |
 
-The current 2026-11-19 frontend returned HTTP 200 on both Custom Domains and on `/study`, `/privacy`, `/terms`, and the manifest. Served assets contained Pomo insights, Timer Presets, Deep Pomo, Long Study, Japanese Premium copy, and the Production API reference; the unsupported ad-free and Test D1 markers were absent. Interactive browser behavior and authenticated Premium use remain NOT VERIFIED.
+The current 2026-11-20 frontend returned HTTP 200 on both Custom Domains and on `/study`, `/privacy`, `/terms`, and the manifest. Served assets contained the Production API host, stable Focus API and Game-storage markers, Japanese/English My Study Card copy, and no invalid `Pomo_sessions` marker. Interactive browser behavior, authenticated Premium use, and existing-user browser-data hydration remain NOT VERIFIED.
 
-The immediately preceding Version ID `538541d6-a351-4ee4-968b-b505010ee136` is HISTORICAL and remains the verified ブーストモード release artifact. Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b` is the earlier Study Progress artifact, and Version ID `514e87c5-a434-42d6-8c9c-2c57e7e47738` was immediately superseded after its first post-release Privacy wording became stale.
+The immediately preceding Version ID `2facafd0-24d2-4f1e-a529-32a6ac4f2740` is HISTORICAL and remains the 2026-11-19 Premium enhancement artifact. Version ID `538541d6-a351-4ee4-968b-b505010ee136` is the earlier verified ブーストモード artifact, Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b` is the earlier Study Progress artifact, and Version ID `514e87c5-a434-42d6-8c9c-2c57e7e47738` was immediately superseded after its first post-release Privacy wording became stale.
 
 After the 2026-10-08 deployment, the user opened `https://pomotm.com` in a real browser and observed `1 user` in Google Analytics Realtime. That remains HISTORICAL evidence for the superseded frontend artifact. The current artifact contains the configured Measurement ID, but GA4 Realtime receipt for this version is NOT VERIFIED.
 
@@ -184,9 +188,9 @@ After the 2026-10-08 deployment, the user opened `https://pomotm.com` in a real 
 | Account | Account B |
 | Worker | `pomo-tm-stripe-api` |
 | Current version sequence | NOT VERIFIED; Version ID below is authoritative |
-| Version ID | `29db8179-0ad9-4a8f-9ed9-1464f61caeef` |
-| Current Deployment ID | `9000688f-5ede-4aae-84a3-82e03cf6fbdd` |
-| Deployment timestamp | `2026-11-19T05:42:53.614867Z` |
+| Version ID | `7832c2c9-50cf-4eb8-a30c-4c61e06b0491` |
+| Current Deployment ID | `16d01cca-cb45-48a2-b5ff-efc3065ffc27` |
+| Deployment timestamp | `2026-11-20T06:29:50.053266Z` |
 | Traffic | 100% |
 | Environment | `production` |
 | Compatibility date | `2026-09-21` |
@@ -206,7 +210,7 @@ After the 2026-10-08 deployment, the user opened `https://pomotm.com` in a real 
 
 The Worker-to-D1 binding is CURRENT VERIFIED. Do not replace its Database ID from repository assumptions or from Account A's similarly named resources.
 
-The 2026-11-19 API artifact was deployed after release validation and verified at 100% traffic. Its live bindings retained `DB` -> Production D1 ID `6a87c217-8355-48d8-972e-32410952df34`, all configured plain-text binding names, and both Secret binding names without exposing values. An allowed-Origin unauthenticated `GET /study-progress` returned 401 before D1 processing. No authenticated data, cancellation, purchase, subscription mutation, D1 write, or log tail was attempted.
+The 2026-11-20 API artifact was deployed after release validation and verified at 100% traffic. Its live bindings retained `DB` -> Production D1 ID `6a87c217-8355-48d8-972e-32410952df34`, all configured plain-text binding names, and both Secret binding names without exposing values. Allowed-Origin unauthenticated `GET /study-progress` and `GET /premium` returned 401 before D1 or subscription processing. No authenticated data, cancellation, purchase, subscription mutation, D1 write, or log tail was attempted.
 
 ## 9. Production D1
 
@@ -227,7 +231,7 @@ Unless a field is marked otherwise, this identity metadata is **CURRENT VERIFIED
 | File size observed during audit | 151552 bytes on `2026-11-17 JST` |
 | Region | `APAC`, CURRENT VERIFIED on `2026-11-17 JST` |
 | Explicit operational status field | NOT VERIFIED; current metadata did not return one |
-| Schema verification timestamp | `2026-11-17 JST` for the complete table inventory, `users`, and `Pomo_sessions`; other existing-table structural details retain their earlier verification dates |
+| Schema verification timestamp | `2026-11-17 JST` for the complete table inventory and `users`; `2026-11-20 JST` zero-write re-verification for `focus_sessions` and its index; other existing-table structural details retain their earlier verification dates |
 
 The database's existence, identity, binding, replication mode, complete application table-name inventory, affected table SQL, explicit and SQLite-generated indexes, and foreign keys are CURRENT VERIFIED to the dates stated above. The Cloudflare-internal `_cf_KV` table is not counted as one of the nine application tables and is not a Cloudflare KV namespace.
 
@@ -243,14 +247,14 @@ The database's existence, identity, binding, replication mode, complete applicat
 | `subscriptions` | CURRENT VERIFIED | 1 | `2026-11-17 JST` |
 | `stripe_webhook_events` | CURRENT VERIFIED | 7 | `2026-11-17 JST` |
 | `game_progress` | CURRENT VERIFIED present; migration applied and read-only verified | 1 | `2026-11-17 JST` |
-| `Pomo_sessions` | CURRENT VERIFIED present; migration applied and read-only verified | 0 | `2026-11-17 JST` |
+| `focus_sessions` | CURRENT VERIFIED present; migration applied historically and schema reverified read-only with zero writes | 0 historical observation only | `2026-11-20 JST` schema; row count not requeried |
 | Complete Production application table inventory | CURRENT VERIFIED | 9 tables | `2026-11-17 JST` |
 
 The row counts are point-in-time READ-ONLY observations, not schema guarantees or expected permanent values. They can change through normal Production activity and must always be recorded with an observation timestamp.
 
 The 2026-09-28 aggregate-only SELECT additionally observed one `users` row currently marked Premium, one `subscriptions` row with `active` or `trialing` status and a future `current_period_end`, and zero rows with `cancel_at_period_end = 1`. These are dated aggregate observations, not proof of an end-to-end browser purchase or cancellation flow, and no individual record was retrieved.
 
-The 2026-11-17 preflight and postflight aggregate-only SELECTs both observed 3 users, a Premium-flag total of 1, one non-null `premium_until`, 1 subscription, and 7 processed Webhook events. Postflight also observed zero non-null `study_time_zone` values and zero `Pomo_sessions` rows. The matching before/after aggregates, `PRAGMA quick_check = ok`, empty `PRAGMA foreign_key_check`, and schema-only migration SQL provide the scoped evidence that existing data was not unnecessarily changed; they are not row-level content verification.
+The 2026-11-17 preflight and postflight aggregate-only SELECTs both observed 3 users, a Premium-flag total of 1, one non-null `premium_until`, 1 subscription, and 7 processed Webhook events. Postflight also observed zero non-null `study_time_zone` values and zero `focus_sessions` rows. The matching before/after aggregates, `PRAGMA quick_check = ok`, empty `PRAGMA foreign_key_check`, and schema-only migration SQL provide the scoped evidence that existing data was not unnecessarily changed; they are not row-level content verification.
 
 ### Applied game-data schema and application deployment
 
@@ -263,7 +267,7 @@ Production has no `d1_migrations` table, so a durable D1-maintained application 
 `migrations/0003_study_progress.sql` applied two additive changes on `2026-11-17 JST`:
 
 1. nullable `users.study_time_zone TEXT` for an account-pinned IANA zone;
-2. `Pomo_sessions` with `user_id`, `session_id`, UTC `completed_at`, fixed 1,500-second duration, `completed` status, creation timestamp, composite primary key `(user_id, session_id)`, `users(id) ON DELETE CASCADE`, and index `(user_id, completed_at)`.
+2. `focus_sessions` with `user_id`, `session_id`, UTC `completed_at`, fixed 1,500-second duration, `completed` status, creation timestamp, composite primary key `(user_id, session_id)`, `users(id) ON DELETE CASCADE`, and index `(user_id, completed_at)`.
 
 The migration preserves existing rows because the new `users` column is nullable and the new table is additive. The composite key makes Guest import and network retry append-only and idempotent. Read-only postflight confirmed the following live definition:
 
@@ -272,11 +276,11 @@ The migration preserves existing rows because the new `users` column is nullable
 | 0 | `user_id` | `TEXT` | yes | `NULL` | 1 |
 | 1 | `session_id` | `TEXT` | yes | `NULL` | 2 |
 | 2 | `completed_at` | `TEXT` | yes | `NULL` | 0 |
-| 3 | `Pomo_duration_seconds` | `INTEGER` | yes | `NULL` | 0 |
+| 3 | `focus_duration_seconds` | `INTEGER` | yes | `NULL` | 0 |
 | 4 | `completion_status` | `TEXT` | yes | `NULL` | 0 |
 | 5 | `created_at` | `TEXT` | yes | `CURRENT_TIMESTAMP` | 0 |
 
-Live constraints are `CHECK (Pomo_duration_seconds = 1500)`, `CHECK (completion_status = 'completed')`, composite primary key `(user_id, session_id)`, and `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`. Live index `idx_Pomo_sessions_user_completed_at` is non-unique on `(user_id, completed_at)`. `users.study_time_zone` is live as nullable `TEXT` with no default.
+The 2026-11-17 live constraints were `CHECK (focus_duration_seconds = 1500)`, `CHECK (completion_status = 'completed')`, composite primary key `(user_id, session_id)`, and `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`. Index `idx_focus_sessions_user_completed_at` was non-unique on `(user_id, completed_at)`. `users.study_time_zone` was observed as nullable `TEXT` with no default.
 
 Production still has no `d1_migrations` table, so durable D1-maintained application history remains **NOT VERIFIED** even though this exact file execution and its schema effects were observed. A current Time Travel bookmark was retrieved before application, and Cloudflare Time Travel provides point-in-time recovery; any restore is destructive and requires separate authorization. Normal application rollback should leave the additive schema unused rather than drop the table or column. The Study API Worker and frontend were deployed later on 2026-11-17 in backend-first order; authenticated E2E remains NOT VERIFIED.
 
@@ -420,11 +424,11 @@ The following remain outside CURRENT VERIFIED state:
 - Production `pomo-db` exists in Account B.
 - D1 execution metadata and read-only schema queries reported nine application tables on `2026-11-17 JST`.
 - Replication is disabled.
-- The complete current application inventory is `users`, `accounts`, `sessions`, `rankings`, `user_items`, `subscriptions`, `stripe_webhook_events`, `game_progress`, and `Pomo_sessions`.
+- The complete application inventory verified on 2026-11-17 is `users`, `accounts`, `sessions`, `rankings`, `user_items`, `subscriptions`, `stripe_webhook_events`, `game_progress`, and `focus_sessions`.
 - Full `CREATE TABLE` SQL, explicit indexes, SQLite-generated indexes, foreign keys, and documented constraints for all nine tables were directly observed read-only across the dated audits.
 - Timestamped aggregate counts are recorded in section 9 and are not permanent schema facts.
 - `migrations/0002_game_progress.sql` was applied on `2026-10-22 JST`; the resulting `game_progress` table and constraints are CURRENT VERIFIED.
-- `migrations/0003_study_progress.sql` was applied on `2026-11-17 JST`; the resulting `users.study_time_zone`, `Pomo_sessions`, constraints, and index are CURRENT VERIFIED.
+- `migrations/0003_study_progress.sql` was applied on `2026-11-17 JST`; the resulting `users.study_time_zone`, `focus_sessions`, constraints, and index were directly verified on that date.
 - The detailed verified schemas and index definitions are recorded in section 9.
 
 ### NOT VERIFIED
@@ -454,11 +458,11 @@ Repository configuration is deploy input and does not override the CURRENT VERIF
 
 | Classification | Repository fact | Live-state interpretation |
 |---|---|---|
-| REPOSITORY VERIFIED / Production CURRENT VERIFIED 2026-11-19 | `wrangler.production.json` explicitly targets Account A frontend `pomo-tm`, `./out`, `workers_dev: false`, and both Production Custom Domains with no D1 or other bindings. `wrangler.test.json` uses the separate repository target `pomo-tm-frontend-test`, workers.dev, `./out`, and only `pomo_db_test` -> `pomo-db-test`, with no Production Custom Domain. | The Production config and Account A profile created Version ID `2facafd0-24d2-4f1e-a529-32a6ac4f2740` at 100% traffic. Both Production Custom Domains respond, live assets contain Production markers, and the deployed version reports no bindings. The Test config and Test D1 were not deployed. |
-| REPOSITORY VERIFIED / Production CURRENT VERIFIED 2026-11-19 | `workers/stripe-api/wrangler.jsonc` explicitly pins Production `pomo-tm-stripe-api` to Account B with `DB` -> `pomo-db`, and `env.test` explicitly pins `pomo-tm-stripe-api-test` to Account A with `DB` -> `pomo-db-test`. `stripe-worker:dry-run` explicitly selects the top-level Production environment with `--env=""`; `stripe-worker:dry-run:test` explicitly selects `--env test`. | The top-level Production config and `account-b` profile created Version ID `29db8179-0ad9-4a8f-9ed9-1464f61caeef` at 100% traffic with `DB` -> `pomo-db`; the separately named Test Worker and Test D1 were not deployed. |
+| REPOSITORY VERIFIED / Production CURRENT VERIFIED 2026-11-20 | `wrangler.production.json` explicitly targets Account A frontend `pomo-tm`, `./out`, `workers_dev: false`, and both Production Custom Domains with no D1 or other bindings. `wrangler.test.json` uses the separate repository target `pomo-tm-frontend-test`, workers.dev, `./out`, and only `pomo_db_test` -> `pomo-db-test`, with no Production Custom Domain. | The Production config and Account A profile created Version ID `0ee200de-3d6b-4146-a3ab-df935dca92f7` at 100% traffic. Both Production Custom Domains respond, live assets contain Production markers, and the deployed version reports no bindings. The Test config and Test D1 were not deployed. |
+| REPOSITORY VERIFIED / Production CURRENT VERIFIED 2026-11-20 | `workers/stripe-api/wrangler.jsonc` explicitly pins Production `pomo-tm-stripe-api` to Account B with `DB` -> `pomo-db`, and `env.test` explicitly pins `pomo-tm-stripe-api-test` to Account A with `DB` -> `pomo-db-test`. `stripe-worker:dry-run` explicitly selects the top-level Production environment with `--env=""`; `stripe-worker:dry-run:test` explicitly selects `--env test`. | The top-level Production config and `account-b` profile created Version ID `7832c2c9-50cf-4eb8-a30c-4c61e06b0491` at 100% traffic with `DB` -> `pomo-db`; the separately named Test Worker and Test D1 were not deployed. |
 | REPOSITORY VERIFIED / live schema effects CURRENT VERIFIED / application history NOT VERIFIED | `migrations/0001_stripe_webhook_events.sql` defines `subscriptions.stripe_event_created`, `stripe_webhook_events`, and its processed-at index | Those schema effects are present in Production, but no `d1_migrations` record proves that this file was the application path |
 | REPOSITORY VERIFIED / Production CURRENT VERIFIED present / migration execution verified 2026-10-22 / durable history NOT VERIFIED | `schema.sql` and `migrations/0002_game_progress.sql` define `game_progress` | The exact migration file was applied and the live table, columns, PK autoindex, CHECK constraints, and foreign key were reverified read-only. API Version 6 and frontend Version 28 deploy the corresponding game-data implementation. |
-| REPOSITORY VERIFIED / Production CURRENT VERIFIED 2026-11-17 | `schema.sql` and `migrations/0003_study_progress.sql` define `users.study_time_zone`, `Pomo_sessions`, its composite PK/FK/CHECK constraints, and `(user_id, completed_at)` index | The exact SHA-256-verified file was applied and all affected schema elements were reverified read-only. Current inventory is nine application tables, and the Study API/UI were deployed backend-first. Authenticated E2E remains NOT VERIFIED. |
+| REPOSITORY VERIFIED / Production verified 2026-11-17 | `schema.sql` and immutable `migrations/0003_study_progress.sql` define `users.study_time_zone`, `focus_sessions`, its composite PK/FK/CHECK constraints, and `(user_id, completed_at)` index | The exact SHA-256-verified file was applied and all affected schema elements were reverified read-only on that date. The inventory was nine application tables, and the Study API/UI were deployed backend-first. Authenticated E2E remains NOT VERIFIED. |
 
 On 2026-10-06 JST, Wrangler 4.135.0 dry-runs against the existing `out` directory read 56 assets for each frontend config. `wrangler.production.json` reported `No bindings found`; `wrangler.test.json` reported only `pomo_db_test` -> `pomo-db-test`. Both exited at `--dry-run` without deployment. The application build was not rerun during this configuration-only validation, and the result does not establish current live Worker settings.
 
@@ -489,13 +493,15 @@ Firebase identifiers or keys that are intentionally public in a client architect
 
 | Item | Classification | Record |
 |---|---|---|
-| Account A frontend current deployment and 100% traffic | CURRENT VERIFIED | Version ID `2facafd0-24d2-4f1e-a529-32a6ac4f2740` |
+| Account A frontend current deployment and 100% traffic | CURRENT VERIFIED | Version ID `0ee200de-3d6b-4146-a3ab-df935dca92f7` |
+| Account A frontend Premium enhancement release artifact | HISTORICAL | Version ID `2facafd0-24d2-4f1e-a529-32a6ac4f2740`; superseded by the 2026-11-20 compatibility release |
 | Account A frontend ブーストモード release artifact | HISTORICAL | Version ID `538541d6-a351-4ee4-968b-b505010ee136`; superseded by the 2026-11-19 Premium enhancement release |
 | Account A frontend Study Progress release artifact | HISTORICAL | Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b`; superseded by the ブーストモード frontend release |
 | Account A frontend first 2026-11-17 release artifact | HISTORICAL | Version ID `514e87c5-a434-42d6-8c9c-2c57e7e47738`; immediately superseded because its pre-deploy Privacy wording became stale after release |
 | Account A frontend Version 27 | HISTORICAL | Version ID `2819352f-8142-4271-9055-baf83878bf93`; Deployment `62dc9933-7192-439f-94a2-b63f41b0eee0`; immediately superseded after postflight found stale Privacy/Terms deployment claims |
 | Account A frontend Version 25 | HISTORICAL | Version ID `26a959d4-dd67-4dcd-ae09-6954ef08a9b6`; superseded by the authorized 2026-10-08 frontend deployment |
-| Account B Stripe API current deployment and 100% traffic | CURRENT VERIFIED | Version ID `29db8179-0ad9-4a8f-9ed9-1464f61caeef` |
+| Account B Stripe API current deployment and 100% traffic | CURRENT VERIFIED | Version ID `7832c2c9-50cf-4eb8-a30c-4c61e06b0491` |
+| Account B Stripe API Premium enhancement release artifact | HISTORICAL | Version ID `29db8179-0ad9-4a8f-9ed9-1464f61caeef`; superseded by the 2026-11-20 compatibility release |
 | Account B Stripe API Study Progress release artifact | HISTORICAL | Version ID `ded5ed8d-b72e-42e8-a4a0-8de47998ac1c`; superseded by the 2026-11-19 Premium enhancement release |
 | Account A frontend Version 24 | HISTORICAL | Superseded by Version 25 during the authorized 2026-09-28 release |
 | Account B Stripe API Version 5 | HISTORICAL | Version ID `c99d3fb0-5b46-4448-987a-7b07da8985b3`; superseded by Version 6 during the authorized 2026-10-22 release |
@@ -513,7 +519,7 @@ Firebase identifiers or keys that are intentionally public in a client architect
 | Production GA4 browser delivery and Realtime | HISTORICAL for the 2026-10-08 artifact / current marker verified | The user confirmed Realtime receipt on 2026-10-08; the current artifact contains the configured Measurement ID, but current-version Realtime receipt was not tested |
 | Production `/game-data` and `/game-data/claim` routes | CURRENT VERIFIED deployed / authenticated E2E NOT VERIFIED | Version 6 is at 100%; unauthenticated allowed-Origin `GET /game-data` reached the authentication boundary and returned `401 login_required`; no user row was read or written |
 | Production `game_progress` table | CURRENT VERIFIED present | Authorized migration applied on `2026-10-22 JST`; full table SQL, columns, PK autoindex, CHECK constraints, and `users(id)` cascade foreign key reverified read-only |
-| Production `Pomo_sessions` table and `users.study_time_zone` | CURRENT VERIFIED present | Authorized Migration 0003 applied on `2026-11-17 JST`; columns, composite PK, CHECK constraints, cascade FK, and index order reverified read-only |
+| Production `focus_sessions` table and `users.study_time_zone` | `focus_sessions` CURRENT VERIFIED on 2026-11-20 JST; `users.study_time_zone` verified present on 2026-11-17 JST | Authorized Migration 0003 applied on `2026-11-17 JST`; `focus_sessions` columns, composite PK, CHECK constraints, cascade FK, and index order reverified read-only with zero writes on `2026-11-20 JST` |
 | `accounts`, `sessions`, `rankings`, `user_items`, and `stripe_webhook_events` | CURRENT VERIFIED | Current table SQL, indexes, foreign keys, and counts were directly re-queried on `2026-10-04 JST` |
 | Complete current table inventory | CURRENT VERIFIED | Nine application tables, listed in section 9 |
 | Production D1 region `APAC` | CURRENT VERIFIED | Current D1 metadata returned `APAC` on `2026-11-17 JST` |
@@ -556,7 +562,7 @@ The Production D1, complete nine-table application inventory, affected table SQL
 
 ### 2026-11-17 Study schema rollback boundary
 
-- Do not drop `Pomo_sessions` or `users.study_time_zone` as an application rollback. The additive schema can remain unused if the application Workers are separately rolled back.
+- Do not drop `focus_sessions` or `users.study_time_zone` as an application rollback. The additive schema can remain unused if the application Workers are separately rolled back.
 - A pre-migration Time Travel bookmark was confirmed available, but Time Travel restore overwrites the database in place and was not executed or authorized in this task.
 - Any schema removal, Time Travel restore, data repair, or other rollback write requires a new impact review and explicit authorization.
 
@@ -565,6 +571,12 @@ The Production D1, complete nine-table application inventory, affected table SQL
 - The immediately preceding compatible application pair is API Version `ded5ed8d-b72e-42e8-a4a0-8de47998ac1c` and frontend Version `538541d6-a351-4ee4-968b-b505010ee136`.
 - The new API response is backward-compatible and the new frontend tolerates the old response without hourly data, but a rollback is still a Production write and was not required or authorized during this release.
 - Any rollback must explicitly select Account B/API and Account A/frontend with their pinned configs and profiles, verify 100% traffic and bindings afterward, and update this record from the resulting live state.
+
+### 2026-11-20 Focus/Pomo compatibility rollback boundary
+
+- The immediately preceding application pair is API Version `29db8179-0ad9-4a8f-9ed9-1464f61caeef` and frontend Version `2facafd0-24d2-4f1e-a529-32a6ac4f2740`, but that pair contains the incompatible Pomo database/API/storage rename and is not an approved rollback target for existing Production data.
+- Migration 0003 must not be rerun, renamed, or reversed. The live `focus_sessions` schema remains the compatibility boundary.
+- Any rollback requires a separately reviewed pair that preserves the stable Focus database/API/storage contracts, explicit Account B/API and Account A/frontend selection, and post-rollback schema, binding, route, and traffic verification.
 
 ## 17. Migration Implications
 
@@ -724,3 +736,4 @@ git diff --check
 | `2026-11-17 JST` | Study Progress API and frontend Production release | PASS with authenticated E2E gap | From clean release commit `dd5decb4159509c87524959c6b48ace0484b1b64`, deployed Account B API Version ID `ded5ed8d-b72e-42e8-a4a0-8de47998ac1c`, verified 100% traffic, `DB` -> Production D1 ID, both Secret binding names without values, 401 unauthenticated Study/Premium/Game boundaries, 204 Study preflight, and auditor-IP/version-scoped `Ok` tail outcomes. Built and deployed Account A frontend, found that its pre-deploy Privacy statement had become stale, updated and committed the five affected canonical/public-disclosure files as `9ad3ef6`, rebuilt, and immediately superseded the first artifact with final Version ID `5a94d98f-784c-4d8f-b021-8fbaa912f64b` at 100%. Both Custom Domains and Home/Study/Privacy/Terms returned 200; final public HTML matched the final build exactly, contained Production Study/Auth/Premium/language/privacy markers, and had no Test marker. No D1 write, migration rerun, schema change, Stripe/Firebase/DNS/Custom Domain/secret change, authenticated user-data operation, purchase, cancellation, or 25-minute Pomo completion occurred during deployment. |
 | `2026-11-17 JST` | ブーストモード frontend Production release | PASS with authenticated Premium E2E gap | From clean committed HEAD `845d132ba614aa7e5a0c5051dbbb32ed7f874136`, passed typecheck, ESLint with the existing 16 warnings and no errors, 6 targeted Boost tests, all 80 tests, static Production build, and explicit Account A dry-run with no bindings. Deployed only Account A frontend Version ID `538541d6-a351-4ee4-968b-b505010ee136` and verified 100% traffic, both Custom Domains and public routes at HTTP 200, the new Boost supply marker, removal of the decorative-carrier marker, Production API reference, no Test marker, Premium OPTIONS 204, and Home/Study headless DOM load without captured error markers. Served Home differed from local bytes only by Cloudflare Browser Insights beacon injection and one line break. No API Worker deploy, D1 write/migration/schema change, binding, Stripe/Firebase/DNS/Custom Domain/secret change, authenticated operation, or Production user-data change occurred. Premium entitlement, game hydration, actual tomato supply, Boost OFF, and UFO runtime interaction remain NOT VERIFIED. |
 | `2026-11-19 JST` | Pomo insights and ユニークタイマー | PASS with authenticated/interactive E2E gap | From clean committed HEAD `6129fcf3fbe564fc9e78b9beb04acf19dde1592e`, passed typecheck, ESLint with 16 existing warnings and no errors, all 88 tests, Production build, and both explicit-profile dry-runs. Deployed Account B API Version `29db8179-0ad9-4a8f-9ed9-1464f61caeef` / Deployment `9000688f-5ede-4aae-84a3-82e03cf6fbdd` first, verified 100% traffic, Production D1 and both Secret binding names, and unauthenticated Study 401. Then deployed Account A frontend Version `2facafd0-24d2-4f1e-a529-32a6ac4f2740` / Deployment `bef1446e-bd3a-4531-9d2e-a90dd02a9058`, verified 100% traffic, no bindings, both Custom Domains and public routes at 200, new English/Japanese feature markers, Production API reference, and absence of unsupported ad-free/Test D1 markers. No D1 query/write/migration/schema change, Storage or Study Session format change, Stripe/Firebase/DNS/Custom Domain/binding/secret change, authenticated user-data operation, or rollback occurred. |
+| `2026-11-20 JST` | Focus/Pomo backward-compatibility Production release | PASS with authenticated/interactive E2E gap | From committed HEAD `7d965a72a5b0ffd8125c1d9ac5b7b4f3f3439e0e` plus the reviewed uncommitted compatibility patch, restored immutable Migration 0003 to applied SHA-256 `93D6B130DCC3FE37F66E60EF738DD82714F7AB1118EF9FA34429002F78739C3F`, stable `focus_*` D1/API identifiers, old Study records, deployed Game storage keys, and standard browser/CSS focus behavior while retaining Pomo/localization UI. Typecheck, ESLint with 16 existing warnings and no errors, all 106 tests, build, and explicit-profile dry-runs passed. Read-only D1 preflight/postflight confirmed the Focus schema with zero writes. Deployed API Version `7832c2c9-50cf-4eb8-a30c-4c61e06b0491` / Deployment `16d01cca-cb45-48a2-b5ff-efc3065ffc27` first, verified 100% traffic, Production D1 and both Secret binding names, and unauthenticated Study/Premium 401. Then deployed frontend Version `0ee200de-3d6b-4146-a3ab-df935dca92f7` / Deployment `4df6e958-785c-48e9-b15e-4609c3728d9c`, verified 100% traffic, no bindings, both Custom Domains and public routes at 200, stable Focus API/storage markers, Japanese/English localization markers, and no invalid `Pomo_sessions` marker. No D1 write/migration/schema change, authenticated user-data operation, Stripe/Firebase/DNS/Custom Domain/binding/secret change, or rollback occurred. |

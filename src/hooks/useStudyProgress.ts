@@ -6,7 +6,7 @@ import { withExclusiveBrowserLock } from "@/lib/browserLock";
 import { hashUserId, hashUserIdSync } from "@/lib/ownerHash";
 import { appendAccountPomoSessions, createPomoSessionRecord, fetchAccountStudyProgress } from "@/lib/studyProgress";
 import { createStudyImportTransaction, executeStudyImport, retainUnimportedSessions, STUDY_IMPORT_STORAGE_KEY, type StudyImportTransaction } from "@/lib/studyImport";
-import { ACCOUNT_OUTBOX_PREFIX, drainPendingPomoSessions, GUEST_STUDY_STORAGE_KEY, isPomoSessionRecord, readStoredStudySessions, stagePendingPomoSession, uniqueStudySessions, writeStoredStudySessions } from "@/lib/studyPersistence";
+import { ACCOUNT_OUTBOX_PREFIX, drainPendingPomoSessions, GUEST_STUDY_STORAGE_KEY, normalizePomoSessionRecord, readStoredStudySessions, stagePendingPomoSession, uniqueStudySessions, writeStoredStudySessions } from "@/lib/studyPersistence";
 import { aggregateStudySessions, isValidIanaTimeZone, summarizeStudyDaily, type PomoSessionRecord, type StudyProgressData } from "@/lib/studyProgressCore";
 
 const STUDY_STORAGE_LOCK = "study-storage";
@@ -57,15 +57,25 @@ function readImportTransaction(storage: Storage): StudyImportTransaction | null 
     if (value.version !== 1 || typeof value.targetOwnerHash !== "string" || !/^[a-f0-9]{64}$/.test(value.targetOwnerHash)
       || !isValidIanaTimeZone(value.timeZone) || typeof value.createdAt !== "string" || typeof value.updatedAt !== "string"
       || !Number.isSafeInteger(value.nextSessionIndex) || Number(value.nextSessionIndex) < 0 || !Array.isArray(value.sessions)
-      || !value.sessions.every(isPomoSessionRecord) || Number(value.nextSessionIndex) > value.sessions.length) return null;
-    return { ...value, sessions: uniqueStudySessions(value.sessions) } as StudyImportTransaction;
+      || Number(value.nextSessionIndex) > value.sessions.length) return null;
+    const sessions = value.sessions.map(normalizePomoSessionRecord);
+    if (sessions.some((session) => session === null)) return null;
+    return { ...value, sessions: uniqueStudySessions(sessions as PomoSessionRecord[]) } as StudyImportTransaction;
   } catch {
     return null;
   }
 }
 
 function writeImportTransaction(storage: Storage, transaction: StudyImportTransaction): void {
-  storage.setItem(STUDY_IMPORT_STORAGE_KEY, JSON.stringify(transaction));
+  storage.setItem(STUDY_IMPORT_STORAGE_KEY, JSON.stringify({
+    ...transaction,
+    sessions: transaction.sessions.map((session) => ({
+      sessionId: session.sessionId,
+      completedAt: session.completedAt,
+      focusDurationSeconds: session.PomoDurationSeconds,
+      completionStatus: session.completionStatus,
+    })),
+  }));
   const verified = readImportTransaction(storage);
   if (!verified || verified.targetOwnerHash !== transaction.targetOwnerHash || verified.sessions.length !== transaction.sessions.length
     || verified.sessions.some((session, index) => session.sessionId !== transaction.sessions[index]?.sessionId)) {

@@ -3,7 +3,8 @@ export const CONFIG = {
   PomoDropDelay: { min: 5_000, max: 10_000 },
   debugDropInterval: 1_000,
   goldenChance: 0.01,
-  storageKey: "tomato-Pomo:v1",
+  storageKey: "tomato-focus:v1",
+  accidentalPomoStorageKey: "tomato-Pomo:v1",
   maxRestoredBodies: 80,
   tomatoImageUrl: "",
   world: {

@@ -388,7 +388,7 @@ export function StudyCard({
                     <label htmlFor="study-card-share-text" className="text-sm font-black">{copy.postTextLabel}</label>
                     <button type="button" className="inline-flex items-center gap-1 text-xs font-black text-orange-700 hover:text-orange-600 dark:text-orange-300" onClick={() => setEditedShareText("")}><RotateCcw size={13} />{copy.resetText}</button>
                   </div>
-                  <textarea id="study-card-share-text" className="mt-2 min-h-40 w-full resize-y rounded-xl border border-neutral-200 bg-white p-3 text-sm leading-6 outline-none transition Pomo:border-orange-500 dark:border-neutral-800 dark:bg-neutral-900" value={shareText} onChange={(event) => setEditedShareText(event.target.value)} />
+                  <textarea id="study-card-share-text" className="mt-2 min-h-40 w-full resize-y rounded-xl border border-neutral-200 bg-white p-3 text-sm leading-6 outline-none transition focus:border-orange-500 dark:border-neutral-800 dark:bg-neutral-900" value={shareText} onChange={(event) => setEditedShareText(event.target.value)} />
                 </div>
 
                 <div>

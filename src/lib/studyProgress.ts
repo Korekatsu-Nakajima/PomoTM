@@ -31,33 +31,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isSummary(value: unknown): value is StudySummary {
+function isSummary(value: unknown): value is Record<string, number> {
   if (!isRecord(value)) return false;
-  return ["totalPomoSessions", "totalPomoSeconds", "activeStudyDays", "currentStreak", "longestStreak"]
+  return ["totalFocusSessions", "totalFocusSeconds", "activeStudyDays", "currentStreak", "longestStreak"]
     .every((key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0);
 }
 
-function isDailyRecord(value: unknown): value is StudyDailyRecord {
+function isDailyRecord(value: unknown): value is Record<string, unknown> & { date: string } {
   return isRecord(value)
     && typeof value.date === "string"
     && /^\d{4}-\d{2}-\d{2}$/.test(value.date)
-    && Number.isSafeInteger(value.PomoSessions)
-    && Number(value.PomoSessions) >= 0
-    && Number.isSafeInteger(value.PomoSeconds)
-    && Number(value.PomoSeconds) >= 0;
+    && Number.isSafeInteger(value.focusSessions)
+    && Number(value.focusSessions) >= 0
+    && Number.isSafeInteger(value.focusSeconds)
+    && Number(value.focusSeconds) >= 0;
 }
 
-function isHourlyRecord(value: unknown): value is StudyHourlyRecord {
+function isHourlyRecord(value: unknown): value is Record<string, unknown> & { date: string; hour: number } {
   return isRecord(value)
     && typeof value.date === "string"
     && /^\d{4}-\d{2}-\d{2}$/.test(value.date)
     && Number.isInteger(value.hour)
     && Number(value.hour) >= 0
     && Number(value.hour) <= 23
-    && Number.isSafeInteger(value.PomoSessions)
-    && Number(value.PomoSessions) >= 0
-    && Number.isSafeInteger(value.PomoSeconds)
-    && Number(value.PomoSeconds) >= 0;
+    && Number.isSafeInteger(value.focusSessions)
+    && Number(value.focusSessions) >= 0
+    && Number.isSafeInteger(value.focusSeconds)
+    && Number(value.focusSeconds) >= 0;
 }
 
 function parseProgressData(value: unknown): StudyProgressData {
@@ -72,9 +72,24 @@ function parseProgressData(value: unknown): StudyProgressData {
   }
   return {
     timeZone: value.timeZone,
-    daily: value.daily,
-    hourly: value.hourly === undefined ? [] : value.hourly,
-    summary: value.summary,
+    daily: value.daily.map((entry): StudyDailyRecord => ({
+      date: entry.date,
+      PomoSessions: Number(entry.focusSessions),
+      PomoSeconds: Number(entry.focusSeconds),
+    })),
+    hourly: value.hourly === undefined ? [] : value.hourly.map((entry): StudyHourlyRecord => ({
+      date: entry.date,
+      hour: entry.hour,
+      PomoSessions: Number(entry.focusSessions),
+      PomoSeconds: Number(entry.focusSeconds),
+    })),
+    summary: {
+      totalPomoSessions: Number(value.summary.totalFocusSessions),
+      totalPomoSeconds: Number(value.summary.totalFocusSeconds),
+      activeStudyDays: Number(value.summary.activeStudyDays),
+      currentStreak: Number(value.summary.currentStreak),
+      longestStreak: Number(value.summary.longestStreak),
+    } satisfies StudySummary,
   };
 }
 
@@ -145,7 +160,14 @@ export async function appendAccountPomoSessions(
   const response = await fetch(`${apiBaseUrl}/study-sessions`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ sessions }),
+    body: JSON.stringify({
+      sessions: sessions.map((session) => ({
+        sessionId: session.sessionId,
+        completedAt: session.completedAt,
+        focusDurationSeconds: session.PomoDurationSeconds,
+        completionStatus: session.completionStatus,
+      })),
+    }),
   });
   if (!response.ok) throw await readError(response);
   const payload: unknown = await response.json();
