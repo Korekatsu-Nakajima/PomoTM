@@ -88,10 +88,10 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
 
 ## Production overview
 
-2026-11-20 JSTに再確認したCURRENT VERIFIEDの主要経路は次のとおりです。2026-11-24 JSTのRepository／Documentation監査ではlive Cloudflareを再照会していないため、以下は2026-11-20の時点証拠であり、その後の現在値はNOT VERIFIEDです。
+2026-11-24 JSTの承認済みfrontend-only release後にread-onlyで再確認したCURRENT VERIFIEDの主要経路は次のとおりです。Account A frontendは新Versionへ100%配備され、Account B API Versionは変更されていません。Production D1 schemaも同日にzero-writeで再確認しました。
 
     pomotm.com / www.pomotm.com
-        ↓ Account A / pomo-tm / Version ID 0ee200de-3d6b-4146-a3ab-df935dca92f7 / Static Assets
+        ↓ Account A / pomo-tm / Version ID 5fd382a5-18da-4322-a794-4d0d61fdf924 / Static Assets
     browser JavaScript
         ↓
     Account B / pomo-tm-stripe-api / Version ID 7832c2c9-50cf-4eb8-a30c-4c61e06b0491
@@ -110,7 +110,7 @@ FrontendはD1を直接利用せず、Stripe API WorkerがProduction D1へ接続�
 
 ブーストモード修正は2026-11-17 JSTにAccount A frontendだけへ配備され、そのrelease artifactはVersion ID `538541d6-a351-4ee4-968b-b505010ee136`です。Debugと共有する1秒供給の公開marker、旧装飾Carrier markerの消失、Production API参照、Test marker不在、公開routeとheadless DOMをread-only確認しました。Account B API Worker、D1、binding、DNS、Secretは変更していません。認証済みPremiumアカウントでのBoost実操作はNOT VERIFIEDです。
 
-Pomo insights、ユニークタイマー、Premium紹介表示の日英更新は2026-11-19 JSTに配備し、2026-11-20 JSTの後方互換releaseで既存の`focus_*` Database/API契約、Study browser履歴、`tomato-focus:*` Game key、標準`focus` event/CSSを復元しました。現行API Version `7832c2c9-50cf-4eb8-a30c-4c61e06b0491`とfrontend Version `0ee200de-3d6b-4146-a3ab-df935dca92f7`は各100% trafficです。Production D1 schema、D1/Secret binding名、frontendのbindingなし、公開route、Focus互換・日英配信markerをread-only確認しました。Migration 0003の再実行、D1 write／schema変更はなく、認証済みStudy/Premiumと既存browser dataの実操作はNOT VERIFIEDです。
+Pomo insights、ユニークタイマー、Premium紹介表示の日英更新は2026-11-19 JSTに配備し、2026-11-20 JSTの後方互換releaseで既存の`focus_*` Database/API契約、Study browser履歴、`tomato-focus:*` Game key、標準`focus` event/CSSを復元しました。2026-11-24 JSTには承認済みHEAD `2bdb6a33169fc083607f6359ad0b2c21ddcb5452`をAccount A frontendだけへ配備しました。現行API Version `7832c2c9-50cf-4eb8-a30c-4c61e06b0491`とfrontend Version `5fd382a5-18da-4322-a794-4d0d61fdf924`は各100% trafficです。Production D1 schema、D1/Secret binding名、frontendのbindingなし、公開route、Production API・日英配信markerをread-only確認しました。Migration 0003の再実行、D1 write／schema変更、backend再配備はなく、認証済みStudy/Premiumと既存browser dataの実操作はNOT VERIFIEDです。
 
 ## Canonical documentation
 
