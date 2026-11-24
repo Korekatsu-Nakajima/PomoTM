@@ -88,6 +88,8 @@ export type TranslationDictionary = {
     settings: string;
     openSettings: string;
     goldTomatoes: string;
+    nextCheckpoint: string;
+    checkpointProgress: string;
     ufoDebugMode: string;
     catDebugMode: string;
     shortenToTenSeconds: string;
@@ -406,6 +408,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       settings: "設定",
       openSettings: "設定を開く",
       goldTomatoes: "所持している金のトマト",
+      nextCheckpoint: "次のチェックポイント",
+      checkpointProgress: "次のチェックポイントまでの進捗",
       ufoDebugMode: "UFOデバッグモード",
       catDebugMode: "猫デバッグモード",
       shortenToTenSeconds: "残り時間を10秒に短縮",
@@ -842,6 +846,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       settings: "Settings",
       openSettings: "Open Settings",
       goldTomatoes: "Gold Tomatoes owned",
+      nextCheckpoint: "Next Checkpoint",
+      checkpointProgress: "Progress to the next checkpoint",
       ufoDebugMode: "UFO Debug Mode",
       catDebugMode: "Cat Debug Mode",
       shortenToTenSeconds: "Set the remaining time to 10 seconds",

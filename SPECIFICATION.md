@@ -452,8 +452,9 @@
 
 ### 2.5 標高表示
 
-- カード右下に `○○ m` のみを表示し、「標高」という接頭辞は付けない。
-- モバイルはbottom/right 12px、sm以上20px。半透明の丸いバッジ、z-20、pointer-eventsなし。
+- Home上部の既存Study Progressステータス右側に、次の500m単位のCheckpoint標高と細いProgress Barを表示する。Checkpointは表示専用の指標であり、標高計算、Reward、Game Event、保存形式を変更しない。
+- Progressは現在標高を次のCheckpoint標高で割って算出し、0〜100%へ制限する。Checkpoint到達時は次の500m地点へ切り替える。現在標高が無効または未取得の場合は0mとして次の500mを表示する。
+- 右下の現在標高バッジは重複表示を避けるため表示しない。現在標高State、最高標高の保存、Canvasとゲーム内部の参照は従来どおり維持する。
 
 ### 2.6 法務リンクの配置
 
@@ -572,7 +573,7 @@
 
 ### 3.6 その他の可視ステータス
 
-- 右下に現在標高を常時表示する。
+- Home上部に次のCheckpoint標高と現在標高に基づくProgress Barを表示する。現在標高そのものはゲーム内部で維持し、右下へ重複表示しない。
 - Shopに各アイテムの所持数、各バフのボタン内残り時間、永久解放状態を表示する。所持GoldはHomeのStudy Progress表示と`/study`の通常Reportに表示する。
 - Reward疑似動画中は残り秒を大きく表示する。
 - アプリ管理の広告unitまたは空の広告placeholderは画面に表示しない。
@@ -596,7 +597,7 @@
 | ファイル | 責務 | 変更時の保護事項 |
 | --- | --- | --- |
 | `src/components/PhysicsCanvas.tsx` | Matter Engine/World所有、RAF、Body lifecycle、衝突、感染、Terrain、カメラ、全高度イベント、描画統括 | `Engine.update`の位置、Ref同期、Set間移動、イベント順、描画順を維持。最重要核心ファイル |
-| `src/app/(runtime)/page.tsx` | 全画面UI、React State、タイマー接続、Reward、アイテム付与・使用、永久解放購入、Gold通貨、認証モーダル開閉、Spaceキー、ホーム限定AdSense loader | z-index、モバイルCanvas top 7.75rem、ツールバーの横スクロールとno-scrollbar、標高バッジ、モーダル制御を維持 |
+| `src/app/(runtime)/page.tsx` | 全画面UI、React State、タイマー接続、Reward、アイテム付与・使用、永久解放購入、Gold通貨、認証モーダル開閉、Spaceキー、ホーム限定AdSense loader | z-index、モバイルCanvas top 7.75rem、ツールバーの横スクロールとno-scrollbar、上部Checkpoint表示、モーダル制御を維持 |
 | `src/hooks/useTimer.ts` | 選択中PresetのPomo／Break時間、deadline、通常・デバッグ供給、モード遷移 | Pauseと供給停止の連動、完了時コールバック順、実行中残り時間を維持 |
 | `src/hooks/useDebugMode.ts` | URL、公開環境変数、NODE_ENVから統合デバッグモードを判定 | 厳密な`debug === "true"`、SSR安全性、localStorage非使用を維持 |
 | `src/constants/assets.ts` | 確率、間隔、物理設定、保存キー、SVG Path、初期State | 数値変更はゲームバランスと永続化互換性へ直結 |

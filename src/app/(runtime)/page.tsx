@@ -22,6 +22,7 @@ import { CONFIG, type TomatoCounts, type TimerMode } from "@/lib/config";
 import { canUseBoostMode as hasBoostModeAccess } from "@/lib/boostMode";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus } from "@/lib/premium";
+import { getAltitudeCheckpointProgress } from "@/lib/altitudeCheckpoint";
 import { canUseTimerPreset, getTimerPreset, type TimerPresetId } from "@/lib/timerPresets";
 import {
   getTimerModeSwitchAction,
@@ -683,6 +684,8 @@ export default function Home() {
   }, [canMutateGameData, isBonusBreakMode, timer.mode]);
   const time = `${String(Math.floor(timer.remaining / 60)).padStart(2, "0")}:${String(timer.remaining % 60).padStart(2, "0")}`;
   const isBreak = timer.mode === "break";
+  const altitudeCheckpoint = getAltitudeCheckpointProgress(altitude);
+  const locale = language === "ja" ? "ja-JP" : "en-US";
   useEffect(() => { document.title = `${time} · ${timer.mode === "Pomo" ? t.timer.Pomo : t.timer.break}`; }, [t.timer.break, t.timer.Pomo, time, timer.mode]);
   const quietClass = isBreak
     ? `${button} bg-white/80 text-neutral-900 ring-1 ring-inset ring-neutral-300 hover:bg-white`
@@ -726,23 +729,46 @@ export default function Home() {
                 onAltitudeChange={recordAltitude}
               />
             </div>
-            <Link
-              href="/study"
-              className={`absolute left-3 top-[4.6rem] z-20 inline-flex items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs font-black tabular-nums shadow-lg backdrop-blur transition hover:-translate-y-0.5 sm:left-6 sm:top-[5rem] sm:px-3 sm:text-sm ${isBreak ? "border-neutral-300 bg-white/80 text-neutral-800" : "border-white/15 bg-neutral-950/70 text-white/90"}`}
-              aria-label={t.study.openStudyHistory}
-              title={t.study.openStudyHistory}
-            >
-              <img src="/icons/192TMicon.png" alt="" className="size-5 rounded-full sm:size-6" />
-              <span>{studyProgress.loading ? "—" : studyProgress.summary.totalPomoSessions.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</span>
-              <span className={`h-4 w-px ${isBreak ? "bg-neutral-300" : "bg-white/20"}`} aria-hidden="true" />
-              <Flame size={15} className={isBreak ? "text-red-500" : "text-red-400"} aria-hidden="true" />
-              <span>{studyProgress.loading ? "—" : studyProgress.summary.currentStreak.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</span>
-              <span className={`h-4 w-px ${isBreak ? "bg-neutral-300" : "bg-white/20"}`} aria-hidden="true" />
-              <Sparkles size={15} className={isBreak ? "text-amber-600" : "text-amber-300"} aria-hidden="true" />
-              <span title={t.header.goldTomatoes}>{goldenTomatoes.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</span>
-            </Link>
-            <div className={`pointer-events-none absolute bottom-3 right-3 z-20 rounded-full border px-3 py-1.5 text-xs font-black tabular-nums backdrop-blur sm:bottom-5 sm:right-5 ${isBreak ? "border-neutral-300 bg-white/75 text-neutral-800" : "border-white/15 bg-neutral-950/60 text-white/80"}`}>
-              {altitude.toLocaleString(language === "ja" ? "ja-JP" : "en-US")} m
+            <div className="absolute inset-x-3 top-[4.6rem] z-20 flex min-w-0 items-start justify-between gap-2 sm:inset-x-6 sm:top-[5rem] sm:gap-4">
+              <Link
+                href="/study"
+                className={`inline-flex min-w-0 shrink items-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-black tabular-nums shadow-lg backdrop-blur transition hover:-translate-y-0.5 sm:shrink-0 sm:gap-2 sm:px-3 sm:text-sm ${isBreak ? "border-neutral-300 bg-white/80 text-neutral-800" : "border-white/15 bg-neutral-950/70 text-white/90"}`}
+                aria-label={t.study.openStudyHistory}
+                title={t.study.openStudyHistory}
+              >
+                <img src="/icons/192TMicon.png" alt="" className="size-5 shrink-0 rounded-full sm:size-6" />
+                <span>{studyProgress.loading ? "—" : studyProgress.summary.totalPomoSessions.toLocaleString(locale)}</span>
+                <span className={`h-4 w-px shrink-0 ${isBreak ? "bg-neutral-300" : "bg-white/20"}`} aria-hidden="true" />
+                <Flame size={15} className={`shrink-0 ${isBreak ? "text-red-500" : "text-red-400"}`} aria-hidden="true" />
+                <span>{studyProgress.loading ? "—" : studyProgress.summary.currentStreak.toLocaleString(locale)}</span>
+                <span className={`h-4 w-px shrink-0 ${isBreak ? "bg-neutral-300" : "bg-white/20"}`} aria-hidden="true" />
+                <Sparkles size={15} className={`shrink-0 ${isBreak ? "text-amber-600" : "text-amber-300"}`} aria-hidden="true" />
+                <span className="truncate" title={t.header.goldTomatoes}>{goldenTomatoes.toLocaleString(locale)}</span>
+              </Link>
+              <div
+                className={`pointer-events-none w-24 shrink-0 pt-0.5 text-[9px] font-black leading-tight drop-shadow sm:w-40 sm:text-[10px] ${isBreak ? "text-neutral-700" : "text-white/80"}`}
+                title={`${t.header.nextCheckpoint}: ${altitudeCheckpoint.nextCheckpoint.toLocaleString(locale)} m`}
+              >
+                <div className="truncate">{t.header.nextCheckpoint}</div>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <div
+                    className={`h-1 min-w-0 flex-1 overflow-hidden rounded-full ${isBreak ? "bg-neutral-300" : "bg-white/20"}`}
+                    role="progressbar"
+                    aria-label={t.header.checkpointProgress}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(altitudeCheckpoint.progressPercentage)}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-300 ${isBreak ? "bg-emerald-600" : "bg-emerald-400"}`}
+                      style={{ width: `${altitudeCheckpoint.progressPercentage}%` }}
+                    />
+                  </div>
+                  <span className="shrink-0 tabular-nums">
+                    {altitudeCheckpoint.nextCheckpoint.toLocaleString(locale)} m
+                  </span>
+                </div>
+              </div>
             </div>
             {IS_DEVELOPMENT && (
               <div className={`absolute bottom-3 left-3 z-40 rounded-2xl border p-2 text-[10px] font-bold shadow-lg backdrop-blur sm:bottom-5 sm:left-5 ${isBreak ? "border-violet-300 bg-white/90 text-neutral-800" : "border-violet-400/40 bg-neutral-950/85 text-white"}`}>
