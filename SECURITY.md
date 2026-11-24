@@ -1,18 +1,19 @@
 # PomoTM セキュリティ運用方針
 
-最終コード・設定確認日: 2026-11-20
+最終コード・設定確認日: 2026-11-24
 
 本書は5つの正本ドキュメント群のうちセキュリティ境界を担当する。アプリケーション挙動は `SPECIFICATION.md`、Production実態は `docs/PRODUCTION_INFRASTRUCTURE.md`、導入は `README.md`、変更手順は `AGENTS.md` を正とする。
 
 ## 1. 現在の構成と通信境界
 
 - 本番配備はNext.js static exportで生成した `out` をCloudflare Assetsから配信する。正規設定はD1 bindingを持たない `wrangler.production.json`、Worker名は `pomo-tm` である。Test専用の `wrangler.test.json` は別Worker名、workers.dev、test D1 bindingを使用し、Production Custom Domainを持たない。
-- `src/app` に独自 `/api/*` Route HandlerやServer Actionsを追加せず、static exportを維持する。Stripe処理と認証済みgame-data処理を別Worker `pomo-tm-stripe-api`へ分離する。
+- `src/app` に独自 `/api/*` Route HandlerやServer Actionsを追加せず、static exportを維持する。Stripe処理、認証済みgame-data、Study Progress APIを別Worker `pomo-tm-stripe-api`へ分離する。
 - クライアント実行コードはD1 binding、`getCloudflareContext()`、D1クエリを使用しない。Account BのAPI WorkerだけがProduction D1 binding `DB`を使用する。API Wrangler設定はProductionをAccount B、`env.test`をAccount Aへ明示的に固定する。frontend Testの `pomo_db_test` bindingは `wrangler.test.json` にだけ定義し、Production deploy／dry-runは必ず `wrangler.production.json` を明示する。config指定を省略したfrontend deployを実行してはならない。
 - 認証通信はFirebase Web SDKによるFirebase Authenticationへの直接通信である。Google popup、メール／パスワードログイン、登録、確認メール送信、ユーザー再読込を利用する。
 - Premium購入・状態確認・期末解約予約時だけ、静的クライアントは公開設定 `NEXT_PUBLIC_PREMIUM_API_BASE_URL` の `/checkout` / `/premium` / `/premium/cancel` を `fetch` する。Firebase ID tokenとApp Check tokenはAuthorization用に送るが、localStorageへ独自保存しない。
 - 認証済みgame-data同期も同じAPI originの `/game-data` / `/game-data/claim` を使用する。clientはUIDをrequest bodyやqueryへ入れず、Workerが検証済みFirebase ID tokenから所有者UIDを確定する。game-data routesは2026-10-22 JSTにProduction Version 6へ配備済みである。
 - Study Progressは同じAPI originの `/study-progress` / `/study-sessions` を使用する。clientはUIDを送らず、Workerが検証済みFirebase ID tokenから所有者を確定する。`users.study_time_zone`と`focus_sessions`のProduction schema、Study routes、frontendは2026-11-17 JSTに配備され、2026-11-20 JSTに`focus_sessions`／`focus_duration_seconds`／制約／indexと後方互換APIをread-onlyで再検証・配備した。日付＋現地時刻帯集計とAdvanced Insights frontendも維持される。未認証Study GETはD1処理前に401で拒否することを再確認したが、認証済みE2EはNOT VERIFIEDである。
+- `schema.sql`には`password_hash`、`accounts`、`sessions`等の既存汎用tableが残るが、現行のbrowser認証・API認可はFirebase Authentication、Firebase ID token、App Checkを正とし、WorkerはD1のpassword／Cookie sessionを認証根拠に使用しない。`rankings`と`user_items`も現行Workerの読書き対象ではなく、Game stateは`game_progress`へ保存する。
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID` に有効な公開Measurement IDが設定されたbuildは、Root LayoutからGoogle Analytics 4のGoogle tagを一度だけ読み込み、標準アクセス解析データをGoogleへ送信する。Measurement IDは公開識別子でありsecretではないが、PomoTM独自イベント、Firebase ID token、App Check token、Firebase UID、メールアドレス、ゲームデータをGA4へ送信しない。
 - 現在、Cloudflare DashboardのRate Limiting設定済みとは判定しない。UIのボタン無効化、確認メール再送の60秒cooldown、localStorage値はセキュリティ上のRate Limitとして扱わない。
 - `GET /premium` はHTTP methodだけを理由にREAD-ONLY監査へ使用しない。現在のWorker実装はユーザー行のupsertと、期限切れ時のPremium状態クリアを行い得る。Repositoryの `GET /study-progress` も、Production配備後はユーザー行のupsertと未設定タイムゾーンの初回設定を行い得る。`POST /checkout`、`POST /premium/cancel`、`POST /study-sessions`、`POST /webhook` もD1または外部サービスを変更し得る。

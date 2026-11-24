@@ -4,9 +4,11 @@ PomoTM（Tomato Pomo）は、25分のPomoと5分のBreakを、Matter.jsで積み
 
 本書はリポジトリの入口です。ゲーム数値や状態遷移は [SPECIFICATION.md](SPECIFICATION.md)、セキュリティ境界は [SECURITY.md](SECURITY.md)、検証済みProduction構成は [docs/PRODUCTION_INFRASTRUCTURE.md](docs/PRODUCTION_INFRASTRUCTURE.md)、変更ルールは [AGENTS.md](AGENTS.md) を参照してください。
 
+以下の機能概要は現在のRepository working treeを説明し、Productionへの配備済みを意味しません。live状態は日付付きのProduction記録と明示された検証範囲だけを根拠にしてください。
+
 ## Current feature overview
 
-- Classic 25分／5分、PremiumのDeep Pomo 50分／10分・Long Study 90分／15分Preset、Pause、Reset、モード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うブーストモード
+- Classic 25分／5分、PremiumのDeep Pomo 50分／10分・Long Study 90分／15分Preset、Pause、Reset、実行中タイマーを確認なしに失わないモード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うブーストモード
 - Matter.js 0.20によるトマトの衝突、完熟、感染、破裂、Deep Core、Terrain
 - Bird、Balloon、Plane、Rocket、Satellite、UFO、Space Alien、Space Octopus、猫などの高度・ランダムイベント
 - Gold、消費アイテム、30分buff、UFO／Space Octopus永久解放
@@ -55,6 +57,8 @@ Node.jsとnpmを用意してください。このリポジトリはNode version�
 
 npm run build はNext.js static exportを行い、out/ を生成します。npm run preview は `preview:test` へ委譲し、build後にProductionとは分離された `wrangler.test.json` でローカルWrangler previewを起動します。
 
+`package.json`には汎用の`next start` scriptも残っていますが、このRepositoryの正式なpreview／deploy経路はstatic exportされた`out/`を使用する下記scriptです。`npm start`をCloudflare ProductionまたはTestの代替として扱わないでください。
+
     npm run preview
     npm run deploy:production:dry-run
     npm run deploy:test:dry-run
@@ -77,14 +81,14 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
 | workers/stripe-api/ | Firebase／App Check認証、Stripe、D1を担当する独立Worker |
 | schema.sql | 新規D1に対するリポジトリ上の意図されたschema |
 | migrations/ | D1 migration定義。存在だけではProduction適用済みを意味しない |
-| tests/ | Study集計、IANA／DST、streak、重複排除、Migration schema／制約のNode test |
+| tests/ | Auth linking、Storage／複数tab、API互換、Premium、Timer／Boost、Study集計・IANA／DST・Migration、Card／responsive／翻訳のNode回帰test |
 | docs/PRODUCTION_INFRASTRUCTURE.md | live Productionの状態分類と監査履歴 |
 | wrangler.production.json | D1 bindingなしのProduction frontend Assets deploy入力 |
 | wrangler.test.json | Production domainを持たず、test D1 bindingだけを持つfrontend Test入力 |
 
 ## Production overview
 
-2026-11-20 JSTに再確認したCURRENT VERIFIEDの主要経路は次のとおりです。
+2026-11-20 JSTに再確認したCURRENT VERIFIEDの主要経路は次のとおりです。2026-11-24 JSTのRepository／Documentation監査ではlive Cloudflareを再照会していないため、以下は2026-11-20の時点証拠であり、その後の現在値はNOT VERIFIEDです。
 
     pomotm.com / www.pomotm.com
         ↓ Account A / pomo-tm / Version ID 0ee200de-3d6b-4146-a3ab-df935dca92f7 / Static Assets

@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- Generated Blob previews have no stable URL for next/image. */
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   Clipboard,
@@ -328,12 +329,12 @@ export function StudyCard({
         </div>
       </section>
 
-      {open && (
-        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => {
+      {open && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-hidden bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setOpen(false);
         }}>
-          <section className="flex max-h-[96dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl bg-neutral-50 text-neutral-950 shadow-2xl dark:bg-neutral-950 dark:text-white sm:max-h-[92dvh] sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="study-card-modal-title">
-            <header className="flex items-start justify-between gap-4 border-b border-neutral-200 px-4 py-4 dark:border-neutral-800 sm:px-6">
+          <section className="flex h-full max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-t-3xl bg-neutral-50 text-neutral-950 shadow-2xl dark:bg-neutral-950 dark:text-white sm:h-[92dvh] sm:max-h-[92dvh] sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="study-card-modal-title">
+            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-neutral-200 px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] dark:border-neutral-800 sm:px-6 sm:pt-4">
               <div>
                 <h2 id="study-card-modal-title" className="text-xl font-black">{copy.modalTitle}</h2>
                 <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{copy.modalDescription}</p>
@@ -341,18 +342,18 @@ export function StudyCard({
               <button type="button" className="grid size-10 shrink-0 place-items-center rounded-full border border-neutral-200 bg-white transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800" aria-label={copy.close} onClick={() => setOpen(false)}><X size={19} /></button>
             </header>
 
-            <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:overflow-hidden">
-              <div className="flex min-h-[28rem] items-center justify-center bg-[radial-gradient(circle_at_top,#ffedd5,transparent_58%)] p-4 dark:bg-[radial-gradient(circle_at_top,#431407,transparent_58%)] sm:p-7 lg:min-h-0">
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(11rem,36dvh)_minmax(0,1fr)] overflow-hidden sm:grid-rows-[minmax(14rem,38dvh)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:grid-rows-1">
+              <div className="flex min-h-0 items-center justify-center overflow-hidden border-b border-neutral-200 bg-[radial-gradient(circle_at_top,#ffedd5,transparent_58%)] p-3 dark:border-neutral-800 dark:bg-[radial-gradient(circle_at_top,#431407,transparent_58%)] sm:p-5 lg:border-b-0 lg:p-7">
                 <div className="relative flex h-full max-h-full w-full items-center justify-center">
                   {generating && <div className="absolute inset-0 z-10 grid place-items-center rounded-3xl bg-white/80 text-sm font-black backdrop-blur-sm dark:bg-neutral-950/80">{copy.generating}</div>}
                   {generationError && <div className="rounded-2xl border border-rose-300 bg-rose-50 p-5 text-center text-sm font-bold text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">{copy.generationError}</div>}
                   {previewUrl && !generationError && (
-                    <img src={previewUrl} alt={copy.previewAlt} className="max-h-[68dvh] max-w-full rounded-2xl object-contain shadow-2xl" style={{ aspectRatio: STUDY_CARD_FORMATS[format].aspectRatio }} />
+                    <img src={previewUrl} alt={copy.previewAlt} className="h-auto max-h-full w-auto max-w-full rounded-2xl object-contain shadow-2xl" style={{ aspectRatio: STUDY_CARD_FORMATS[format].aspectRatio }} />
                   )}
                 </div>
               </div>
 
-              <div className="space-y-6 overflow-y-auto border-t border-neutral-200 p-4 dark:border-neutral-800 sm:p-6 lg:border-l lg:border-t-0">
+              <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain bg-neutral-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] touch-pan-y dark:bg-neutral-950 sm:p-6 lg:border-l lg:border-neutral-200 lg:dark:border-neutral-800">
                 <fieldset>
                   <legend className="text-sm font-black">{copy.formatLabel}</legend>
                   <div className="mt-3 grid grid-cols-3 gap-2">
@@ -412,7 +413,8 @@ export function StudyCard({
               </div>
             </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

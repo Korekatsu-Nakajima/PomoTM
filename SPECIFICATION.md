@@ -1,6 +1,6 @@
 # プロジェクト仕様書
 
-最終コード・設定確認日: 2026-11-20
+最終コード・設定確認日: 2026-11-24
 
 本書は、PomoTM / Tomato Pomo の現在のリポジトリ実装を将来の開発者およびAIへ共有し、デグレードや過去仕様への先祖返りを防止するための基準文書である。会話履歴や過去の要件ではなく、現在のソースコードを正として記載している。
 
@@ -43,7 +43,7 @@
 | Debug／Premium Boost高頻度供給 | 集中かつ再生中に、通常供給へ加えて1秒間隔 |
 | Pause | 残り時間を期限から再計算し、タイマー・通常供給・デバッグ供給を停止 |
 | Reset | Pause後、現在モードの初期時間へ戻す |
-| モード切替 | Pause後、選択モードの初期時間へ戻す |
+| モード切替 | Pause中は即座に選択モードの初期時間へ戻す。実行中に別モードを選ぶ場合は日英の確認ダイアログを表示し、承認後だけPause・リセットして切り替える。同じモードの再選択は何もしない |
 
 - 集中完了時は、完了コールバックを呼び、トマトを1回供給し、休憩へ切り替えて内部的には再生状態を維持する。
 - Standardでは `page.tsx` 側が集中完了を検知してリワードモーダルを開き、直後に休憩タイマーを一時停止する。Premiumではリワードモーダルを表示せず、ボーナスを自動取得して休憩の再生状態を維持する。
@@ -281,6 +281,9 @@
 | `tomato-focus:progress:v1` | JSON。所持Gold、3種のitem count、active buff、残時間、unlock | countは0〜`Number.MAX_SAFE_INTEGER`の安全な整数。active buffの残時間が不正なら1,800秒、inactiveなら0。欠落・不正fieldは個別に初期化 | hydration後のState変更時に正規化済み値を保存。JSON parse／Storage例外時は削除を試みてprogress全体を初期化 |
 
 上記2つが既存ユーザーデータの正規キーであり変更しない。Repository HEAD `7d965a7`で一時的に使用された`tomato-Pomo:v1`／`tomato-Pomo:progress:v1`は正規キーが存在しない場合だけread-only fallbackとして読み、以後の互換mirrorは正規キーへ保存する。
+
+| 追加キー | 保存形式・型 | 初期値・読込検証 | 保存・削除・State同期 |
+| --- | --- | --- | --- |
 | `pomo_unlocked_items` | JSON `{ ufo: boolean, octopus: boolean }` | 既定false。progress側のunlockとORマージ | unlock変更時に保存。不正JSONは削除 |
 | `pomo_max_altitude` | JSON数値 | 有限かつ0以上、その他は0 | 最高標高State変更時に保存 |
 | `pomo_total_gold_tomatoes` | JSON数値 | 非負の安全な整数、その他は0 | 累計Gold State変更時に保存 |
@@ -341,10 +344,10 @@
 
 - リポジトリで新規DBに意図するスキーマ定義はルートの `schema.sql` である。Cloudflare D1 / SQLiteを対象とし、外部キーを有効化する。このファイルをProduction実態の証拠とは扱わない。
 - 日時はUTCのISO-8601文字列、真偽値はSQLite整数 `0 | 1` で保存する。`src/types/db.ts` の `DatabaseDateTime` / `DatabaseBoolean` と一致させる。
-- `users` はメール認証用 `password_hash`、課金状態 `is_premium`、期限 `premium_until`、Study日付境界用のnullableな `study_time_zone`、既存schemaの `guest_id` を保持する。メールまたはguest IDのどちらかを必須とし、guest IDとメールは重複させない。game-data claimとStudy APIはclient指定UIDを使わず、認証済みFirebase UIDへ直接所有権を確定する。
-- `accounts` はOAuth等の外部アカウントを管理し、providerとprovider側IDの組を一意にする。`sessions` はCookie用tokenと期限を管理する。
-- `rankings` は非負scoreを保持し、ユーザー削除時も表示名とscoreを残してuser参照だけをNULLにする。
-- `user_items` はユーザー・itemごとに一意で、消費型の `quantity`、バフ期限 `active_until`、永久解放用 `is_unlocked` / `unlocked_at` を同時に管理する。quantityを負数にしない。
+- `users` は既存schemaとして `password_hash`、課金状態 `is_premium`、期限 `premium_until`、Study日付境界用のnullableな `study_time_zone`、`guest_id` を保持する。メールまたはguest IDのどちらかを必須とし、guest IDとメールは重複させない。現行認証はFirebase Authenticationを正とし、Workerは`password_hash`を読書き・検証しない。game-data claimとStudy APIはclient指定UIDを使わず、認証済みFirebase UIDへ直接所有権を確定する。
+- `accounts` と `sessions` はOAuth account／Cookie sessionを表現できる既存schema tableだが、現行Firebase Web SDK認証とAPI Workerは使用しない。実装済み認証経路として扱わない。
+- `rankings` は非負scoreを保持でき、ユーザー削除時も表示名とscoreを残してuser参照だけをNULLにする既存schema tableだが、現行ゲームにscore／ranking書込経路はない。
+- `user_items` はユーザー・itemごとのquantity／buff期限／永久解放を表現できる既存schema tableだが、現行runtimeのアイテム・Gold・unlockはversion 1 `game_progress` snapshotと互換localStorage keysで管理し、このtableを読書きしない。
 - `subscriptions` はStripe provider、決済status、customer／price ID、期間、期末解約、キャンセル日時、最後に反映したStripe event時刻を保持する。古いWebhookが遅れて到着した場合は新しい状態を上書きしない。ユーザー削除時は関連行も削除する。
 - `stripe_webhook_events` は処理済みStripe event IDを保持し、Webhook再送を冪等に処理する。処理失敗時はevent IDを削除し、Stripeの再送で再実行できるようにする。
 - `game_progress` はFirebase UIDをprimary key兼`users.id`への外部キーとし、version 1の検証済みgame snapshot JSON、1以上のrevision、作成・更新日時を1ユーザー1行で保持する。revisionは楽観的排他制御に使用する。`migrations/0002_game_progress.sql` は2026-10-22 JSTにProductionへ適用され、table SQL、全カラム、PRIMARY KEY、NOT NULL、CHECK、`users(id)`への`ON DELETE CASCADE`をread-onlyで再確認した。同日のProduction API Version 6とFrontend Version 28への配備により利用可能となったが、認証済み保存・復元E2EはNOT VERIFIEDである。
@@ -391,6 +394,7 @@
 - `/study`は当月を初期表示する月間red heatmap、前月／翌月移動、日付選択、Daily／Weekly／Monthlyの回数と合計Pomo時間を表示する。未来日は実績として選択・集計せず、翌月移動は当月までとする。IANA zone名の技術的なバッジは表示しないが、Calendar、日付ラベル、期間境界、Streakは引き続きaccount／browserのIANA zoneとDST対応の日付keyを使用する。
 - `/study`のMy Study Cardは、既存の日別集計からaccount／browser timezone基準の当日を終端とする直近7日を切り出し、合計Pomo時間、完了Session数、既存集計のCurrent Streak、既存game-dataから読み取った現在所持Goldをユーザーが個別に表示／非表示にできる。アプリ利用時間は独立した信頼可能な計測値が存在しないため推測表示しない。Goldを読み取れない場合も値を補完せず、その項目を選択不可にする。
 - My Study CardはPomoTM公式iconを先頭に置き、Square 1:1（1200×1200）、Portrait 4:5（1200×1500）、Story 9:16（1080×1920）を各比率専用のCanvasレイアウトでclient-side PNG生成する。同一生成画像をpreview、download、PNG clipboard、Web Share fileへ使用し、Study履歴、Gold、個人情報を生成のために外部送信しない。新しいStorage Key、Backend API、D1 schema、Study Session形式は追加しない。
+- My Study CardのカスタマイズModalは`document.body`へのPortalで共有Home runtimeの通知より前面に分離し、Header、全体を常時確認できるPreview、独立スクロールするCustomization／Share領域を持つ。モバイルは固定Overlayの実viewport高とsafe areaに追従する縦配置、DesktopはPreviewと設定の左右配置とし、設定スクロール時もPreviewを維持する。画像比率・出力寸法・生成・共有処理はLayout変更から独立して維持する。
 - 共有操作はユーザーの明示操作だけで開始する。Xは選択項目だけを含む編集可能な投稿文と公開URLをWeb Intentへ渡し、画像の自動添付を保証しない。LINEのWeb共有は本文とURLだけを渡す。Instagram、Discord、Facebook等は対応端末のWeb Share file pickerを利用し、特定アプリの存在や直接投稿を保証しない。file share／Clipboard非対応時はPNG download、text copy、手動投稿案内へfallbackする。
 - Homeと`/study`はURLへ影響しない`(runtime)` route groupとpure parallel `@study` slotを共有する。Homeからのsoft navigationではHome pageを1 instanceだけmountedのまま保持し、`useTimer`のdeadline、Pomo／Break／ボーナス、Reward state、game hydration、Matter Worldを再生成しない。`/study`への直接アクセスまたはReloadは保存されていないHome runtimeを復元せず、既存どおりStudyだけを初期表示する。
 - Study表示中も既存`useTimer`とPomo完了callbackは継続し、正常な25分Pomoは同じ経路でStudy記録とStandard／Premium Reward処理を行う。一方、通常／debug／Bonus供給、HomeのSpaceキー操作、Canvas音声、Physics、Collision、Renderは停止する。復帰時は同じWorldを再開し、suspension中も`previousFrameTime`を更新して大きなdeltaを発生させない。browser background時の既存Physics動作は変更しない。
@@ -614,6 +618,8 @@
 | `src/components/PremiumPlanCard.tsx` | プレミアム案内、Firebase認証状態、AuthModal導線、Checkout開始、検証済みPremium状態表示 |
 | `src/components/PremiumCancellationModal.tsx` | 期末解約の説明、確認、送信中、成功、失敗表示と二重送信防止 |
 | `src/components/GameDataConflictModal.tsx` | GuestとD1が併存した場合の明示的二択、閉じても再選択できる通知、同期失敗表示 |
+| `src/components/GameDataBackupNotice.tsx` | Account Data採用前に保護したGuest snapshotの復旧／明示削除導線 |
+| `src/components/GuestStudyImportModal.tsx` | Guest Study履歴の対象Account・件数・合計時間を確認してからimportする所有権境界 |
 | `src/components/SettingsModal.tsx` | 言語、音声、Firebaseアカウント表示、ログアウト、Premium状態、解約Modal導線、Pomo/Breakテーマ対応 |
 | `src/components/AuthModal.tsx` | Firebase Googleポップアップ認証、メール／パスワードのログイン・新規登録、表示名更新、認証中・エラー表示 |
 | `src/components/TermsModal.tsx` | 日英利用規約のスクロール表示、Settingsへ戻る閉じる操作、Pomo/Breakテーマ対応 |
@@ -625,10 +631,13 @@
 | `src/components/StudyCalendar.tsx` | 前月／翌月へ移動できる月間日別heatmap、未来日の無効化、日付選択 |
 | `src/components/PremiumStudyReport.tsx` | 検証済みPremium向けPomo insightsのtrend、時間帯／曜日傾向、比較、自己最高記録とFree向け導線 |
 | `src/components/StudyCard.tsx` | My Study Cardのclient-side preview、表示項目／比率選択、投稿文編集、download／clipboard／share fallback UI |
+| `src/components/TimerModeSwitchDialog.tsx` | 実行中のPomo／Break手動切替をCancel優先で確認する日英Modal、Escape、フォーカス循環・復元 |
 | `src/components/TimerPresetModal.tsx` | Classic／Deep Pomo／Long Studyの選択、Premium表示、変更可能状態の案内 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
+| `src/hooks/useGameWriterLease.ts` | Web LocksによるGame writer選出と非対応browserでのmutation停止 |
 | `src/hooks/useGoldTomatoes.ts` | `/study`で既存Guest／account game-dataから現在所持Goldを読み取る表示専用hook |
 | `src/hooks/usePremiumEntitlement.ts` | `/study`で既存認証済みPremium APIの結果をfail-closedに扱うhook |
+| `src/hooks/useStoredLanguage.ts` | 保存済み`pomotm_lang`、browser language、storage eventから法務／PWA等の言語を復元・同期 |
 | `src/hooks/useStudyProgress.ts` | Guest履歴、owner別outbox、Guest import、認証済みStudy API同期、日付変更時のstreak更新 |
 | `src/utils/canvasRenderer.ts` | Tomatoおよび全CarrierのCanvas描画、SVG Path2D、Satellite電波 |
 | `src/utils/physicsSafety.ts` | めり込み30%補正、有限数検査、速度30超から25へのクランプ |
@@ -641,12 +650,21 @@
 | `src/lib/boostMode.ts` | Premium／game hydrationによるBoost認可の純粋判定 |
 | `src/lib/tomatoSupply.ts` | Debug／Boostが共有する高頻度トマト供給の純粋判定と1秒間隔 |
 | `src/lib/gameData.ts` | Firebase ID tokenとApp Check tokenを付けたgame-data API client、snapshot検証、claim／revision update |
+| `src/lib/gameDataBackup.ts` | Guest game snapshotのowner別backup、読戻し検証、復旧・明示削除 |
+| `src/lib/gameSnapshotStorage.ts` | owner／generation付きcanonical game snapshotのatomic commitとstorage event検証 |
+| `src/lib/storageCompatibility.ts` | 既存`tomato-focus:*`を優先し、一時的な`tomato-Pomo:*`をread-only fallbackとして扱う互換読込 |
+| `src/lib/browserLock.ts` | Game／Studyの保護対象mutationをWeb Locksで直列化し、非対応時にfail closedとする共通処理 |
+| `src/lib/authLinking.ts` / `src/lib/authLifecycle.ts` | Firebase provider collisionのUID維持linkとapplication-wide hydration gate |
+| `src/lib/ownerHash.ts` | 生UIDをStorage Keyへ保存しないためのSHA-256 owner hash生成 |
 | `src/lib/studyProgress.ts` | Firebase ID tokenとApp Check tokenを付けたStudy API client、Session生成、response検証 |
 | `src/lib/studyProgressCore.ts` | IANA／DST対応の日付変換、日別集計、Current／Longest Streakの共有純粋関数 |
+| `src/lib/studyPersistence.ts` | 旧`focusDurationSeconds`互換を含むGuest／owner別Study履歴、pending journal、outboxの検証・永続化 |
+| `src/lib/studyImport.ts` | owner固定・100件chunk・exact receipt・再開cursorを持つGuest Study import transaction |
 | `src/lib/studyCalendar.ts` | 月境界、月末、うるう年、選択日clampを扱う月間Calendar表示用の純粋関数 |
 | `src/lib/premiumStudyInsights.ts` | 既存の日別Study集計からWeekly／Monthlyの比較・trend・根拠付き提案を生成する純粋関数 |
 | `src/lib/studyCard.ts` | 既存の日別Study集計から直近7日の共有用read-only summaryと選択可能metricを構成する純粋関数 |
 | `src/lib/studyCardImage.ts` | 公式iconと日英copyを用いて3種類の高解像度Canvas PNGを描画するclient-only helper |
+| `src/lib/timerModeSwitch.ts` | 現在モード・選択モード・実行状態からno-op／即時切替／確認を決める純粋関数 |
 | `src/lib/timerPresets.ts` | 運営定義Presetの時間、Premium gate、変更可能状態、25分Study記録境界を表す純粋関数 |
 | `src/types/db.ts` | D1のusers/accounts/sessions/rankings/user_items/subscriptions/webhook event/game_progress行型、書込型、プレミアム判定ヘルパー |
 | `schema.sql` | Cloudflare D1の正規スキーマ、Subscription・Webhook冪等性・game progress・Study progressを含む外部キー・制約・索引 |
@@ -707,9 +725,10 @@ page.tsx
 - `UnlockedItems.bird` / `balloon` は保存可能だが、現在のShopに購入UIはなく、通常キャリアの発生条件にも使われない。
 - 広告unit／slot、`adsbygoogle` 呼出し、空の広告placeholderは組み込まれていない。公開AdSense client IDを含むGoogle scriptはホームルートだけでloadする。同じURL上の操作状態に対するAuto Ads除外とPremium除外はRepositoryだけでは保証できず、AdSense管理画面とProductionの現在状態は未確認である。
 
-## 4.6 タイマー連続モード・休憩リセット・アイテム獲得通知
+## 4.6 タイマーモード切替・連続モード・休憩リセット・アイテム獲得通知
 
-- 休憩モード中にリセット、または集中モードへ手動切替を行う場合は、現在の休憩時間とボーナスが失われることを確認するダイアログを表示し、承認後のみ実行する。
+- Pomo／Breakのタイマー実行中に別モードを手動選択した場合は、現在のタイマーがリセットされることを日英の専用ダイアログで確認し、承認後だけ既存のPause・初期時間リセット・切替処理を1回実行する。Cancel、Escape、背景CancelではTimer、残り時間、Boost、Bonus、Reward、Game Dataを変更しない。Pause中は確認なしで切り替え、同じモードの再選択は何もしない。Boost中のPomo→Breakも同じ確認境界を通す。
+- 休憩モード中にリセットを行う場合は、現在の休憩時間とボーナスが失われることを既存の確認表示で伝え、承認後のみ実行する。
 - 自動切替は `canUseAutoSwitch` による権限ゲートを必ず通す。`canUseAutoSwitch = isPremium` であり、Standardではfalse、Premiumではtrueとする。falseへ変化した場合は自動切替StateとRefを即座にOFFへ戻す。
 - Premiumのボーナス自動取得と連続再生は別機能である。Premiumは連続再生のON/OFFにかかわらずPomo完了時に広告動画を表示せずボーナスを開始する。連続再生がONの場合だけ、Break完了後も停止せずPomoと供給スケジュールを再開する。
 - Pomo完了時のランダムアイテム抽選・インベントリへの1回限りの加算は、自動切替の有無にかかわらず維持する。`pendingItemRewardRef` と `itemRewardGrantedRef` による二重付与防止を変更しない。
@@ -743,7 +762,7 @@ page.tsx
 - `npm run deploy:production:dry-run` と `npm run deploy:test:dry-run` が各configから `./out` のassetsを読み込み、entry-pointまたはassets directory missingを報告しないこと。
 - `npm run stripe-worker:dry-run` がStripe専用Workerをsecret実値なしでbundleできること。
 - `wrangler.production.json` だけが `pomotm.com` と `www.pomotm.com` のCustom Domainを持ち、D1 bindingを持たないこと。`wrangler.test.json` はTest D1 bindingだけを持ち、Production Custom Domainを持たないこと。
-- Pomo/Break/Pause/Reset/Spaceキー、Standardの広告動画完了／スキップ分岐、Premiumの動画なしボーナス自動取得、ボーナス終了リセットを確認すること。
+- Pomo/Break/Pause/Reset/Spaceキー、実行中の双方向モード切替確認、Cancel時の残り時間・Boost維持、同一モードのno-op、Standardの広告動画完了／スキップ分岐、Premiumの動画なしボーナス自動取得、ボーナス終了リセットを確認すること。
 - ProductionでFirebase ID TokenとApp Check Tokenを伴う `/premium` の結果が `verifiedPremiumAccess` と `isPremium` へ反映され、DevelopmentではDEV Premium DebugがProduction entitlementと分離されること。`cancelAtPeriodEnd = true` でもAPIが `isPremium = true` の期間は連続再生、Boost、Pomo insights、ユニークタイマー、ボーナス自動取得が維持されること。
 - Guest／Free／Premium／Premium照会失敗／アカウント切替でブーストモードがfail-closedとなり、Premiumだけが有効化できること。ON時はPomo再生中だけDebugと同じ1秒intervalで既存供給経路を追加し、OFF・Pause・Break・Premium喪失で停止すること。Debugと同時ONまたは反復切替でも供給intervalを重複させず、UFO Debug／通常UFO、Reward条件、Timer／Study Progressを変更しないこと。
 - `/study`のPomo insightsは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Daily／Weekly／Monthly trend、前期間の同経過日数比較、曜日・IANA現地時間帯集計、Personal Records、履歴ゼロ／時刻帯field欠損時の分析抑制を確認すること。

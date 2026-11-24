@@ -20,6 +20,10 @@ export type TranslationDictionary = {
   timer: {
     Pomo: string;
     break: string;
+    modeSwitchTitle: string;
+    modeSwitchDescription: string;
+    modeSwitchCancel: string;
+    modeSwitchConfirm: string;
   };
   pwaInstall: {
     close: string;
@@ -325,6 +329,10 @@ export const translations: Record<Language, TranslationDictionary> = {
     timer: {
       Pomo: "集中",
       break: "休憩",
+      modeSwitchTitle: "モードを切り替えますか？",
+      modeSwitchDescription: "現在タイマーが動作しています。モードを切り替えると、現在のタイマーがリセットされます。続行しますか？",
+      modeSwitchCancel: "キャンセル",
+      modeSwitchConfirm: "モードを切り替える",
     },
     pwaInstall: {
       close: "インストール案内を閉じる",
@@ -757,6 +765,10 @@ export const translations: Record<Language, TranslationDictionary> = {
     timer: {
       Pomo: "Pomo",
       break: "Break",
+      modeSwitchTitle: "Switch Mode?",
+      modeSwitchDescription: "Your current timer is still running. Switching modes will reset your current timer. Do you want to continue?",
+      modeSwitchCancel: "Cancel",
+      modeSwitchConfirm: "Switch Mode",
     },
     pwaInstall: {
       close: "Close install prompt",

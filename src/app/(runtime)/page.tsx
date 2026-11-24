@@ -12,6 +12,7 @@ import { GameDataBackupNotice } from "@/components/GameDataBackupNotice";
 import { RewardModal } from "@/components/RewardModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShopModal } from "@/components/ShopModal";
+import { TimerModeSwitchDialog } from "@/components/TimerModeSwitchDialog";
 import { TimerPresetModal } from "@/components/TimerPresetModal";
 import { useStudyRuntime } from "@/components/StudyRuntime";
 import { useDebugMode } from "@/hooks/useDebugMode";
@@ -22,6 +23,10 @@ import { canUseBoostMode as hasBoostModeAccess } from "@/lib/boostMode";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus } from "@/lib/premium";
 import { canUseTimerPreset, getTimerPreset, type TimerPresetId } from "@/lib/timerPresets";
+import {
+  getTimerModeSwitchAction,
+  shouldApplyConfirmedTimerModeSwitch,
+} from "@/lib/timerModeSwitch";
 import { LANGUAGE_CHANGE_EVENT } from "@/hooks/useStoredLanguage";
 import type { ActiveBuffs, BuffKey, BuffRemaining, ItemCounts, UnlockedItems } from "@/types/game";
 import { isLanguage, LANGUAGE_STORAGE_KEY, translations, type Language } from "@/utils/translations";
@@ -153,6 +158,7 @@ export default function Home() {
   const [boostPremiumInfoOpen, setBoostPremiumInfoOpen] = useState(false);
   const [boostModeEnabled, setBoostModeEnabled] = useState(false);
   const [timerPresetOpen, setTimerPresetOpen] = useState(false);
+  const [pendingTimerMode, setPendingTimerMode] = useState<TimerMode | null>(null);
   const [selectedTimerPreset, setSelectedTimerPreset] = useState<TimerPresetId>("classic");
   const [language, setLanguage] = useState<Language>("ja");
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -176,6 +182,7 @@ export default function Home() {
   const canUseAutoSwitch = isPremium;
   const timerModeRef = useRef<TimerMode>("Pomo");
   const timerStartRef = useRef<() => void>(() => undefined);
+  const pendingTimerModeRef = useRef<TimerMode | null>(null);
   const gameMutationAllowedRef = useRef(false);
   const pendingItemRewardRef = useRef<BuffKey | null>(null);
   const itemRewardGrantedRef = useRef(false);
@@ -492,6 +499,7 @@ export default function Home() {
   const setTimerDurationsForFuture = timer.setDurationsForFuture;
   const timerMode = timer.mode;
   const timerRunning = timer.running;
+  const applyTimerMode = timer.selectMode;
   const selectTimerPreset = useCallback((presetId: TimerPresetId) => {
     const preset = getTimerPreset(presetId);
     if (!canUseTimerPreset(preset, isPremium)) return;
@@ -528,7 +536,7 @@ export default function Home() {
   }, [timer.start]);
   useEffect(() => {
     const handleSpaceToggle = (event: KeyboardEvent) => {
-      if (studyActive || !canMutateGameData || event.code !== "Space" || event.repeat || rewardOpen || rewardWatching) return;
+      if (studyActive || pendingTimerMode !== null || !canMutateGameData || event.code !== "Space" || event.repeat || rewardOpen || rewardWatching) return;
       const target = event.target;
       if (target instanceof HTMLElement
         && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName))) return;
@@ -538,7 +546,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", handleSpaceToggle);
     return () => window.removeEventListener("keydown", handleSpaceToggle);
-  }, [canMutateGameData, pauseTomatoCycle, resumeTomatoCycle, rewardOpen, rewardWatching, studyActive, timer.running]);
+  }, [canMutateGameData, pauseTomatoCycle, pendingTimerMode, resumeTomatoCycle, rewardOpen, rewardWatching, studyActive, timer.running]);
   const confirmBreakReset = () => timer.mode !== "break" || window.confirm(
     language === "ja"
       ? "現在の休憩時間（ボーナス）がリセットされますが、よろしいですか？"
@@ -546,10 +554,35 @@ export default function Home() {
   );
   const selectTimerMode = (mode: TimerMode) => {
     if (!gameMutationAllowedRef.current) return;
-    if (timer.mode === "break" && mode === "Pomo" && !confirmBreakReset()) return;
+    if (pendingTimerModeRef.current !== null) return;
+    const action = getTimerModeSwitchAction(timerMode, mode, timerRunning);
+    if (action === "none") return;
+    if (action === "confirm") {
+      pendingTimerModeRef.current = mode;
+      setPendingTimerMode(mode);
+      return;
+    }
     clearBonusBreakState();
-    timer.selectMode(mode);
+    applyTimerMode(mode);
   };
+  const cancelTimerModeSwitch = useCallback(() => {
+    pendingTimerModeRef.current = null;
+    setPendingTimerMode(null);
+  }, []);
+  const confirmTimerModeSwitch = useCallback(() => {
+    const requestedMode = pendingTimerModeRef.current;
+    if (requestedMode === null) return;
+    pendingTimerModeRef.current = null;
+    setPendingTimerMode(null);
+    if (!gameMutationAllowedRef.current) return;
+    if (!shouldApplyConfirmedTimerModeSwitch(timerMode, requestedMode)) return;
+    clearBonusBreakState();
+    applyTimerMode(requestedMode);
+  }, [applyTimerMode, clearBonusBreakState, timerMode]);
+  useEffect(() => {
+    if (pendingTimerModeRef.current !== timerMode) return;
+    cancelTimerModeSwitch();
+  }, [cancelTimerModeSwitch, timerMode]);
   const resetTimer = () => {
     if (!gameMutationAllowedRef.current) return;
     if (!confirmBreakReset()) return;
@@ -967,6 +1000,16 @@ export default function Home() {
                 {language === "ja" ? "ゲームデータ同期を再試行" : "Retry game data sync"}
               </button>
             )}
+            <TimerModeSwitchDialog
+              isOpen={pendingTimerMode !== null}
+              isBreak={isBreak}
+              title={t.timer.modeSwitchTitle}
+              description={t.timer.modeSwitchDescription}
+              cancelLabel={t.timer.modeSwitchCancel}
+              confirmLabel={t.timer.modeSwitchConfirm}
+              onCancel={cancelTimerModeSwitch}
+              onConfirm={confirmTimerModeSwitch}
+            />
             <RewardModal
               rewardOpen={!isPremium && rewardOpen}
               rewardWatching={!isPremium && rewardWatching}

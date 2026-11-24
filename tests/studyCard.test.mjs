@@ -1,10 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   buildStudyCardSummary,
   selectedStudyCardMetrics,
   STUDY_CARD_FORMATS,
 } from "../src/lib/studyCard.ts";
+
+const studyCardSource = readFileSync(
+  new URL("../src/components/StudyCard.tsx", import.meta.url),
+  "utf8",
+);
 
 test("study card uses exactly the seven local date buckets ending on today", () => {
   const summary = buildStudyCardSummary([
@@ -45,4 +51,25 @@ test("study card image formats use social-ready high-resolution dimensions", () 
   assert.deepEqual(STUDY_CARD_FORMATS.square, { width: 1200, height: 1200, aspectRatio: "1 / 1" });
   assert.deepEqual(STUDY_CARD_FORMATS.portrait, { width: 1200, height: 1500, aspectRatio: "4 / 5" });
   assert.deepEqual(STUDY_CARD_FORMATS.story, { width: 1080, height: 1920, aspectRatio: "9 / 16" });
+});
+
+test("study card modal separates its fixed preview from independently scrolling controls", () => {
+  assert.match(studyCardSource, /createPortal\(/);
+  assert.match(studyCardSource, /flex h-full max-h-full/);
+  assert.match(studyCardSource, /grid-rows-\[minmax\(11rem,36dvh\)_minmax\(0,1fr\)\]/);
+  assert.match(studyCardSource, /lg:grid-cols-\[minmax\(0,1\.08fr\)_minmax\(22rem,0\.92fr\)\]/);
+  assert.match(studyCardSource, /min-h-0 space-y-6 overflow-y-auto overscroll-contain/);
+  assert.match(studyCardSource, /safe-area-inset-bottom/);
+  assert.match(studyCardSource, /safe-area-inset-top/);
+  assert.doesNotMatch(studyCardSource, /min-h-\[28rem\]/);
+});
+
+test("study card modal portals above the retained Home runtime overlays", () => {
+  assert.match(studyCardSource, /document\.body/);
+  assert.match(studyCardSource, /fixed inset-0 z-\[100\]/);
+});
+
+test("study card preview keeps the selected format visible without changing image dimensions", () => {
+  assert.match(studyCardSource, /h-auto max-h-full w-auto max-w-full[^\"]*object-contain/);
+  assert.match(studyCardSource, /aspectRatio: STUDY_CARD_FORMATS\[format\]\.aspectRatio/);
 });
