@@ -9,6 +9,7 @@ import { PhysicsCanvas, type PhysicsCanvasHandle } from "@/components/PhysicsCan
 import { AuthModal } from "@/components/AuthModal";
 import { GameDataConflictModal } from "@/components/GameDataConflictModal";
 import { GameDataBackupNotice } from "@/components/GameDataBackupNotice";
+import { GameDataAltitudeRecoveryModal } from "@/components/GameDataAltitudeRecoveryModal";
 import { RewardModal } from "@/components/RewardModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShopModal } from "@/components/ShopModal";
@@ -23,6 +24,7 @@ import { canUseBoostMode as hasBoostModeAccess } from "@/lib/boostMode";
 import { auth } from "@/lib/firebase";
 import { fetchPremiumStatus } from "@/lib/premium";
 import { getAltitudeCheckpointProgress } from "@/lib/altitudeCheckpoint";
+import { isSafeAltitude, isSafeAltitudeTransition } from "@/lib/altitudeSafety";
 import { canUseTimerPreset, getTimerPreset, type TimerPresetId } from "@/lib/timerPresets";
 import {
   getTimerModeSwitchAction,
@@ -185,6 +187,8 @@ export default function Home() {
   const timerStartRef = useRef<() => void>(() => undefined);
   const pendingTimerModeRef = useRef<TimerMode | null>(null);
   const gameMutationAllowedRef = useRef(false);
+  const acceptedAltitudeRef = useRef(0);
+  const seededAltitudeSessionRef = useRef(-1);
   const pendingItemRewardRef = useRef<BuffKey | null>(null);
   const itemRewardGrantedRef = useRef(false);
   const initialPremiumStatusRequestRef = useRef<{
@@ -197,6 +201,8 @@ export default function Home() {
     setVerifiedPremiumAccess(nextIsPremium);
   }, []);
   const resetOwnerRuntimeState = useCallback(() => {
+    acceptedAltitudeRef.current = 0;
+    seededAltitudeSessionRef.current = -1;
     setAltitude(0);
   }, []);
   const gameDataSync = useGameStorage({
@@ -228,6 +234,14 @@ export default function Home() {
   useEffect(() => {
     gameMutationAllowedRef.current = canMutateGameData;
   }, [canMutateGameData]);
+  useEffect(() => {
+    if (!canMutateGameData
+      || seededAltitudeSessionRef.current === gameDataSync.sessionGeneration
+      || !isSafeAltitude(maxAltitude)) return;
+    seededAltitudeSessionRef.current = gameDataSync.sessionGeneration;
+    acceptedAltitudeRef.current = maxAltitude;
+    setAltitude(maxAltitude);
+  }, [canMutateGameData, gameDataSync.sessionGeneration, maxAltitude]);
   useEffect(() => {
     let nextLanguage = detectBrowserLanguage();
     try {
@@ -389,6 +403,18 @@ export default function Home() {
   }, []);
   const recordAltitude = useCallback((nextAltitude: number) => {
     if (!gameMutationAllowedRef.current) return;
+    const previousAltitude = acceptedAltitudeRef.current;
+    if (!isSafeAltitude(nextAltitude)
+      || !isSafeAltitudeTransition(previousAltitude, nextAltitude)) {
+      if (IS_DEVELOPMENT) {
+        console.warn("[AltitudeSafety] Rejected an unsafe runtime altitude update.", {
+          previousAltitude,
+          nextAltitude,
+        });
+      }
+      return;
+    }
+    acceptedAltitudeRef.current = nextAltitude;
     setAltitude(nextAltitude);
     setMaxAltitude((current) => Math.max(current, nextAltitude));
   }, []);
@@ -1007,6 +1033,22 @@ export default function Home() {
               onReopen={gameDataSync.reopenConflict}
               onUseAccount={() => void gameDataSync.useAccountData()}
               onUseDevice={() => void gameDataSync.useDeviceData()}
+            />
+            <GameDataAltitudeRecoveryModal
+              exists={gameDataSync.altitudeRecovery.exists}
+              isOpen={gameDataSync.altitudeRecovery.isOpen}
+              isBreak={isBreak}
+              language={language}
+              copy={t.altitudeRecovery}
+              busy={gameDataSync.altitudeRecovery.busy}
+              canRecover={gameDataSync.altitudeRecovery.canRecover}
+              hasError={gameDataSync.altitudeRecovery.hasError}
+              detectedAltitude={gameDataSync.altitudeRecovery.detectedAltitude}
+              recoveryAltitude={gameDataSync.altitudeRecovery.recoveryAltitude}
+              hasRecoveryCandidate={gameDataSync.altitudeRecovery.candidateSource !== null}
+              onClose={gameDataSync.closeAltitudeRecovery}
+              onReopen={gameDataSync.reopenAltitudeRecovery}
+              onRecover={() => void gameDataSync.recoverAltitude()}
             />
             {gameDataSync.backupAvailable && !gameDataSync.conflict && (
               <GameDataBackupNotice

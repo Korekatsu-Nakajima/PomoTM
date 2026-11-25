@@ -10,15 +10,25 @@ import {
   fetchAccountGameData,
   GameDataApiError,
   gameDataSnapshotsEqual,
+  inspectGameDataSnapshot,
   isGameDataSnapshot,
+  isSafeGameDataSnapshot,
   saveAccountGameData,
   type AccountGameData,
   type GameDataSnapshot,
 } from "@/lib/gameData";
+import {
+  onlyAltitudeChanged,
+  replaceSnapshotAltitude,
+  selectAltitudeRecoveryCandidate,
+  type AltitudeRecoveryCandidate,
+  type AltitudeRecoverySource,
+} from "@/lib/gameDataRecovery";
 import { preserveGuestGameData, readGameDataBackup, removeGameDataBackup } from "@/lib/gameDataBackup";
 import {
   ACTIVE_GAME_SNAPSHOT_STORAGE_KEY,
   commitGameSnapshot,
+  inspectCommittedGameSnapshot,
   readCommittedGameSnapshot,
   readCommittedGameSnapshotForOwner,
 } from "@/lib/gameSnapshotStorage";
@@ -62,6 +72,16 @@ type AccountCache = {
   data: GameDataSnapshot;
 };
 
+type AltitudeQuarantineRecord = {
+  source: AltitudeRecoverySource;
+  ownerHash: string | null;
+  data: GameDataSnapshot;
+  revision: number | null;
+  committedGeneration: string | null;
+  recoveryAltitude: number;
+  candidateSource: AltitudeRecoverySource | null;
+};
+
 type StoredProgress = {
   goldenTomatoes?: unknown;
   activeBuffs?: Partial<Record<keyof ActiveBuffs, unknown>>;
@@ -102,6 +122,16 @@ export type GameDataSyncState = {
   resolvingConflict: boolean;
   syncError: boolean;
   backupAvailable: boolean;
+  altitudeRecovery: {
+    exists: boolean;
+    isOpen: boolean;
+    busy: boolean;
+    hasError: boolean;
+    detectedAltitude: number | null;
+    recoveryAltitude: number | null;
+    candidateSource: AltitudeRecoverySource | null;
+    canRecover: boolean;
+  };
   closeConflict: () => void;
   reopenConflict: () => void;
   retrySync: () => void;
@@ -109,6 +139,9 @@ export type GameDataSyncState = {
   useDeviceData: () => Promise<void>;
   restoreGuestBackup: () => Promise<void>;
   discardGuestBackup: () => void;
+  closeAltitudeRecovery: () => void;
+  reopenAltitudeRecovery: () => void;
+  recoverAltitude: () => Promise<void>;
 };
 
 const EMPTY_GAME_DATA: GameDataSnapshot = {
@@ -243,8 +276,9 @@ function hasMeaningfulGameData(data: GameDataSnapshot): boolean {
 }
 
 function writeLocalGameData(data: GameDataSnapshot, ownerHash: string | null): boolean {
+  if (!isSafeGameDataSnapshot(data)) return false;
   try {
-    commitGameSnapshot(localStorage, ownerHash, data, isGameDataSnapshot);
+    commitGameSnapshot(localStorage, ownerHash, data, isSafeGameDataSnapshot);
   } catch {
     return false;
   }
@@ -268,7 +302,7 @@ function writeLocalGameData(data: GameDataSnapshot, ownerHash: string | null): b
 
 function clearActiveGameData() {
   try {
-    commitGameSnapshot(localStorage, null, EMPTY_GAME_DATA, isGameDataSnapshot);
+    commitGameSnapshot(localStorage, null, EMPTY_GAME_DATA, isSafeGameDataSnapshot);
   } catch {
     return;
   }
@@ -448,6 +482,11 @@ export function useGameStorage({
   const [resolvingConflict, setResolvingConflict] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const [backupAvailable, setBackupAvailable] = useState(false);
+  const [altitudeQuarantine, setAltitudeQuarantineState] = useState<AltitudeQuarantineRecord | null>(null);
+  const [altitudeRecoveryOpen, setAltitudeRecoveryOpen] = useState(false);
+  const [altitudeRecoveryBusy, setAltitudeRecoveryBusy] = useState(false);
+  const [altitudeRecoveryError, setAltitudeRecoveryError] = useState(false);
+  const [snapshotBlocked, setSnapshotBlocked] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const generationRef = useRef(0);
   const authUidRef = useRef<string | null>(authUser?.uid ?? null);
@@ -461,6 +500,12 @@ export function useGameStorage({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingOwnerRef = useRef<string | null>(null);
   const flushRef = useRef<() => Promise<void>>(async () => undefined);
+  const altitudeQuarantineRef = useRef<AltitudeQuarantineRecord | null>(null);
+
+  const setAltitudeQuarantine = useCallback((record: AltitudeQuarantineRecord | null) => {
+    altitudeQuarantineRef.current = record;
+    setAltitudeQuarantineState(record);
+  }, []);
 
   useEffect(() => {
     authUidRef.current = authUser?.uid ?? null;
@@ -471,6 +516,9 @@ export function useGameStorage({
   ), []);
 
   const applySnapshot = useCallback((data: GameDataSnapshot, persist = true) => {
+    if (!isSafeGameDataSnapshot(data)) {
+      throw new Error("Unsafe game snapshot cannot enter runtime state.");
+    }
     currentSnapshotRef.current = data;
     setCounts(data.counts);
     setGoldenTomatoes(data.goldenTomatoes);
@@ -483,7 +531,43 @@ export function useGameStorage({
     if (persist && !writeLocalGameData(data, ownerHashRef.current)) setSyncError(true);
   }, [setActiveBuffs, setBuffRemaining, setCounts, setGoldenTomatoes, setItemCounts, setMaxAltitude, setTotalGoldTomatoes, setUnlockedItems]);
 
+  const quarantineSnapshot = useCallback((
+    data: GameDataSnapshot,
+    source: AltitudeRecoverySource,
+    ownerHash: string | null,
+    revision: number | null,
+    committedGeneration: string | null,
+    candidates: readonly AltitudeRecoveryCandidate[],
+  ) => {
+    const candidate = selectAltitudeRecoveryCandidate(candidates, ownerHash);
+    const recoveryAltitude = candidate?.altitude ?? 0;
+    const safeRuntimeCopy = replaceSnapshotAltitude(data, recoveryAltitude);
+    ownerHashRef.current = ownerHash;
+    revisionRef.current = revision;
+    accountOwnedRef.current = false;
+    applySnapshot(safeRuntimeCopy, false);
+    setAltitudeQuarantine({
+      source,
+      ownerHash,
+      data: cloneSnapshot(data),
+      revision,
+      committedGeneration,
+      recoveryAltitude,
+      candidateSource: candidate?.source ?? null,
+    });
+    setAltitudeRecoveryError(false);
+    setAltitudeRecoveryOpen(true);
+    setConflict(null);
+    setConflictOpen(false);
+    setSyncError(false);
+    setHydrated(true);
+    setReadyIdentity(sessionIdentity);
+  }, [applySnapshot, sessionIdentity, setAltitudeQuarantine, setHydrated]);
+
   const establishOwnership = useCallback((ownerHash: string, accountData: AccountGameData) => {
+    if (!isSafeGameDataSnapshot(accountData.data)) {
+      throw new Error("Unsafe account game snapshot cannot be established.");
+    }
     if (!writeLocalGameData(accountData.data, ownerHash)) {
       throw new Error("Account game snapshot could not be committed locally.");
     }
@@ -521,6 +605,11 @@ export function useGameStorage({
       setConflictOpen(false);
       setSyncError(false);
       setBackupAvailable(false);
+      setAltitudeQuarantine(null);
+      setAltitudeRecoveryOpen(false);
+      setAltitudeRecoveryBusy(false);
+      setAltitudeRecoveryError(false);
+      setSnapshotBlocked(false);
     });
     accountOwnedRef.current = false;
     ownerHashRef.current = null;
@@ -529,9 +618,21 @@ export function useGameStorage({
     lastSyncedRef.current = null;
 
     const initialize = async () => {
-      const committed = readCommittedGameSnapshot(localStorage, isGameDataSnapshot);
+      const committedInspection = inspectCommittedGameSnapshot(localStorage, isGameDataSnapshot);
+      if (committedInspection.status === "invalid-envelope"
+        || committedInspection.status === "invalid-data"
+        || committedInspection.status === "unsupported-version") {
+        applySnapshot(EMPTY_GAME_DATA, false);
+        setSnapshotBlocked(true);
+        setSyncError(true);
+        setHydrated(true);
+        setReadyIdentity(sessionIdentity);
+        return;
+      }
+      const committed = committedInspection.status === "valid" ? committedInspection.snapshot : null;
       const storedOwnerHash = committed?.ownerHash ?? readOwnerHash();
-      let localData = committed?.data ?? readLegacyLocalGameData();
+      const legacyData = readLegacyLocalGameData();
+      let localData = committed?.data ?? legacyData;
       let localDataExists = hasMeaningfulGameData(localData);
 
       const targetOwnerHash = authUser ? await hashUserId(authUser.uid) : null;
@@ -539,7 +640,19 @@ export function useGameStorage({
       expectedActiveOwnerRef.current = targetOwnerHash;
 
       if (!writer) {
-        applySnapshot(storedOwnerHash === targetOwnerHash ? localData : EMPTY_GAME_DATA, false);
+        const selected = storedOwnerHash === targetOwnerHash ? localData : EMPTY_GAME_DATA;
+        if (inspectGameDataSnapshot(selected) === "altitude-anomaly") {
+          quarantineSnapshot(
+            selected,
+            committed ? "canonical" : "legacy",
+            targetOwnerHash,
+            null,
+            committed?.generation ?? null,
+            [{ source: "legacy", ownerHash: targetOwnerHash, altitude: legacyData.maxAltitude, revision: null }],
+          );
+          return;
+        }
+        applySnapshot(selected, false);
         setHydrated(true);
         setReadyIdentity(sessionIdentity);
         return;
@@ -551,6 +664,17 @@ export function useGameStorage({
           localData = EMPTY_GAME_DATA;
         }
         if (generation !== generationRef.current) return;
+        if (inspectGameDataSnapshot(localData) === "altitude-anomaly") {
+          quarantineSnapshot(
+            localData,
+            committed ? "canonical" : "legacy",
+            null,
+            null,
+            committed?.generation ?? null,
+            [{ source: "legacy", ownerHash: null, altitude: legacyData.maxAltitude, revision: null }],
+          );
+          return;
+        }
         applySnapshot(localData);
         setHydrated(true);
         setReadyIdentity(sessionIdentity);
@@ -572,6 +696,78 @@ export function useGameStorage({
       try {
         const serverData = await fetchAccountGameData(authUser);
         if (generation !== generationRef.current) return;
+
+        const accountCandidates: AltitudeRecoveryCandidate[] = [
+          ...(serverData ? [{
+            source: "server" as const,
+            ownerHash,
+            altitude: serverData.data.maxAltitude,
+            revision: serverData.revision,
+          }] : []),
+          ...(targetCache ? [{
+            source: "account-cache" as const,
+            ownerHash,
+            altitude: targetCache.data.maxAltitude,
+            revision: targetCache.revision,
+          }] : []),
+          ...(activeBelongsToTarget ? [{
+            source: (committed ? "canonical" : "legacy") as AltitudeRecoverySource,
+            ownerHash,
+            altitude: localData.maxAltitude,
+            revision: targetCache?.revision ?? serverData?.revision ?? null,
+          }] : []),
+        ];
+        const backup = readGameDataBackup(localStorage, ownerHash, isGameDataSnapshot);
+        if (backup) accountCandidates.push({
+          source: "backup",
+          ownerHash,
+          altitude: backup.data.maxAltitude,
+          revision: null,
+        });
+
+        if ((activeBelongsToTarget || !storedOwnerHash)
+          && inspectGameDataSnapshot(localData) === "altitude-anomaly") {
+          quarantineSnapshot(
+            localData,
+            committed ? "canonical" : "legacy",
+            storedOwnerHash,
+            targetCache?.revision ?? null,
+            committed?.generation ?? null,
+            storedOwnerHash === ownerHash ? accountCandidates : [{
+              source: "legacy",
+              ownerHash: storedOwnerHash,
+              altitude: legacyData.maxAltitude,
+              revision: null,
+            }],
+          );
+          return;
+        }
+
+        if (targetCache
+          && (activeBelongsToTarget || !localDataExists)
+          && inspectGameDataSnapshot(targetCache.data) === "altitude-anomaly") {
+          quarantineSnapshot(
+            targetCache.data,
+            "account-cache",
+            ownerHash,
+            targetCache.revision,
+            activeBelongsToTarget ? committed?.generation ?? null : null,
+            accountCandidates,
+          );
+          return;
+        }
+
+        if (serverData && inspectGameDataSnapshot(serverData.data) === "altitude-anomaly") {
+          quarantineSnapshot(
+            serverData.data,
+            "server",
+            ownerHash,
+            serverData.revision,
+            activeBelongsToTarget ? committed?.generation ?? null : null,
+            accountCandidates,
+          );
+          return;
+        }
 
         if (!storedOwnerHash && localDataExists && serverData) {
           applySnapshot(localData);
@@ -654,6 +850,23 @@ export function useGameStorage({
         if (activeBelongsToTarget && fallbackCache) {
           accountOwnedRef.current = true;
         }
+        if (inspectGameDataSnapshot(fallback) === "altitude-anomaly") {
+          quarantineSnapshot(
+            fallback,
+            fallbackCache ? "account-cache" : (committed ? "canonical" : "legacy"),
+            fallbackCache ? ownerHash : storedOwnerHash,
+            fallbackCache?.revision ?? null,
+            committed?.generation ?? null,
+            [{
+              source: fallbackCache ? "account-cache" : (committed ? "canonical" : "legacy"),
+              ownerHash: fallbackCache ? ownerHash : storedOwnerHash,
+              altitude: fallback.maxAltitude,
+              revision: fallbackCache?.revision ?? null,
+            }],
+          );
+          setSyncError(true);
+          return;
+        }
         applySnapshot(fallback);
         setSyncError(true);
         setHydrated(true);
@@ -669,7 +882,7 @@ export function useGameStorage({
         saveTimerRef.current = null;
       }
     };
-  }, [applySnapshot, authResolved, authUser, establishOwnership, onOwnerSessionChange, retryNonce, sessionIdentity, setHydrated, writer]);
+  }, [applySnapshot, authResolved, authUser, establishOwnership, onOwnerSessionChange, quarantineSnapshot, retryNonce, sessionIdentity, setAltitudeQuarantine, setHydrated, writer]);
 
   useEffect(() => {
     if (writer) return;
@@ -679,17 +892,28 @@ export function useGameStorage({
       if (expectedOwner === undefined) return;
       const committed = readCommittedGameSnapshotForOwner(localStorage, expectedOwner, isGameDataSnapshot);
       if (!committed) return;
+      if (inspectGameDataSnapshot(committed.data) === "altitude-anomaly") {
+        quarantineSnapshot(
+          committed.data,
+          "canonical",
+          expectedOwner,
+          null,
+          committed.generation,
+          [],
+        );
+        return;
+      }
       applySnapshot(committed.data, false);
       setHydrated(true);
     };
     window.addEventListener("storage", mirrorLatest);
     return () => window.removeEventListener("storage", mirrorLatest);
-  }, [applySnapshot, setHydrated, writer]);
+  }, [applySnapshot, quarantineSnapshot, setHydrated, writer]);
 
   const flushAccountData = useCallback(async () => {
     const ownerHash = ownerHashRef.current;
     const revision = revisionRef.current;
-    if (!writer || !authUser || !accountOwnedRef.current || !ownerHash || !revision || conflict) return;
+    if (!writer || altitudeQuarantineRef.current || snapshotBlocked || !authUser || !accountOwnedRef.current || !ownerHash || !revision || conflict) return;
     if (savingOwnerRef.current) {
       if (!saveTimerRef.current) {
         saveTimerRef.current = setTimeout(() => {
@@ -724,8 +948,24 @@ export function useGameStorage({
         try {
           const latest = await fetchAccountGameData(authUser);
           if (latest && ownerHashRef.current === ownerHash && accountOwnedRef.current) {
-            setConflict(latest);
-            setConflictOpen(true);
+            if (inspectGameDataSnapshot(latest.data) === "altitude-anomaly") {
+              quarantineSnapshot(
+                latest.data,
+                "server",
+                ownerHash,
+                latest.revision,
+                null,
+                [{
+                  source: "account-cache",
+                  ownerHash,
+                  altitude: currentSnapshotRef.current.maxAltitude,
+                  revision,
+                }],
+              );
+            } else {
+              setConflict(latest);
+              setConflictOpen(true);
+            }
           }
         } catch {
           return;
@@ -742,14 +982,14 @@ export function useGameStorage({
         }, ACCOUNT_SAVE_INTERVAL_MS);
       }
     }
-  }, [authUser, conflict, writer]);
+  }, [authUser, conflict, quarantineSnapshot, snapshotBlocked, writer]);
 
   useEffect(() => {
     flushRef.current = flushAccountData;
   }, [flushAccountData]);
 
   useEffect(() => {
-    if (!hydrated || !writer) return;
+    if (!hydrated || !writer || altitudeQuarantine || snapshotBlocked) return;
     const snapshot = normalizeSnapshot(
       counts,
       goldenTomatoes,
@@ -773,10 +1013,10 @@ export function useGameStorage({
       saveTimerRef.current = null;
       void flushRef.current();
     }, ACCOUNT_SAVE_INTERVAL_MS);
-  }, [activeBuffs, authUser, buffRemaining, conflict, counts, goldenTomatoes, hydrated, itemCounts, maxAltitude, totalGoldTomatoes, unlockedItems, writer]);
+  }, [activeBuffs, altitudeQuarantine, authUser, buffRemaining, conflict, counts, goldenTomatoes, hydrated, itemCounts, maxAltitude, snapshotBlocked, totalGoldTomatoes, unlockedItems, writer]);
 
   const useAccountData = useCallback(async () => {
-    if (!authUser || !conflict || resolvingConflict || !writer) return;
+    if (!authUser || !conflict || altitudeQuarantineRef.current || resolvingConflict || !writer) return;
     const operationUser = authUser;
     const operationUid = operationUser.uid;
     const generation = generationRef.current;
@@ -790,16 +1030,20 @@ export function useGameStorage({
       const latest = await fetchAccountGameData(operationUser);
       if (!isOperationCurrent(operationUid, generation)) return;
       if (!latest) throw new GameDataApiError("game_data_missing", "Account game data no longer exists.");
+      if (inspectGameDataSnapshot(latest.data) === "altitude-anomaly") {
+        quarantineSnapshot(latest.data, "server", ownerHash, latest.revision, null, []);
+        return;
+      }
       establishOwnership(ownerHash, latest);
     } catch {
       if (isOperationCurrent(operationUid, generation)) setSyncError(true);
     } finally {
       if (isOperationCurrent(operationUid, generation)) setResolvingConflict(false);
     }
-  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict, writer]);
+  }, [authUser, conflict, establishOwnership, isOperationCurrent, quarantineSnapshot, resolvingConflict, writer]);
 
   const useDeviceData = useCallback(async () => {
-    if (!authUser || !conflict || resolvingConflict || !writer) return;
+    if (!authUser || !conflict || altitudeQuarantineRef.current || resolvingConflict || !writer) return;
     const operationUser = authUser;
     const operationUid = operationUser.uid;
     const generation = generationRef.current;
@@ -813,6 +1057,10 @@ export function useGameStorage({
       setBackupAvailable(true);
       const latest = await fetchAccountGameData(operationUser);
       if (!isOperationCurrent(operationUid, generation)) return;
+      if (latest && inspectGameDataSnapshot(latest.data) === "altitude-anomaly") {
+        quarantineSnapshot(latest.data, "server", ownerHash, latest.revision, null, []);
+        return;
+      }
       const saved = latest
         ? await saveAccountGameData(operationUser, operationSnapshot, latest.revision, "user_confirmed_replace")
         : await claimGuestGameData(operationUser, operationSnapshot);
@@ -834,7 +1082,7 @@ export function useGameStorage({
     } finally {
       if (isOperationCurrent(operationUid, generation)) setResolvingConflict(false);
     }
-  }, [authUser, conflict, establishOwnership, isOperationCurrent, resolvingConflict, writer]);
+  }, [authUser, conflict, establishOwnership, isOperationCurrent, quarantineSnapshot, resolvingConflict, writer]);
 
   const restoreGuestBackup = useCallback(async () => {
     if (!authUser || resolvingConflict || !writer) return;
@@ -854,6 +1102,38 @@ export function useGameStorage({
       const latest = await fetchAccountGameData(operationUser);
       if (!isOperationCurrent(operationUid, generation)) return;
       if (!latest) throw new GameDataApiError("game_data_missing", "Account game data no longer exists.");
+      if (inspectGameDataSnapshot(latest.data) === "altitude-anomaly") {
+        quarantineSnapshot(
+          latest.data,
+          "server",
+          ownerHash,
+          latest.revision,
+          null,
+          [{
+            source: "backup",
+            ownerHash,
+            altitude: backup.data.maxAltitude,
+            revision: null,
+          }],
+        );
+        return;
+      }
+      if (inspectGameDataSnapshot(backup.data) === "altitude-anomaly") {
+        quarantineSnapshot(
+          backup.data,
+          "backup",
+          ownerHash,
+          latest.revision,
+          null,
+          [{
+            source: "server",
+            ownerHash,
+            altitude: latest.data.maxAltitude,
+            revision: latest.revision,
+          }],
+        );
+        return;
+      }
       ownerHashRef.current = ownerHash;
       revisionRef.current = latest.revision;
       accountOwnedRef.current = false;
@@ -865,7 +1145,7 @@ export function useGameStorage({
     } finally {
       if (isOperationCurrent(operationUid, generation)) setResolvingConflict(false);
     }
-  }, [applySnapshot, authUser, isOperationCurrent, resolvingConflict, writer]);
+  }, [applySnapshot, authUser, isOperationCurrent, quarantineSnapshot, resolvingConflict, writer]);
 
   const discardGuestBackup = useCallback(() => {
     const operationUser = authUidRef.current;
@@ -877,17 +1157,162 @@ export function useGameStorage({
     }).catch(() => setSyncError(true));
   }, []);
 
+  const recoverAltitude = useCallback(async () => {
+    const quarantined = altitudeQuarantineRef.current;
+    if (!quarantined || altitudeRecoveryBusy || !writer) return;
+    const generation = generationRef.current;
+    setAltitudeRecoveryBusy(true);
+    setAltitudeRecoveryError(false);
+    try {
+      let latestBase = quarantined.data;
+      if (quarantined.ownerHash === null) {
+        if (quarantined.source === "canonical") {
+          const current = readCommittedGameSnapshotForOwner(localStorage, null, isGameDataSnapshot);
+          if (!current
+            || current.generation !== quarantined.committedGeneration
+            || !gameDataSnapshotsEqual(current.data, quarantined.data)) {
+            throw new Error("Device game data changed before recovery.");
+          }
+          latestBase = current.data;
+        } else {
+          const current = readLegacyLocalGameData();
+          if (!gameDataSnapshotsEqual(current, quarantined.data)) {
+            throw new Error("Legacy game data changed before recovery.");
+          }
+          latestBase = current;
+        }
+
+        const repaired = replaceSnapshotAltitude(latestBase, quarantined.recoveryAltitude);
+        if (!onlyAltitudeChanged(latestBase, repaired) || !writeLocalGameData(repaired, null)) {
+          throw new Error("Recovered device game data could not be committed.");
+        }
+        const verified = readCommittedGameSnapshotForOwner(localStorage, null, isSafeGameDataSnapshot);
+        if (!verified || !gameDataSnapshotsEqual(verified.data, repaired)) {
+          throw new Error("Recovered device game data could not be verified.");
+        }
+        if (generation !== generationRef.current) return;
+        applySnapshot(repaired, false);
+        setAltitudeQuarantine(null);
+        setAltitudeRecoveryOpen(false);
+        setSyncError(false);
+        setRetryNonce((current) => current + 1);
+        return;
+      }
+
+      if (!authUser) throw new Error("The account session ended before recovery.");
+      const operationUser = authUser;
+      const operationUid = operationUser.uid;
+      const ownerHash = await hashUserId(operationUid);
+      if (!isOperationCurrent(operationUid, generation) || ownerHash !== quarantined.ownerHash) {
+        throw new Error("The account owner changed before recovery.");
+      }
+      if (quarantined.source === "canonical") {
+        const current = readCommittedGameSnapshotForOwner(localStorage, ownerHash, isGameDataSnapshot);
+        if (!current
+          || current.generation !== quarantined.committedGeneration
+          || !gameDataSnapshotsEqual(current.data, quarantined.data)) {
+          throw new Error("Account device data changed before recovery.");
+        }
+      } else if (quarantined.source === "account-cache") {
+        const current = readAccountCache(ownerHash);
+        if (!current
+          || current.revision !== quarantined.revision
+          || !gameDataSnapshotsEqual(current.data, quarantined.data)) {
+          throw new Error("Account cache changed before recovery.");
+        }
+      } else if (quarantined.source === "backup") {
+        const current = readGameDataBackup(localStorage, ownerHash, isGameDataSnapshot);
+        if (!current || !gameDataSnapshotsEqual(current.data, quarantined.data)) {
+          throw new Error("Game data backup changed before recovery.");
+        }
+      } else if (quarantined.source === "legacy") {
+        const current = readLegacyLocalGameData();
+        if (!gameDataSnapshotsEqual(current, quarantined.data)) {
+          throw new Error("Legacy game data changed before recovery.");
+        }
+      }
+      const latest = await fetchAccountGameData(operationUser);
+      if (!isOperationCurrent(operationUid, generation)) return;
+      if (quarantined.source === "server") {
+        if (!latest
+          || latest.revision !== quarantined.revision
+          || !gameDataSnapshotsEqual(latest.data, quarantined.data)) {
+          throw new Error("Account game data changed before recovery.");
+        }
+        latestBase = latest.data;
+      } else if (quarantined.revision !== null
+        && latest
+        && latest.revision !== quarantined.revision) {
+        throw new Error("Account game data changed before recovery.");
+      } else if (latest && quarantined.revision === null) {
+        throw new Error("Account revision could not be verified for recovery.");
+      }
+
+      const repaired = replaceSnapshotAltitude(latestBase, quarantined.recoveryAltitude);
+      if (!onlyAltitudeChanged(latestBase, repaired)) {
+        throw new Error("Recovery attempted to modify non-altitude game data.");
+      }
+      if (quarantined.source === "backup" && latest) {
+        if (!writeLocalGameData(repaired, ownerHash)) {
+          throw new Error("Recovered backup could not be committed locally.");
+        }
+        const verified = readCommittedGameSnapshotForOwner(localStorage, ownerHash, isSafeGameDataSnapshot);
+        if (!verified || !gameDataSnapshotsEqual(verified.data, repaired)) {
+          throw new Error("Recovered backup could not be verified locally.");
+        }
+        ownerHashRef.current = ownerHash;
+        revisionRef.current = latest.revision;
+        accountOwnedRef.current = false;
+        writeOwnerHash(ownerHash);
+        applySnapshot(repaired, false);
+        setConflict(latest);
+        setConflictOpen(true);
+        setAltitudeQuarantine(null);
+        setAltitudeRecoveryOpen(false);
+        setSyncError(false);
+        return;
+      }
+      const saved = latest
+        ? await saveAccountGameData(operationUser, repaired, latest.revision, "user_confirmed_replace")
+        : await claimGuestGameData(operationUser, repaired);
+      if (!isOperationCurrent(operationUid, generation)) return;
+      if (!isSafeGameDataSnapshot(saved.data) || !onlyAltitudeChanged(latestBase, saved.data)) {
+        throw new Error("Recovered account game data could not be verified.");
+      }
+      establishOwnership(ownerHash, saved);
+      setAltitudeQuarantine(null);
+      setAltitudeRecoveryOpen(false);
+      setSyncError(false);
+    } catch {
+      if (generation === generationRef.current) setAltitudeRecoveryError(true);
+    } finally {
+      if (generation === generationRef.current) setAltitudeRecoveryBusy(false);
+    }
+  }, [altitudeRecoveryBusy, applySnapshot, authUser, establishOwnership, isOperationCurrent, setAltitudeQuarantine, writer]);
+
   return {
     sessionGeneration,
     readyForGameMutations: authResolved
       && hydrated
       && writer
+      && altitudeQuarantine === null
+      && !snapshotBlocked
       && readyIdentity === sessionIdentity,
     conflict: conflict !== null,
     conflictOpen,
     resolvingConflict,
     syncError,
     backupAvailable,
+    altitudeRecovery: {
+      exists: altitudeQuarantine !== null,
+      isOpen: altitudeRecoveryOpen,
+      busy: altitudeRecoveryBusy,
+      hasError: altitudeRecoveryError,
+      detectedAltitude: altitudeQuarantine?.data.maxAltitude ?? null,
+      recoveryAltitude: altitudeQuarantine?.recoveryAltitude ?? null,
+      candidateSource: altitudeQuarantine?.candidateSource ?? null,
+      canRecover: writer,
+    },
     closeConflict: () => setConflictOpen(false),
     reopenConflict: () => setConflictOpen(true),
     retrySync: () => setRetryNonce((current) => current + 1),
@@ -895,5 +1320,10 @@ export function useGameStorage({
     useDeviceData,
     restoreGuestBackup,
     discardGuestBackup,
+    closeAltitudeRecovery: () => {
+      if (!altitudeRecoveryBusy) setAltitudeRecoveryOpen(false);
+    },
+    reopenAltitudeRecovery: () => setAltitudeRecoveryOpen(true),
+    recoverAltitude,
   };
 }

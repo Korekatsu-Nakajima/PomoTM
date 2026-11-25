@@ -25,6 +25,19 @@ export type TranslationDictionary = {
     modeSwitchCancel: string;
     modeSwitchConfirm: string;
   };
+  altitudeRecovery: {
+    title: string;
+    description: string;
+    detected: string;
+    candidate: string;
+    zeroCandidate: string;
+    preservation: string;
+    cancel: string;
+    confirm: string;
+    processing: string;
+    error: string;
+    reopen: string;
+  };
   pwaInstall: {
     close: string;
     title: string;
@@ -335,6 +348,19 @@ export const translations: Record<Language, TranslationDictionary> = {
       modeSwitchDescription: "現在タイマーが動作しています。モードを切り替えると、現在のタイマーがリセットされます。続行しますか？",
       modeSwitchCancel: "キャンセル",
       modeSwitchConfirm: "モードを切り替える",
+    },
+    altitudeRecovery: {
+      title: "標高データを復旧しますか？",
+      description: "異常な標高データを検出したため、ゲームデータを保護して自動保存と同期を停止しました。",
+      detected: "検出した標高",
+      candidate: "復旧後の標高",
+      zeroCandidate: "正常な同一Ownerの候補がないため、標高のみ0mに戻します。",
+      preservation: "Gold Tomato、Tomato、Items、Buffs、Unlocksなど、標高以外のゲーム進行はそのまま維持されます。",
+      cancel: "後で復旧する",
+      confirm: "標高だけを復旧する",
+      processing: "最新データを確認して復旧中…",
+      error: "復旧できませんでした。元データは保持されています。別のタブを閉じてから、もう一度お試しください。",
+      reopen: "標高データを復旧",
     },
     pwaInstall: {
       close: "インストール案内を閉じる",
@@ -773,6 +799,19 @@ export const translations: Record<Language, TranslationDictionary> = {
       modeSwitchDescription: "Your current timer is still running. Switching modes will reset your current timer. Do you want to continue?",
       modeSwitchCancel: "Cancel",
       modeSwitchConfirm: "Switch Mode",
+    },
+    altitudeRecovery: {
+      title: "Recover altitude data?",
+      description: "PomoTM detected abnormal altitude data and paused automatic saving and syncing to protect your game data.",
+      detected: "Detected altitude",
+      candidate: "Altitude after recovery",
+      zeroCandidate: "No safe same-owner recovery point is available, so only altitude will return to 0 m.",
+      preservation: "Your Gold Tomatoes, tomatoes, items, buffs, unlocks, and all other game progress will stay unchanged.",
+      cancel: "Recover later",
+      confirm: "Recover altitude only",
+      processing: "Checking the latest data and recovering…",
+      error: "Recovery could not be completed. Your original data is still preserved. Close any other PomoTM tabs and try again.",
+      reopen: "Recover altitude data",
     },
     pwaInstall: {
       close: "Close install prompt",

@@ -4,6 +4,7 @@ import {
   isValidIanaTimeZone,
   type PomoSessionRecord,
 } from "../../../src/lib/studyProgressCore";
+import { isSafeAltitude } from "../../../src/lib/altitudeSafety";
 import { verifyStripeSignature } from "./stripeSignature";
 import { normalizeStudySessionApiInput, studyProgressApiResponse } from "./studyContract";
 import { verifyStoredStudySessions } from "./studyVerification";
@@ -231,6 +232,10 @@ function isGameDataSnapshot(value: unknown): value is GameDataSnapshot {
   return GAME_DATA_BUFF_KEYS.every(
     (key) => activeBuffs[key] === (Number(buffRemaining[key]) > 0),
   );
+}
+
+function isSafeGameDataSnapshot(value: unknown): value is GameDataSnapshot {
+  return isGameDataSnapshot(value) && isSafeAltitude(value.maxAltitude);
 }
 
 function serializeGameData(data: GameDataSnapshot): string {
@@ -503,7 +508,7 @@ async function handleGameDataRead(request: Request, env: Env, origin: string): P
 async function handleGameDataClaim(request: Request, env: Env, origin: string): Promise<Response> {
   const user = await authenticate(request, env);
   const body = await readGameDataBody(request);
-  if (!isGameDataSnapshot(body.data)) {
+  if (!isSafeGameDataSnapshot(body.data)) {
     throw new HttpError(400, "invalid_game_data", "Game data request is invalid.");
   }
   const database = requireDatabase(env);
@@ -528,7 +533,7 @@ async function handleGameDataUpdate(request: Request, env: Env, origin: string):
   const body = await readGameDataBody(request);
   const expectedRevision = body.expectedRevision;
   const reason = body.reason;
-  if (!isGameDataSnapshot(body.data)
+  if (!isSafeGameDataSnapshot(body.data)
     || !Number.isSafeInteger(expectedRevision)
     || Number(expectedRevision) < 1
     || (reason !== "sync" && reason !== "user_confirmed_replace")) {

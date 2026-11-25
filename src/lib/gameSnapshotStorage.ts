@@ -13,23 +13,52 @@ function validOwnerHash(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && /^[a-f0-9]{64}$/.test(value));
 }
 
+export type GameSnapshotInspection<T> =
+  | { status: "missing" }
+  | { status: "unsupported-version" }
+  | { status: "invalid-envelope" }
+  | { status: "invalid-data" }
+  | { status: "owner-mismatch"; snapshot: CommittedGameSnapshot<T> }
+  | { status: "valid"; snapshot: CommittedGameSnapshot<T> };
+
+export function inspectCommittedGameSnapshot<T>(
+  storage: GameSnapshotStorage,
+  isValidData: (value: unknown) => value is T,
+  expectedOwnerHash?: string | null,
+): GameSnapshotInspection<T> {
+  let raw: string | null;
+  try {
+    raw = storage.getItem(ACTIVE_GAME_SNAPSHOT_STORAGE_KEY);
+  } catch {
+    return { status: "invalid-envelope" };
+  }
+  if (raw === null) return { status: "missing" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { status: "invalid-envelope" };
+  }
+  if (!parsed || typeof parsed !== "object") return { status: "invalid-envelope" };
+  const value = parsed as Partial<CommittedGameSnapshot<T>>;
+  if (value.version !== 1) return { status: "unsupported-version" };
+  if (typeof value.generation !== "string"
+    || value.generation.length < 1
+    || !validOwnerHash(value.ownerHash)) return { status: "invalid-envelope" };
+  if (!isValidData(value.data)) return { status: "invalid-data" };
+  const snapshot = value as CommittedGameSnapshot<T>;
+  if (expectedOwnerHash !== undefined && snapshot.ownerHash !== expectedOwnerHash) {
+    return { status: "owner-mismatch", snapshot };
+  }
+  return { status: "valid", snapshot };
+}
+
 export function readCommittedGameSnapshot<T>(
   storage: GameSnapshotStorage,
   isValidData: (value: unknown) => value is T,
 ): CommittedGameSnapshot<T> | null {
-  try {
-    const parsed: unknown = JSON.parse(storage.getItem(ACTIVE_GAME_SNAPSHOT_STORAGE_KEY) ?? "null");
-    if (!parsed || typeof parsed !== "object") return null;
-    const value = parsed as Partial<CommittedGameSnapshot<T>>;
-    if (value.version !== 1
-      || typeof value.generation !== "string"
-      || value.generation.length < 1
-      || !validOwnerHash(value.ownerHash)
-      || !isValidData(value.data)) return null;
-    return value as CommittedGameSnapshot<T>;
-  } catch {
-    return null;
-  }
+  const inspection = inspectCommittedGameSnapshot(storage, isValidData);
+  return inspection.status === "valid" ? inspection.snapshot : null;
 }
 
 export function readCommittedGameSnapshotForOwner<T>(
@@ -37,8 +66,8 @@ export function readCommittedGameSnapshotForOwner<T>(
   ownerHash: string | null,
   isValidData: (value: unknown) => value is T,
 ): CommittedGameSnapshot<T> | null {
-  const committed = readCommittedGameSnapshot(storage, isValidData);
-  return committed?.ownerHash === ownerHash ? committed : null;
+  const inspection = inspectCommittedGameSnapshot(storage, isValidData, ownerHash);
+  return inspection.status === "valid" ? inspection.snapshot : null;
 }
 
 function generationId(): string {

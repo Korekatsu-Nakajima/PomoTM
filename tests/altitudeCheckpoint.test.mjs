@@ -6,6 +6,11 @@ import {
   getAltitudeCheckpointProgress,
 } from "../src/lib/altitudeCheckpoint.ts";
 import { translations } from "../src/utils/translations.ts";
+import {
+  MAX_SAFE_ALTITUDE_METERS,
+  isSafeAltitude,
+  isSafeAltitudeTransition,
+} from "../src/lib/altitudeSafety.ts";
 
 const pageSource = readFileSync(
   new URL("../src/app/(runtime)/page.tsx", import.meta.url),
@@ -36,18 +41,29 @@ test("reaching a checkpoint selects the following checkpoint", () => {
 });
 
 test("invalid altitude values fail safely and progress stays within zero to one hundred", () => {
-  for (const altitude of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+  for (const altitude of [Number.NaN, Number.POSITIVE_INFINITY, -1, 10_000_000]) {
     const result = getAltitudeCheckpointProgress(altitude);
     assert.equal(result.currentAltitude, 0);
     assert.equal(result.nextCheckpoint, 500);
     assert.equal(result.progressPercentage, 0);
   }
 
-  for (const altitude of [0, 499, 500, 2_250, 10_000_000]) {
+  for (const altitude of [0, 499, 500, 2_250, MAX_SAFE_ALTITUDE_METERS]) {
     const result = getAltitudeCheckpointProgress(altitude);
     assert.ok(result.progressPercentage >= 0);
     assert.ok(result.progressPercentage <= 100);
   }
+});
+
+test("shared altitude safety rejects corrupt values and implausible single updates", () => {
+  assert.equal(isSafeAltitude(0), true);
+  assert.equal(isSafeAltitude(2_250), true);
+  assert.equal(isSafeAltitude(-1), false);
+  assert.equal(isSafeAltitude(Number.NaN), false);
+  assert.equal(isSafeAltitude(Number.POSITIVE_INFINITY), false);
+  assert.equal(isSafeAltitude(10_000_000), false);
+  assert.equal(isSafeAltitudeTransition(2_250, 2_500), true);
+  assert.equal(isSafeAltitudeTransition(2_250, 12_250), false);
 });
 
 test("the timer page places the checkpoint beside the existing top status without a duplicate bottom badge", () => {

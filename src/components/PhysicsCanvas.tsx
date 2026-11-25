@@ -3,6 +3,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import Matter from "matter-js";
 import { CONFIG } from "@/lib/config";
+import {
+  altitudeFromSurfaceY,
+  isSafeAltitude,
+  isSafeAltitudeBodyGeometry,
+  isSafeAltitudeTransition,
+} from "@/lib/altitudeSafety";
 import { loadSavedCameraState, saveSavedCameraState } from "@/hooks/useGameStorage";
 import { createCarrierRenderers, createTomatoRenderer } from "@/utils/canvasRenderer";
 import { clampUnit, getSkyColors, getTomatoDiagnosticType, smoothStep } from "@/utils/gameUtils";
@@ -346,7 +352,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
     let cacheScale = 1;
     let cacheOffsetY = 0;
     let lastReportedAltitude = -1;
-    let currentAltitude = Math.max(0, initialMaxAltitude);
+    let currentAltitude = isSafeAltitude(initialMaxAltitude) ? initialMaxAltitude : 0;
     let cameraScaleLocked = false;
     let lastPhysicsPhase = "initialization";
     let diagnosticAlert: PhysicsDiagnosticAlert | null = null;
@@ -1773,7 +1779,16 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
         );
         if (firstBin > lastBin) return;
         drawTomatoBody(body, archivedContext);
-        archivedHighestPoint = Math.min(archivedHighestPoint, body.bounds.min.y - 25);
+        if (isSafeAltitudeBodyGeometry(body, height)) {
+          archivedHighestPoint = Math.min(archivedHighestPoint, body.bounds.min.y - 25);
+        } else {
+          reportCatDiagnostic("error", "altitude-body-rejected", {
+            bodyId: body.id,
+            position: { x: body.position.x, y: body.position.y },
+            bounds: body.bounds,
+            source: "archive",
+          });
+        }
         absorbedBodies.push(body);
         for (let bin = firstBin; bin <= lastBin; bin++) {
           terrainTopByBin[bin] = Math.min(terrainTopByBin[bin], body.bounds.min.y);
@@ -2198,6 +2213,16 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
             isSleeping: body.isSleeping,
             isStatic: body.isStatic,
           });
+          return;
+        }
+        if (!isSafeAltitudeBodyGeometry(body, height)) {
+          reportCatDiagnostic("error", "altitude-body-rejected", {
+            bodyId: body.id,
+            position: { x: body.position.x, y: body.position.y },
+            bounds: body.bounds,
+            source: "active",
+          });
+          return;
         }
         leftmostPoint = Math.min(leftmostPoint, body.bounds.min.x);
         rightmostPoint = Math.max(rightmostPoint, body.bounds.max.x);
@@ -2217,15 +2242,13 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
       sleepingBodies.forEach((body) => {
         includeBodyBounds(body);
       });
-      highestPoint = Math.min(highestPoint, archivedHighestPoint);
+      if (altitudeFromSurfaceY(height, archivedHighestPoint + 25) !== null) {
+        highestPoint = Math.min(highestPoint, archivedHighestPoint);
+      }
       const altitudeBeforeUpdate = currentAltitude;
-      const altitude = Number.isFinite(highestPoint)
-        ? Math.max(0, Math.floor((height - (highestPoint + 25)) * 0.5))
-        : currentAltitude;
-      if (!Number.isFinite(altitude)
-        || !Number.isFinite(altitudeBeforeUpdate)
-        || !Number.isFinite(height)
-        || (Number.isFinite(highestPoint) && !Number.isFinite(highestPoint + 25))) {
+      const altitudeCandidate = altitudeFromSurfaceY(height, highestPoint + 25);
+      const altitude = altitudeCandidate ?? currentAltitude;
+      if (altitudeCandidate === null && Number.isFinite(highestPoint)) {
         reportCatDiagnostic("error", "altitude-non-finite", {
           altitude,
           altitudeBeforeUpdate,
@@ -2233,7 +2256,7 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
           archivedHighestPoint,
           height,
         });
-      } else if (Math.abs(altitude - altitudeBeforeUpdate) >= 10_000) {
+      } else if (altitudeCandidate !== null && !isSafeAltitudeTransition(altitudeBeforeUpdate, altitude)) {
         reportCatDiagnostic("warn", "altitude-jump-over-10000m", {
           altitude,
           altitudeBeforeUpdate,
@@ -2242,14 +2265,15 @@ export const PhysicsCanvas = forwardRef<PhysicsCanvasHandle, PhysicsCanvasProps>
           archivedHighestPoint,
           catEvents: catEvents.length,
         });
+      } else if (altitudeCandidate !== null) {
+        currentAltitude = altitude;
+        if (altitude !== lastReportedAltitude) {
+          lastReportedAltitude = altitude;
+          altitudeChangeRef.current(altitude);
+        }
       }
-      currentAltitude = altitude;
-      if (altitude !== lastReportedAltitude) {
-        lastReportedAltitude = altitude;
-        altitudeChangeRef.current(altitude);
-      }
-      const highAltitudeEventBand = altitude >= ALIEN_EVENT_ALTITUDE;
-      const rocketEligible = altitude >= SPACE_EVENT_ALTITUDE;
+      const highAltitudeEventBand = currentAltitude >= ALIEN_EVENT_ALTITUDE;
+      const rocketEligible = currentAltitude >= SPACE_EVENT_ALTITUDE;
       if (highAltitudeEventBand !== previousHighAltitudeEventBand) {
         previousHighAltitudeEventBand = highAltitudeEventBand;
         const eventInterval = highAltitudeEventBand

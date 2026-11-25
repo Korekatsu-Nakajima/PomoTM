@@ -1,3 +1,5 @@
+import { isSafeAltitude } from "./altitudeSafety.ts";
+
 export const ALTITUDE_CHECKPOINT_INTERVAL_METERS = 500;
 
 export type AltitudeCheckpointProgress = {
@@ -9,7 +11,7 @@ export type AltitudeCheckpointProgress = {
 export function getAltitudeCheckpointProgress(
   altitude: number,
 ): AltitudeCheckpointProgress {
-  const currentAltitude = Number.isFinite(altitude) && altitude > 0 ? altitude : 0;
+  const currentAltitude = isSafeAltitude(altitude) && altitude > 0 ? altitude : 0;
   const nextCheckpoint = (
     Math.floor(currentAltitude / ALTITUDE_CHECKPOINT_INTERVAL_METERS) + 1
   ) * ALTITUDE_CHECKPOINT_INTERVAL_METERS;

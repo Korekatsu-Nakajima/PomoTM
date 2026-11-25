@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { preserveGuestGameData, readGameDataBackup, removeGameDataBackup } from "../src/lib/gameDataBackup.ts";
+import { inspectCommittedGameSnapshot } from "../src/lib/gameSnapshotStorage.ts";
 
 class MemoryStorage {
   values = new Map();
@@ -43,3 +44,26 @@ test("unverifiable backup aborts before account data can replace the device snap
   assert.throws(() => preserveGuestGameData(storage, "a".repeat(64), snapshot, valid), /could not be verified/);
 });
 
+test("canonical inspection distinguishes corruption, old versions, and owner mismatch without rewriting data", () => {
+  const storage = new MemoryStorage();
+  const owner = "a".repeat(64);
+  storage.setItem("pomotm:game-data-active-snapshot:v1", "not-json");
+  assert.equal(inspectCommittedGameSnapshot(storage, valid).status, "invalid-envelope");
+
+  storage.setItem("pomotm:game-data-active-snapshot:v1", JSON.stringify({
+    version: 2,
+    generation: "old",
+    ownerHash: owner,
+    data: snapshot,
+  }));
+  assert.equal(inspectCommittedGameSnapshot(storage, valid).status, "unsupported-version");
+
+  storage.setItem("pomotm:game-data-active-snapshot:v1", JSON.stringify({
+    version: 1,
+    generation: "current",
+    ownerHash: owner,
+    data: snapshot,
+  }));
+  assert.equal(inspectCommittedGameSnapshot(storage, valid, "b".repeat(64)).status, "owner-mismatch");
+  assert.equal(inspectCommittedGameSnapshot(storage, valid, owner).status, "valid");
+});

@@ -164,6 +164,7 @@
 - 動的ズーム下限は `MIN_DYNAMIC_CAMERA_SCALE = 0.20`。
 - 山が左右10%の安全域または画面高さ48%の安全ラインを越えると、必要スケールと上方向オフセットを計算し、係数0.03で追従する。
 - 標高は、静止済み・Sleeping・生成後2秒以上かつ低速のトマトとアーカイブTerrainの最高点から算出する。換算は概ねCanvas上の2px = 1m。
+- 標高集計へ入れるトマトはpositionとboundsが有限、boundsの順序とposition包含が正常、換算後の標高が共通Safety Envelope内であることを検証する。不正BodyはMatter.js Worldから削除・移動せず、標高集計だけから除外する。1回の更新で10,000m以上変化する候補は警告に加えて拒否し、最後に受理した正常標高を維持する。Physics Step、衝突、速度、重力、Force、Spawnは変更しない。
 - 最高標高が保存済みの再開時は、ズームを0.48へ固定し、保存カメラYまたは `initialMaxAltitude * 2` を復元する。
 - 再開時は個別トマトを復元せず、画面下部に重なり合う円形Static BodyのCloud Floorを1つのCompound Bodyとして生成し、トマト0個の物理Worldから再開する。
 - Cloud Floorは見た目と当たり判定を同じ円群から描画し、長方形の白線は描かない。左右から落ちて床下300px相当を越えたBodyを削除する。
@@ -285,7 +286,7 @@
 | 追加キー | 保存形式・型 | 初期値・読込検証 | 保存・削除・State同期 |
 | --- | --- | --- | --- |
 | `pomo_unlocked_items` | JSON `{ ufo: boolean, octopus: boolean }` | 既定false。progress側のunlockとORマージ | unlock変更時に保存。不正JSONは削除 |
-| `pomo_max_altitude` | JSON数値 | 有限かつ0以上、その他は0 | 最高標高State変更時に保存 |
+| `pomo_max_altitude` | JSON数値 | 構造読込では有限かつ0以上を認識し、通常Runtime／保存への採用は共通Altitude Safety Envelope（現在1,000,000m以下）も満たすこと。Envelope外は0へ自動変換せずQuarantine | 正常な最高標高State変更時だけ保存。Quarantine中は互換mirrorを含む自動保存を停止 |
 | `pomo_total_gold_tomatoes` | JSON数値 | 非負の安全な整数、その他は0 | 累計Gold State変更時に保存 |
 | `pomo_unlocked_events` | JSONの `UnlockedItems` | 各booleanをprogress側とORマージ | unlock変更時に保存。不正JSONは削除 |
 | `pomotm:game-data-owner:v1` | SHA-256で不可逆化したFirebase UIDのhex文字列 | 認証済みアカウントの端末キャッシュかを識別する。生のUIDは保存しない | アカウントデータ採用またはclaim成功時に保存し、ログアウト時にactive game keysとともに削除 |
@@ -306,6 +307,8 @@
 - `counts` は親Stateと保存には使用され、`PhysicsCanvas` にPropsとして渡されるが、現在はBody復元には使用されていない。`CONFIG.maxRestoredBodies = 80` も現在参照されていない。
 - Guestは従来どおり上表のgame keysをlocalStorageへ保存する。認証済みユーザーはD1の`game_progress`を正本とし、同じkeysを画面State復元用の端末キャッシュとして使う。カメラ、言語、音、PWA promptは端末固有でありD1 snapshotへ含めない。StandardとPremiumで保存基盤を分けない。
 - Game Stateはowner付きcanonical snapshotを単一localStorage valueとして先にcommit・読戻し検証し、従来の複数keyはBackward Compatibility用mirrorとして削除せず維持する。読込と待機tabのstorage eventは有効なcanonical snapshotを優先し、owner不一致または未完了／破損snapshotを採用しない。legacy形式しかない既存利用者は従来形式を読み、writer取得後にcanonical形式へ非破壊で保存する。
+- Snapshotの構造検証と標高安全性検証は分離する。構造が正常で標高だけがSafety Envelope外の場合は元canonical／legacy／owner cache／Guest backup／D1 snapshotを変更・削除せずQuarantineし、Game mutation、互換mirror、Account cache更新、Guest claim、D1同期を停止する。構造破損、unsupported version、owner不一致は別状態として扱い、legacy値で自動上書きしない。
+- Quarantine Recoveryはユーザーの明示承認が必要で、同一ownerの正常なserver、account cache、canonical、backup、legacy候補をrevisionとsource優先度で選ぶ。候補がなければ標高だけ0mにする選択肢を示すが自動適用しない。実行直前にowner、canonical generationまたはcache内容、D1 revisionと最新snapshotを再確認し、最新snapshotの`maxAltitude`だけを置換する。Gold、Tomato、累計Gold、items、buffs、unlocksその他のfield一致、保存結果、server応答を検証できた場合だけ通常同期へ戻る。
 - 認証状態が確定するまでgame hydrationを開始しない。全fieldが初期値のsnapshotは、旧実装が空のkeysを自動保存していた場合もGuest進行ありとはみなさない。ログイン時に初期値ではないGuestデータだけがあれば`POST /game-data/claim`でinsert-only claimし、D1データだけがあれば`GET /game-data`のsnapshotをloadする。双方ともなければ初期snapshotをclaimする。
 - 認証ownerとsession generationが一致してgame hydrationが完了するまで、game-dataを変更するタイマー進行、供給、Reward進行、Shop消費、unlock、buff tick、Physics World更新を開始しない。実行中に再hydrateが必要になった場合、タイマーは残時間を保持して一時停止し、同じowner/sessionのhydration完了後にのみ再開する。
 - GuestデータとD1データが双方にある場合は同期を停止し、自動merge、自動上書き、自動破棄を行わない。「アカウントのデータを使用」は最新D1 snapshotを採用し、「この端末のGuestデータを使用」は最新revisionを再取得した後、明示的な`user_confirmed_replace`としてD1を更新する。Modalを閉じても双方を保持し、再度開いて選択できる。
@@ -453,7 +456,7 @@
 ### 2.5 標高表示
 
 - Home上部の既存Study Progressステータス右側に、次の500m単位のCheckpoint標高と細いProgress Barを表示する。Checkpointは表示専用の指標であり、標高計算、Reward、Game Event、保存形式を変更しない。
-- Progressは現在標高を次のCheckpoint標高で割って算出し、0〜100%へ制限する。Checkpoint到達時は次の500m地点へ切り替える。現在標高が無効または未取得の場合は0mとして次の500mを表示する。
+- Progressは検証済み現在標高を次のCheckpoint標高で割って算出し、0〜100%へ制限する。Checkpoint到達時は次の500m地点へ切り替える。非有限、負数、Safety Envelope外または未取得の標高は表示計算へ採用せず、0mとして次の500mを表示する。
 - 右下の現在標高バッジは重複表示を避けるため表示しない。現在標高State、最高標高の保存、Canvasとゲーム内部の参照は従来どおり維持する。
 
 ### 2.6 法務リンクの配置
@@ -565,7 +568,7 @@
 - NaN・Infinity検出、速度クランプ、異常Body除去は統合デバッグモードに関係なく常時有効。
 - `beforeUpdate` / `afterUpdate` でNaN・Infinityを検出した時に、安全処理は常に発火する。
 - 同一reason/body IDのログは2秒以内の重複出力を抑制する。
-- 猫関連の診断は `[CatDiagnostic]` として、標高の1フレーム10,000m以上の変化、カメラYの10,000以上の変化、非有限値、猫運動値の異常、表面読み取り中のBody変更を記録する。診断ログは状態を補正・停止せず観測のみ行う。
+- 猫関連の診断は `[CatDiagnostic]` として、標高の1回10,000m以上の変化、カメラYの10,000以上の変化、非有限値、猫運動値の異常、表面読み取り中のBody変更を記録する。標高の異常Body／候補だけは標高State・高高度イベントへ反映せず最後の正常値を維持し、Matter.js Bodyや物理挙動は補正しない。その他の診断ログは観測のみ行う。
 - 統合デバッグモード時のみ、`console.error("[PhysicsDiagnostic]", ...)` へ原因、phase、Body詳細、Body数、カメラ、全トマトスナップショットを出力する。
 - 統合デバッグモード時のみ、Canvas左上付近 `(12, 76)` に赤い `PHYSICS ANOMALY DETECTED` オーバーレイを描く。
 - アラートは再代入またはコンポーネント再初期化まで保持され、自動消去タイマーはない。
