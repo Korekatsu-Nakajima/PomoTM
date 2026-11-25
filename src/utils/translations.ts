@@ -25,6 +25,22 @@ export type TranslationDictionary = {
     modeSwitchCancel: string;
     modeSwitchConfirm: string;
   };
+  tabControl: {
+    waiting: string;
+    open: string;
+    title: string;
+    description: string;
+    cancel: string;
+    confirm: string;
+    switching: string;
+    unsupported: string;
+    errors: {
+      busy: string;
+      saveFailed: string;
+      timeout: string;
+      unsafeState: string;
+    };
+  };
   altitudeRecovery: {
     title: string;
     description: string;
@@ -348,6 +364,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       modeSwitchDescription: "現在タイマーが動作しています。モードを切り替えると、現在のタイマーがリセットされます。続行しますか？",
       modeSwitchCancel: "キャンセル",
       modeSwitchConfirm: "モードを切り替える",
+    },
+    tabControl: {
+      waiting: "別のタブがPomoTMを操作しています。",
+      open: "このタブに切り替える",
+      title: "このタブに操作を切り替えますか？",
+      description: "別のタブが現在のタイマーを操作しています。切り替えると、そのタブでの操作は停止します。",
+      cancel: "現在のタブを維持",
+      confirm: "このタブに切り替える",
+      switching: "安全に保存して操作を切り替えています…",
+      unsupported: "このブラウザでは安全なタブ切り替えを利用できません。現在の操作タブを閉じてください。",
+      errors: {
+        busy: "別のタブ切り替えが進行中です。しばらくしてから再試行してください。",
+        saveFailed: "ゲームデータを安全に保存できなかったため、切り替えを中止しました。",
+        timeout: "現在の操作タブから応答がありませんでした。操作権限は変更されていません。",
+        unsafeState: "現在のゲーム状態では安全に切り替えられません。進行中の画面を閉じてから再試行してください。",
+      },
     },
     altitudeRecovery: {
       title: "標高データを復旧しますか？",
@@ -799,6 +831,22 @@ export const translations: Record<Language, TranslationDictionary> = {
       modeSwitchDescription: "Your current timer is still running. Switching modes will reset your current timer. Do you want to continue?",
       modeSwitchCancel: "Cancel",
       modeSwitchConfirm: "Switch Mode",
+    },
+    tabControl: {
+      waiting: "Another tab is controlling PomoTM.",
+      open: "Switch to this tab",
+      title: "Switch control to this tab?",
+      description: "Another tab is currently controlling your timer. Switching control will stop interactions in that tab.",
+      cancel: "Keep current tab",
+      confirm: "Switch to this tab",
+      switching: "Saving safely and switching control…",
+      unsupported: "Safe tab switching is not available in this browser. Close the current controlling tab to continue here.",
+      errors: {
+        busy: "Another tab switch is already in progress. Try again in a moment.",
+        saveFailed: "The switch was canceled because your game data could not be saved safely.",
+        timeout: "The controlling tab did not respond. Control has not changed.",
+        unsafeState: "PomoTM cannot switch tabs safely from the current game state. Close any in-progress screen and try again.",
+      },
     },
     altitudeRecovery: {
       title: "Recover altitude data?",

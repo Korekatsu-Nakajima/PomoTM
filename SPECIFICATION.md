@@ -318,7 +318,7 @@
 - Guest／UIDのowner sessionが変わるたびにCanvasを新しいsession generationで再生成し、前sessionのMatter.js Worldとsnapshot外の現在標高を破棄する。物理パラメータやゲーム計算は変更せず、runtime stateの所有境界だけを切り替える。
 - 競合画面で端末Guestデータを選択した処理は、選択時のUID、auth generation、snapshotを固定し、D1再取得後とmutation直前に同じsessionであることを確認する。ログアウトまたはUID切替後は旧sessionの処理を中止し、切替後のStateを旧UIDへ送らない。
 - GuestとD1が併存して「アカウントのデータを使用」を選ぶ場合、active keysを上書きする前に全game snapshotをowner hash別backupへ保存して読戻し検証する。backup保存が失敗した場合はD1 snapshotを適用しない。復旧操作はbackupをDevice Data候補として既存の二択へ戻すだけで、自動mergeやD1自動上書きを行わない。
-- 複数タブの保護対象read-modify-writeはWeb Locks APIのexclusive lockで直列化する。localStorage leaseは原子的なsingle-writer／fencingを保証できないため実行経路には使用せず、Web Locks非対応またはlock取得失敗時はGame mutation、Study journal移送／import／cleanupをfail-closedにして永続journal／backupを保持する。game mutationはwriter lockを保持する1タブだけに許可し、待機タブはowner一致したcanonical snapshotのstorage eventだけを採用する。server側revision／409とSession ID冪等性も維持するが、client排他の代替とは扱わない。
+- 複数タブの保護対象read-modify-writeはWeb Locks APIのexclusive lockで直列化する。localStorage leaseは原子的なsingle-writer／fencingを保証できないため実行経路には使用せず、Web Locks非対応またはlock取得失敗時はGame mutation、Study journal移送／import／cleanupをfail-closedにして永続journal／backupを保持する。game mutationはwriter lockを保持する1タブだけに許可し、待機タブはowner一致したcanonical snapshotのstorage eventだけを採用する。待機タブのユーザーが明示的に操作移譲を承認した場合だけ、BroadcastChannelで現writerへ要求し、writerはmutationを停止してcanonical snapshotを再検証・保存（認証済みdataはrevision付きserver保存）した後にWeb Lockを自発的に解放する。対象タブはexclusive lock取得後にowner一致の最新snapshotを再Hydrationしてからmutationを有効化し、Timerのmode／残り時間／実行状態／duration／auto loop／Study記録適格性と認可済みBoost状態は移譲時だけの非永続payloadとして復元する。Quarantine、競合、報酬・Bonus Break等の途中状態、保存失敗、timeout、複数要求の競合では移譲をfail-closedにし、元writerを維持する。server側revision／409とSession ID冪等性も維持するが、client排他の代替とは扱わない。
 
 ### 1.14 PWA・インストール誘導
 
@@ -636,9 +636,11 @@
 | `src/components/PremiumStudyReport.tsx` | 検証済みPremium向けPomo insightsのtrend、時間帯／曜日傾向、比較、自己最高記録とFree向け導線 |
 | `src/components/StudyCard.tsx` | My Study Cardのclient-side preview、表示項目／比率選択、投稿文編集、download／clipboard／share fallback UI |
 | `src/components/TimerModeSwitchDialog.tsx` | 実行中のPomo／Break手動切替をCancel優先で確認する日英Modal、Escape、フォーカス循環・復元 |
+| `src/components/MultiTabControlDialog.tsx` | 待機tabのread-only状態、日英の操作移譲確認、失敗理由を表示するModal／notice |
 | `src/components/TimerPresetModal.tsx` | Classic／Deep Pomo／Long Pomoの選択、Premium表示、変更可能状態の案内 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
-| `src/hooks/useGameWriterLease.ts` | Web LocksによるGame writer選出と非対応browserでのmutation停止 |
+| `src/hooks/useGameWriterLease.ts` | Web LocksによるGame writer選出、BroadcastChannel経由の承認済みwriter移譲、非対応browserでのmutation停止 |
+| `src/lib/tabControlTransfer.ts` | 非永続Timer handoff payload、BroadcastChannel message validation、対象tabのLock予約判定 |
 | `src/hooks/useGoldTomatoes.ts` | `/study`で既存Guest／account game-dataから現在所持Goldを読み取る表示専用hook |
 | `src/hooks/usePremiumEntitlement.ts` | `/study`で既存認証済みPremium APIの結果をfail-closedに扱うhook |
 | `src/hooks/useStoredLanguage.ts` | 保存済み`pomotm_lang`、browser language、storage eventから法務／PWA等の言語を復元・同期 |

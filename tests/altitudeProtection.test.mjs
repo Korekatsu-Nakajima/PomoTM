@@ -23,7 +23,7 @@ test("the page independently rejects unsafe runtime altitude transitions", () =>
 
 test("quarantine blocks runtime mutations, local mirrors, cache sync, and D1 flushes", () => {
   assert.match(storageSource, /readyForGameMutations:[\s\S]*altitudeQuarantine === null[\s\S]*!snapshotBlocked/);
-  assert.match(storageSource, /if \(!hydrated \|\| !writer \|\| altitudeQuarantine \|\| snapshotBlocked\) return/);
+  assert.match(storageSource, /if \(!hydrated \|\| !writer \|\| writerLease\.incomingTransfer \|\| altitudeQuarantine \|\| snapshotBlocked\) return/);
   assert.match(storageSource, /altitudeQuarantineRef\.current \|\| snapshotBlocked/);
   assert.match(storageSource, /current\.generation !== quarantined\.committedGeneration/);
   assert.match(storageSource, /latest\.revision !== quarantined\.revision/);

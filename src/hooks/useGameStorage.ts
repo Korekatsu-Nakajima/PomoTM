@@ -34,6 +34,7 @@ import {
 } from "@/lib/gameSnapshotStorage";
 import { hashUserId } from "@/lib/ownerHash";
 import { readFirstValidJson } from "@/lib/storageCompatibility";
+import type { TimerControlState } from "@/lib/tabControlTransfer";
 import type { ActiveBuffs, BuffRemaining, ItemCounts, SavedCameraState, UnlockedItems } from "@/types/game";
 import {
   ACCIDENTAL_POMO_PROGRESS_STORAGE_KEY,
@@ -131,6 +132,22 @@ export type GameDataSyncState = {
     recoveryAltitude: number | null;
     candidateSource: AltitudeRecoverySource | null;
     canRecover: boolean;
+  };
+  controlTransfer: {
+    writer: boolean;
+    supported: boolean;
+    status: "idle" | "requesting" | "preparing" | "acquiring";
+    error: "busy" | "save-failed" | "timeout" | "unsafe-state" | null;
+    incomingReady: boolean;
+    receivedAvailable: boolean;
+    request: () => void;
+    clearError: () => void;
+    rejectIncoming: () => void;
+    completeIncoming: (timer: TimerControlState, boostModeEnabled: boolean) => Promise<boolean>;
+    takeReceived: () => {
+      timer: TimerControlState;
+      boostModeEnabled: boolean;
+    } | null;
   };
   closeConflict: () => void;
   reopenConflict: () => void;
@@ -473,7 +490,9 @@ export function useGameStorage({
   setTotalGoldTomatoes,
   onOwnerSessionChange,
 }: UseGameStorageOptions): GameDataSyncState {
-  const writer = useGameWriterLease();
+  const writerLease = useGameWriterLease();
+  const writer = writerLease.writer;
+  const [observedWriter, setObservedWriter] = useState(writer);
   const sessionIdentity = authUser?.uid ?? "guest";
   const [sessionGeneration, setSessionGeneration] = useState(0);
   const [readyIdentity, setReadyIdentity] = useState<string | null>(null);
@@ -499,7 +518,7 @@ export function useGameStorage({
   const lastSyncedRef = useRef<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingOwnerRef = useRef<string | null>(null);
-  const flushRef = useRef<() => Promise<void>>(async () => undefined);
+  const flushRef = useRef<() => Promise<boolean>>(async () => false);
   const altitudeQuarantineRef = useRef<AltitudeQuarantineRecord | null>(null);
 
   const setAltitudeQuarantine = useCallback((record: AltitudeQuarantineRecord | null) => {
@@ -510,6 +529,10 @@ export function useGameStorage({
   useEffect(() => {
     authUidRef.current = authUser?.uid ?? null;
   }, [authUser]);
+
+  useEffect(() => {
+    queueMicrotask(() => setObservedWriter(writer));
+  }, [writer]);
 
   const isOperationCurrent = useCallback((uid: string, generation: number) => (
     authUidRef.current === uid && generationRef.current === generation
@@ -910,10 +933,10 @@ export function useGameStorage({
     return () => window.removeEventListener("storage", mirrorLatest);
   }, [applySnapshot, quarantineSnapshot, setHydrated, writer]);
 
-  const flushAccountData = useCallback(async () => {
+  const flushAccountData = useCallback(async (): Promise<boolean> => {
     const ownerHash = ownerHashRef.current;
     const revision = revisionRef.current;
-    if (!writer || altitudeQuarantineRef.current || snapshotBlocked || !authUser || !accountOwnedRef.current || !ownerHash || !revision || conflict) return;
+    if (!writer || altitudeQuarantineRef.current || snapshotBlocked || !authUser || !accountOwnedRef.current || !ownerHash || !revision || conflict) return false;
     if (savingOwnerRef.current) {
       if (!saveTimerRef.current) {
         saveTimerRef.current = setTimeout(() => {
@@ -921,15 +944,16 @@ export function useGameStorage({
           void flushRef.current();
         }, 1_000);
       }
-      return;
+      return false;
     }
     const snapshot = currentSnapshotRef.current;
-    if (JSON.stringify(snapshot) === lastSyncedRef.current) return;
+    if (JSON.stringify(snapshot) === lastSyncedRef.current) return true;
     savingOwnerRef.current = ownerHash;
     let shouldRetry = false;
+    let succeeded = false;
     try {
       const saved = await saveAccountGameData(authUser, snapshot, revision, "sync");
-      if (ownerHashRef.current !== ownerHash || !accountOwnedRef.current) return;
+      if (ownerHashRef.current !== ownerHash || !accountOwnedRef.current) return false;
       revisionRef.current = saved.revision;
       lastSyncedRef.current = JSON.stringify(saved.data);
       const latestSnapshot = currentSnapshotRef.current;
@@ -940,8 +964,9 @@ export function useGameStorage({
         shouldRetry = true;
       }
       setSyncError(false);
+      succeeded = true;
     } catch (error) {
-      if (ownerHashRef.current !== ownerHash || !accountOwnedRef.current) return;
+      if (ownerHashRef.current !== ownerHash || !accountOwnedRef.current) return false;
       writeAccountCache(ownerHash, currentSnapshotRef.current, revision, true);
       setSyncError(true);
       if (error instanceof GameDataApiError && error.code === "game_data_conflict") {
@@ -968,7 +993,7 @@ export function useGameStorage({
             }
           }
         } catch {
-          return;
+          return false;
         }
       } else {
         shouldRetry = true;
@@ -982,14 +1007,84 @@ export function useGameStorage({
         }, ACCOUNT_SAVE_INTERVAL_MS);
       }
     }
+    return succeeded;
   }, [authUser, conflict, quarantineSnapshot, snapshotBlocked, writer]);
 
   useEffect(() => {
     flushRef.current = flushAccountData;
   }, [flushAccountData]);
 
+  const completeIncomingControlTransfer = useCallback(async (
+    timer: TimerControlState,
+    boostModeEnabled: boolean,
+  ): Promise<boolean> => {
+    const incoming = writerLease.incomingTransfer;
+    if (!writer
+      || !incoming?.targetReady
+      || altitudeQuarantineRef.current
+      || snapshotBlocked
+      || conflict
+      || resolvingConflict
+      || altitudeRecoveryBusy) {
+      writerLease.rejectIncomingTransfer("unsafe-state");
+      return false;
+    }
+
+    const snapshot = normalizeSnapshot(
+      counts,
+      goldenTomatoes,
+      activeBuffs,
+      buffRemaining,
+      itemCounts,
+      unlockedItems,
+      maxAltitude,
+      totalGoldTomatoes,
+    );
+    currentSnapshotRef.current = snapshot;
+    const ownerHash = expectedActiveOwnerRef.current;
+    if (ownerHash === undefined
+      || !writeLocalGameData(snapshot, ownerHash)) {
+      writerLease.rejectIncomingTransfer("save-failed");
+      return false;
+    }
+    const verified = readCommittedGameSnapshotForOwner(localStorage, ownerHash, isSafeGameDataSnapshot);
+    if (!verified || !gameDataSnapshotsEqual(verified.data, snapshot)) {
+      writerLease.rejectIncomingTransfer("save-failed");
+      return false;
+    }
+
+    if (authUser && !await flushAccountData()) {
+      writerLease.rejectIncomingTransfer("save-failed");
+      return false;
+    }
+
+    return writerLease.releaseIncomingTransfer({
+      version: 1,
+      ownerHash,
+      timer,
+      boostModeEnabled,
+    });
+  }, [
+    altitudeRecoveryBusy,
+    activeBuffs,
+    authUser,
+    buffRemaining,
+    conflict,
+    counts,
+    flushAccountData,
+    goldenTomatoes,
+    itemCounts,
+    maxAltitude,
+    resolvingConflict,
+    snapshotBlocked,
+    totalGoldTomatoes,
+    unlockedItems,
+    writer,
+    writerLease,
+  ]);
+
   useEffect(() => {
-    if (!hydrated || !writer || altitudeQuarantine || snapshotBlocked) return;
+    if (!hydrated || !writer || writerLease.incomingTransfer || altitudeQuarantine || snapshotBlocked) return;
     const snapshot = normalizeSnapshot(
       counts,
       goldenTomatoes,
@@ -1013,7 +1108,7 @@ export function useGameStorage({
       saveTimerRef.current = null;
       void flushRef.current();
     }, ACCOUNT_SAVE_INTERVAL_MS);
-  }, [activeBuffs, altitudeQuarantine, authUser, buffRemaining, conflict, counts, goldenTomatoes, hydrated, itemCounts, maxAltitude, snapshotBlocked, totalGoldTomatoes, unlockedItems, writer]);
+  }, [activeBuffs, altitudeQuarantine, authUser, buffRemaining, conflict, counts, goldenTomatoes, hydrated, itemCounts, maxAltitude, snapshotBlocked, totalGoldTomatoes, unlockedItems, writer, writerLease.incomingTransfer]);
 
   const useAccountData = useCallback(async () => {
     if (!authUser || !conflict || altitudeQuarantineRef.current || resolvingConflict || !writer) return;
@@ -1290,14 +1385,31 @@ export function useGameStorage({
     }
   }, [altitudeRecoveryBusy, applySnapshot, authUser, establishOwnership, isOperationCurrent, setAltitudeQuarantine, writer]);
 
+  const readyForGameMutations = authResolved
+    && hydrated
+    && writer
+    && observedWriter === writer
+    && writerLease.incomingTransfer === null
+    && altitudeQuarantine === null
+    && !snapshotBlocked
+    && readyIdentity === sessionIdentity;
+  const takeReceivedTransfer = () => {
+    const payload = writerLease.receivedPayload;
+    if (!readyForGameMutations || !payload) return null;
+    writerLease.consumeReceivedPayload();
+    if (payload.ownerHash !== expectedActiveOwnerRef.current) {
+      setSyncError(true);
+      return null;
+    }
+    return {
+      timer: payload.timer,
+      boostModeEnabled: payload.boostModeEnabled,
+    };
+  };
+
   return {
     sessionGeneration,
-    readyForGameMutations: authResolved
-      && hydrated
-      && writer
-      && altitudeQuarantine === null
-      && !snapshotBlocked
-      && readyIdentity === sessionIdentity,
+    readyForGameMutations,
     conflict: conflict !== null,
     conflictOpen,
     resolvingConflict,
@@ -1311,7 +1423,20 @@ export function useGameStorage({
       detectedAltitude: altitudeQuarantine?.data.maxAltitude ?? null,
       recoveryAltitude: altitudeQuarantine?.recoveryAltitude ?? null,
       candidateSource: altitudeQuarantine?.candidateSource ?? null,
-      canRecover: writer,
+      canRecover: writer && writerLease.incomingTransfer === null,
+    },
+    controlTransfer: {
+      writer,
+      supported: writerLease.transferSupported,
+      status: writerLease.transferStatus,
+      error: writerLease.transferError,
+      incomingReady: writerLease.incomingTransfer?.targetReady ?? false,
+      receivedAvailable: readyForGameMutations && writerLease.receivedPayload !== null,
+      request: writerLease.requestTransfer,
+      clearError: writerLease.clearTransferError,
+      rejectIncoming: () => writerLease.rejectIncomingTransfer("unsafe-state"),
+      completeIncoming: completeIncomingControlTransfer,
+      takeReceived: takeReceivedTransfer,
     },
     closeConflict: () => setConflictOpen(false),
     reopenConflict: () => setConflictOpen(true),

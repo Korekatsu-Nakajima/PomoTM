@@ -10,6 +10,7 @@ import { AuthModal } from "@/components/AuthModal";
 import { GameDataConflictModal } from "@/components/GameDataConflictModal";
 import { GameDataBackupNotice } from "@/components/GameDataBackupNotice";
 import { GameDataAltitudeRecoveryModal } from "@/components/GameDataAltitudeRecoveryModal";
+import { MultiTabControlDialog } from "@/components/MultiTabControlDialog";
 import { RewardModal } from "@/components/RewardModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShopModal } from "@/components/ShopModal";
@@ -191,6 +192,7 @@ export default function Home() {
   const seededAltitudeSessionRef = useRef(-1);
   const pendingItemRewardRef = useRef<BuffKey | null>(null);
   const itemRewardGrantedRef = useRef(false);
+  const controlTransferProcessingRef = useRef(false);
   const initialPremiumStatusRequestRef = useRef<{
     userId: string;
     request: ReturnType<typeof fetchPremiumStatus>;
@@ -522,6 +524,64 @@ export default function Home() {
     !canMutateGameData,
     authorizedBoostEnabled,
   );
+  useEffect(() => {
+    if (!gameDataSync.controlTransfer.incomingReady || controlTransferProcessingRef.current) return;
+    const unsafe = studyActive
+      || rewardOpen
+      || rewardWatching
+      || itemRewardOpen
+      || isBonusBreakMode
+      || pendingTimerMode !== null
+      || gameDataSync.conflict
+      || gameDataSync.resolvingConflict
+      || gameDataSync.altitudeRecovery.exists;
+    if (unsafe) {
+      gameDataSync.controlTransfer.rejectIncoming();
+      return;
+    }
+
+    controlTransferProcessingRef.current = true;
+    const timerState = timer.captureControlState();
+    void gameDataSync.controlTransfer.completeIncoming(timerState, boostModeEnabled && isPremium)
+      .then((completed) => {
+        if (completed) {
+          timer.abandonTransferredControl();
+          setBoostModeEnabled(false);
+          return;
+        }
+        controlTransferProcessingRef.current = false;
+      }, () => {
+        controlTransferProcessingRef.current = false;
+      });
+  }, [
+    boostModeEnabled,
+    gameDataSync.altitudeRecovery.exists,
+    gameDataSync.conflict,
+    gameDataSync.controlTransfer,
+    gameDataSync.resolvingConflict,
+    isBonusBreakMode,
+    isPremium,
+    itemRewardOpen,
+    pendingTimerMode,
+    rewardOpen,
+    rewardWatching,
+    studyActive,
+    timer,
+  ]);
+  useEffect(() => {
+    if (!gameDataSync.controlTransfer.incomingReady) {
+      controlTransferProcessingRef.current = false;
+    }
+  }, [gameDataSync.controlTransfer.incomingReady]);
+  useEffect(() => {
+    if (!gameDataSync.controlTransfer.receivedAvailable || !canMutateGameData) return;
+    const received = gameDataSync.controlTransfer.takeReceived();
+    if (!received) return;
+    if (!timer.restoreControlState(received.timer)) {
+      return;
+    }
+    queueMicrotask(() => setBoostModeEnabled(received.boostModeEnabled && isPremium));
+  }, [canMutateGameData, gameDataSync.controlTransfer, isPremium, timer]);
   const applyTimerDurations = timer.applyDurations;
   const setTimerDurationsForFuture = timer.setDurationsForFuture;
   const timerMode = timer.mode;
@@ -728,7 +788,7 @@ export default function Home() {
         src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4715060765412439"
         crossOrigin="anonymous"
       />
-      <main className={`flex h-[100dvh] w-screen max-w-full items-center justify-center overflow-hidden p-2 transition-colors duration-700 sm:p-4 ${isBreak ? "bg-neutral-100 text-neutral-950" : "bg-neutral-950 text-white"}`}>
+      <main className={`flex h-[100dvh] w-screen max-w-full items-center justify-center overflow-hidden p-2 transition-colors duration-700 sm:p-4 ${isBreak ? "scrollbar-theme-light bg-neutral-100 text-neutral-950" : "scrollbar-theme-dark bg-neutral-950 text-white"}`}>
         <div className="flex h-full min-w-0 w-full max-w-[1380px] items-center justify-center gap-4 overflow-hidden">
           <section className={`relative isolate flex h-full min-w-0 w-full max-w-full max-h-[100dvh] sm:max-w-5xl flex-col justify-between overflow-hidden rounded-2xl border shadow-2xl transition-colors duration-700 ${isBreak ? "border-neutral-300 bg-neutral-50 shadow-neutral-400/30" : "border-neutral-800 bg-neutral-900 shadow-black/60"}`}>
             <div className={`pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 select-none whitespace-nowrap text-[clamp(5rem,20vw,14rem)] font-black leading-none tracking-[-0.07em] tabular-nums transition-colors duration-700 ${isBreak ? "text-neutral-900" : "text-white/90"}`}>{time}</div>
@@ -1049,6 +1109,16 @@ export default function Home() {
               onClose={gameDataSync.closeAltitudeRecovery}
               onReopen={gameDataSync.reopenAltitudeRecovery}
               onRecover={() => void gameDataSync.recoverAltitude()}
+            />
+            <MultiTabControlDialog
+              copy={t.tabControl}
+              error={gameDataSync.controlTransfer.error}
+              isBreak={isBreak}
+              isWriter={gameDataSync.controlTransfer.writer}
+              onClearError={gameDataSync.controlTransfer.clearError}
+              onRequest={gameDataSync.controlTransfer.request}
+              status={gameDataSync.controlTransfer.status}
+              supported={gameDataSync.controlTransfer.supported}
             />
             {gameDataSync.backupAvailable && !gameDataSync.conflict && (
               <GameDataBackupNotice

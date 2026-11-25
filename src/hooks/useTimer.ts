@@ -10,6 +10,7 @@ import {
   qualifiesForStudyProgressDuration,
   type TimerDurations,
 } from "@/lib/timerPresets";
+import { isTimerControlState, type TimerControlState } from "@/lib/tabControlTransfer";
 
 type SessionCompleteHandler = (
   completedMode: TimerMode,
@@ -211,6 +212,45 @@ export function useTimer(
     durationsRef.current = { ...next };
     setDurations({ ...next });
   }, []);
+  const captureControlState = useCallback((): TimerControlState => {
+    const shouldResume = runningRef.current || resumeAfterSuspensionRef.current;
+    pause();
+    return {
+      version: 1,
+      mode: modeRef.current,
+      remaining: remainingRef.current,
+      running: shouldResume,
+      durations: { ...durationsRef.current },
+      autoLoopEnabled: autoLoopRef.current,
+      PomoSessionStarted: PomoSessionStartedRef.current,
+      PomoSessionEligible: PomoSessionEligibleRef.current,
+    };
+  }, [pause]);
+  const restoreControlState = useCallback((state: TimerControlState): boolean => {
+    if (!isTimerControlState(state)) return false;
+    pause();
+    durationsRef.current = { ...state.durations };
+    setDurations({ ...state.durations });
+    modeRef.current = state.mode;
+    setMode(state.mode);
+    remainingRef.current = state.remaining;
+    setRemaining(state.remaining);
+    PomoSessionStartedRef.current = state.PomoSessionStarted;
+    PomoSessionEligibleRef.current = state.PomoSessionEligible;
+    const nextAutoLoop = state.autoLoopEnabled && canUseAutoSwitchRef.current;
+    autoLoopRef.current = nextAutoLoop;
+    setAutoLoopEnabled(nextAutoLoop);
+    resumeAfterSuspensionRef.current = state.running;
+    if (!suspendedRef.current && state.running) {
+      resumeAfterSuspensionRef.current = false;
+      queueMicrotask(start);
+    }
+    return true;
+  }, [pause, start]);
+  const abandonTransferredControl = useCallback(() => {
+    resumeAfterSuspensionRef.current = false;
+    pause();
+  }, [pause]);
   useEffect(() => {
     isDebugModeRef.current = isDebugMode;
     if (!isDebugMode) {
@@ -237,6 +277,7 @@ export function useTimer(
   return {
     mode, remaining, running, debugEnabled, autoLoopEnabled, durations,
     start, pause, reset, setRemainingSeconds, selectMode, toggleDebug, toggleAutoLoop,
-    applyDurations, setDurationsForFuture,
+    applyDurations, setDurationsForFuture, captureControlState, restoreControlState,
+    abandonTransferredControl,
   };
 }

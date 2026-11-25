@@ -16,7 +16,7 @@ PomoTM（Tomato Pomo）は、25分のPomoと5分のBreakを、Matter.jsで積み
 - GuestはlocalStorageを継続利用し、ログイン時にFirebase UIDへD1 game dataをclaimするリポジトリ実装（双方にデータがある場合は明示的二択）。Account Data選択前のGuest snapshotは検証付きbackupへ保護し、復旧または明示削除できる
 - Guest Study履歴はPomo完了直後のowner別pending journal、明示import確認、固定backup、100件chunk cursor、D1のSession ID／内容receipt、Retry、UID切替停止、Session ID冪等性で保護する
 - Google provider collisionは既存メールAccountへの本人確認後に同じFirebase UIDへlinkし、link完了まではGame／Study／Premium hydrationをapplication-wideに停止する。同一emailだけでUID／D1／Premium dataを自動統合しない
-- Game／Studyの複数タブ更新はWeb Locksで直列化し、非対応browserでは保護対象mutationをfail-closedにする。Gameはowner付き単一canonical snapshotをatomic commitし、従来localStorage keyを互換mirrorとして維持する
+- Game／Studyの複数タブ更新はWeb Locksで直列化し、非対応browserでは保護対象mutationをfail-closedにする。Gameはowner付き単一canonical snapshotをatomic commitし、従来localStorage keyを互換mirrorとして維持する。Gameの待機tabはユーザー承認後、現writerの保存成功と自発的なLock解放を経て安全に操作対象へ切り替えられる
 - Stripe-hosted Checkout、D1同期済みPremium状態、期末解約のリポジトリ実装
 - Standardの疑似広告動画経路と、Premiumの広告動画なしボーナス自動取得
 - 日本語／英語、ゲーム音声、PWA install prompt、Privacy／Termsページ
@@ -66,7 +66,7 @@ npm run build はNext.js static exportを行い、out/ を生成します。npm 
     npm run stripe-worker:dry-run:test
     git diff --check
 
-`npm test` はNode test runnerでPomo pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak・時間帯集計、Calendar、Advanced Insights、My Study Cardの7日境界／選択項目／画像寸法、Premium Timer Presetの認可／安全な変更境界、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
+`npm test` はNode test runnerでPomo pending journal／owner分離、Guest Study確認／chunk失敗／exact receipt／Retry／UID切替、Game／Gold backupとatomic canonical snapshot、Web Locks fail-closed／直列化／明示的なwriter移譲境界、Firebase UIDを維持するprovider link／hydration gate、Premium／Webhook契約、Studyの日付・DST・重複排除・Streak・時間帯集計、Calendar、Advanced Insights、My Study Cardの7日境界／選択項目／画像寸法、Premium Timer Presetの認可／安全な変更境界、Boostの認可とDebug供給間隔の共有、Migration schema／制約／重複・部分適用を検証します。Web Locksとstorageのテストは共有memory storage／lock managerであり、実browser 2-tab E2Eを置き換えません。Production deploy command `npm run deploy` は `deploy:production` へ委譲し、D1 bindingなしの `wrangler.production.json` を明示します。Test deployは別Worker／configへ分離されています。いずれも対象deployへの明示的なユーザー許可なしに実際のdeployを実行してはいけません。
 
 ## Repository structure
 
