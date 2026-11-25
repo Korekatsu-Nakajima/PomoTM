@@ -52,9 +52,9 @@
 - Spaceキーは再生／一時停止を切り替える。キーリピート中、リワードモーダル表示中、動画再生中、入力要素・選択要素・ボタン・contenteditableにフォーカス中は無効。アイテムトーストは操作を遮らない。
 - ブラウザタイトルは `MM:SS · 集中` または `MM:SS · 休憩` に更新する。
 - 初期状態はPauseであり、ユーザーの再生操作で開始する。セッションはPomo／Breakを遷移するタイマーであり、現在の実装にゲームオーバー、総合score、high score、実績（achievement）システムはない。進行指標はトマト数、Gold、最高標高、アイテム、バフ、永久解放である。
-- Timer PresetはClassic Pomodoro（25分／5分）を全ユーザー、Deep Pomo（50分／10分）とLong Study（90分／15分）を検証済みPremiumユーザーへ提供する。Preset変更はPause中のPomoモードでだけ許可し、実行中の残り時間、Break、終了イベント、供給、連続再生、Boostを変更途中で書き換えない。
+- Timer PresetはClassic Pomodoro（25分／5分）を全ユーザー、Deep Pomo（50分／10分）とLong Pomo（90分／15分）を検証済みPremiumユーザーへ提供する。Preset変更はPause中のPomoモードでだけ許可し、実行中の残り時間、Break、終了イベント、供給、連続再生、Boostを変更途中で書き換えない。
 - Presetはruntime Stateであり新しいlocalStorage keyを持たない。Reload後はClassicへ戻る。Premium entitlement喪失時は選択をClassicへfail closedし、実行中の残り時間は保持したまま次の遷移から25分／5分を使用する。
-- Study ProgressとProduction D1は25分完了だけを保存する既存契約を維持する。Deep Pomo／Long Study完了を25分Sessionへ置換したり、架空の複数Sessionへ分割したりしないため、50分／90分Presetは現在のStudy Progress記録対象外である。Reward抽選とPomo完了イベントの既存経路は変更しない。
+- Study ProgressとProduction D1は25分完了だけを保存する既存契約を維持する。Deep Pomo／Long Pomo完了を25分Sessionへ置換したり、架空の複数Sessionへ分割したりしないため、50分／90分Presetは現在のStudy Progress記録対象外である。Reward抽選とPomo完了イベントの既存経路は変更しない。
 
 ### 1.3 リワード動画、ボーナス、Premium Mode
 
@@ -636,7 +636,7 @@
 | `src/components/PremiumStudyReport.tsx` | 検証済みPremium向けPomo insightsのtrend、時間帯／曜日傾向、比較、自己最高記録とFree向け導線 |
 | `src/components/StudyCard.tsx` | My Study Cardのclient-side preview、表示項目／比率選択、投稿文編集、download／clipboard／share fallback UI |
 | `src/components/TimerModeSwitchDialog.tsx` | 実行中のPomo／Break手動切替をCancel優先で確認する日英Modal、Escape、フォーカス循環・復元 |
-| `src/components/TimerPresetModal.tsx` | Classic／Deep Pomo／Long Studyの選択、Premium表示、変更可能状態の案内 |
+| `src/components/TimerPresetModal.tsx` | Classic／Deep Pomo／Long Pomoの選択、Premium表示、変更可能状態の案内 |
 | `src/hooks/useGameStorage.ts` | Guest localStorage、認証済みD1 cache、claim、revision同期、競合選択、ユーザー切替、カメラ状態API |
 | `src/hooks/useGameWriterLease.ts` | Web LocksによるGame writer選出と非対応browserでのmutation停止 |
 | `src/hooks/useGoldTomatoes.ts` | `/study`で既存Guest／account game-dataから現在所持Goldを読み取る表示専用hook |
@@ -771,7 +771,7 @@ page.tsx
 - Guest／Free／Premium／Premium照会失敗／アカウント切替でブーストモードがfail-closedとなり、Premiumだけが有効化できること。ON時はPomo再生中だけDebugと同じ1秒intervalで既存供給経路を追加し、OFF・Pause・Break・Premium喪失で停止すること。Debugと同時ONまたは反復切替でも供給intervalを重複させず、UFO Debug／通常UFO、Reward条件、Timer／Study Progressを変更しないこと。
 - `/study`のPomo insightsは既存`/premium`がtrueのときだけ生成され、Guest／Free／照会失敗時はロックまたはfail-closed表示になること。Daily／Weekly／Monthly trend、前期間の同経過日数比較、曜日・IANA現地時間帯集計、Personal Records、履歴ゼロ／時刻帯field欠損時の分析抑制を確認すること。
 - `/study`のPomo insightsを320／375／390／430／768／1024／1440pxで確認し、ページ全体に横スクロールがなく、曜日グラフがカード内に収まり、横長のtrend／Streak／時間帯グラフだけがカード内でスクロールでき、軸ラベルが欠落しないこと。
-- FreeのClassic 25／5、PremiumのDeep Pomo 50／10とLong Study 90／15が表示され、実行中またはBreak中は変更できず、Premium喪失時は実行中の残り時間を保護して次の遷移からClassicへ戻ること。50／90分完了を25分Study Sessionとして記録せず、連続再生、Boost、Timer完了、Reward処理に重複loopを作らないこと。
+- FreeのClassic 25／5、PremiumのDeep Pomo 50／10とLong Pomo 90／15が表示され、実行中またはBreak中は変更できず、Premium喪失時は実行中の残り時間を保護して次の遷移からClassicへ戻ること。50／90分完了を25分Study Sessionとして記録せず、連続再生、Boost、Timer完了、Reward処理に重複loopを作らないこと。
 - Matter.jsがタイマー停止中とページ非表示中にも更新される一方、Study slot表示中だけは`Engine.update`前で停止し、Home復帰時に同じWorldから再開すること。
 - Home→Study→HomeとBrowser Back／ForwardでTimerが継続し、Canvas instanceが二重化・再生成されず、Study中の通常／debug／Bonus供給とHome keyboard操作が停止すること。
 - 320px程度の狭い画面でツールバーが親幅を押し広げず、横スワイプでき、スクロールバーが見えないこと。

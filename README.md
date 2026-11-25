@@ -8,7 +8,7 @@ PomoTM（Tomato Pomo）は、25分のPomoと5分のBreakを、Matter.jsで積み
 
 ## Current feature overview
 
-- Classic 25分／5分、PremiumのDeep Pomo 50分／10分・Long Study 90分／15分Preset、Pause、Reset、実行中タイマーを確認なしに失わないモード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うブーストモード
+- Classic 25分／5分、PremiumのDeep Pomo 50分／10分・Long Pomo 90分／15分Preset、Pause、Reset、実行中タイマーを確認なしに失わないモード切替、Premium限定の連続再生とDebug同等の高頻度トマト供給を行うブーストモード
 - Matter.js 0.20によるトマトの衝突、完熟、感染、破裂、Deep Core、Terrain
 - Bird、Balloon、Plane、Rocket、Satellite、UFO、Space Alien、Space Octopus、猫などの高度・ランダムイベント
 - Gold、消費アイテム、30分buff、UFO／Space Octopus永久解放

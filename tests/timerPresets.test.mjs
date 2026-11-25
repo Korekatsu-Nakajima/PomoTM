@@ -8,7 +8,7 @@ import {
   qualifiesForStudyProgressDuration,
 } from "../src/lib/timerPresets.ts";
 
-test("timer presets expose the approved Classic, Deep Pomo, and Long Study durations", () => {
+test("timer presets expose the approved Classic, Deep Pomo, and Long Pomo durations", () => {
   assert.deepEqual(TIMER_PRESETS.map(({ id, durations, premium }) => ({ id, durations, premium })), [
     { id: "classic", durations: { Pomo: 1500, break: 300 }, premium: false },
     { id: "deepPomo", durations: { Pomo: 3000, break: 600 }, premium: true },
