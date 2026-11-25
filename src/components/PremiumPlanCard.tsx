@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { Check, Gem, LockKeyhole } from "lucide-react";
+import { Check, Gem } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
 import { finishAccountLinkingAfterSignOut, isAccountLinkingActive, useAccountLinkingActive } from "@/lib/authLifecycle";
 import { auth } from "@/lib/firebase";
@@ -170,16 +170,10 @@ export function PremiumPlanCard({ isBreak, language, onPremiumStatusChange }: Pr
             t.shop.premiumAdvancedInsights,
             t.shop.premiumTimerPresets,
             t.shop.premiumBreakMode,
-          ].map((benefit, index) => (
+          ].map((benefit) => (
             <li key={benefit} className="flex items-start gap-2.5">
               <Check className="mt-0.5 shrink-0 text-emerald-600" size={16} aria-hidden="true" />
               <span>{benefit}</span>
-              {index === 0 && !isPremium && (
-                <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-800">
-                  <LockKeyhole size={11} aria-hidden="true" />
-                  {t.shop.premiumExclusive}
-                </span>
-              )}
             </li>
           ))}
         </ul>
